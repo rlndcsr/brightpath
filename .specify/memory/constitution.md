@@ -165,19 +165,33 @@ can still improve over time.
 
 - Git and GitHub MUST serve as the project's version control and repository management systems,
   and the project MUST maintain a single Git repository at the project root.
-- `main` MUST remain a stable, reviewed, and verified baseline.
-- Significant features MUST use dedicated feature branches aligned with the configured Spec Kit
-  workflow. Minor fixes, documentation, and maintenance MAY use a simplified branching workflow
-  with developer approval. Permanent development, staging, or release branches MUST NOT be
-  introduced without a justified requirement.
+- `main` MUST remain a stable, reviewed, and verified release baseline. Changes reach `main` by
+  merging validated work from `dev` for a stable release, with explicit developer approval. Any
+  direct change to `main` is exceptional, requires explicit developer approval, and MUST then be
+  integrated into `dev`, with developer approval, before affected development continues.
+- `dev` is the single permanent development and integration branch. It exists so that `main`
+  stays a stable release baseline while independently developed and validated work is
+  integrated and verified before release. `dev` MUST remain in a working and appropriately
+  verified state.
+- Significant features MUST use dedicated Spec Kit feature branches created from an up-to-date
+  `dev`. A feature branch MUST satisfy its applicable Definition of Done before it is merged into
+  `dev`, and the merge requires explicit developer approval.
+- Minor fixes, documentation updates, and maintenance MAY be performed directly on `dev` or on
+  short-lived `fix/*` or `chore/*` branches created from `dev`, with developer approval.
+- Permanent branches other than `main` and `dev` (e.g., staging or release branches) MUST NOT be
+  introduced without a justified requirement, explicit developer approval, and an amendment to
+  this principle.
 - Commits MUST be focused, meaningful, and follow Conventional Commits.
 - Repository status MUST be inspected before implementation; existing uncommitted developer work
   MUST be preserved; final diffs MUST be reviewed before committing.
 - AI agents MAY perform read-only Git inspection and non-integrating remote fetches, and MAY
-  create and switch to new feature branches when an explicitly invoked and approved Spec Kit
-  feature workflow requires it, provided existing work is preserved. All other state-changing
-  Git operations (switching branches, staging, committing, pushing, pulling, merging, rebasing,
-  stashing) MUST receive explicit developer authorization.
+  create and switch to a new Spec Kit feature branch from `dev` when an explicitly invoked and
+  approved Spec Kit feature workflow requires it, provided existing work is preserved. All other
+  state-changing Git operations (creating other branches, switching to existing branches,
+  staging, committing, pushing, pulling, merging, rebasing, stashing, deleting branches) MUST
+  receive explicit developer authorization.
+- Completed short-lived branches MAY be deleted only after their intended changes have been
+  successfully integrated and the developer has explicitly approved the deletion.
 - Force pushing, destructive history rewriting, and destructive file operations are prohibited
   unless exceptionally and explicitly authorized.
 - Secrets, generated dependencies, caches, sensitive data, and temporary files MUST be excluded
@@ -211,8 +225,9 @@ conventions, and additional architectural frameworks.
 
 ## Development Workflow and Definition of Done
 
-Significant work follows Principle I's Spec Kit workflow on a feature branch (Principle VII).
-Features MUST satisfy their applicable Definition of Done before being considered complete.
+Significant work follows Principle I's Spec Kit workflow on a feature branch created from an
+up-to-date `dev` (Principle VII). Features MUST satisfy their applicable Definition of Done
+before being considered complete and before being merged into `dev`.
 Work is **Done** only when all applicable items hold:
 
 1. Approved requirements and acceptance criteria are satisfied.
@@ -227,6 +242,13 @@ Work is **Done** only when all applicable items hold:
 
 Work MUST NOT be reported as fully complete while any mandatory acceptance criterion or critical
 verification remains unresolved.
+
+**Integration and release**: Completed work is merged into `dev` with explicit developer approval,
+and the integrated result is verified on `dev`. A stable release merges validated changes from
+`dev` into `main` with explicit developer approval, after the applicable verification required
+by Principle V passes on `dev` and blocking issues are resolved. If the release merge introduces
+conflict resolutions or other additional changes, the resulting release state MUST be verified
+before the release is considered complete.
 
 ## Governance
 
@@ -267,4 +289,4 @@ of RA 10173, MUST NOT be waived through ordinary exceptions.
   not covered by an approved exception is critical and MUST be resolved before affected work is
   accepted; documented, approved exceptions are governed by the Exceptions rule above.
 
-**Version**: 1.1.0 | **Ratified**: 2026-11-26 | **Last Amended**: 2026-12-06
+**Version**: 1.2.0 | **Ratified**: 2026-11-26 | **Last Amended**: 2026-12-06

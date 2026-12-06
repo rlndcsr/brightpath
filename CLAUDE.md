@@ -5,7 +5,7 @@ the project constitution.
 
 ## 1. Source of Truth and Instruction Hierarchy
 
-Read [.specify/memory/constitution.md](.specify/memory/constitution.md) (v1.1.0) before
+Read [.specify/memory/constitution.md](.specify/memory/constitution.md) (v1.2.0) before
 project work. It is the authoritative engineering governance; this file only operationalizes it.
 
 Project precedence when instructions conflict:
@@ -69,13 +69,16 @@ brightpath/                 single Git repository (GitHub)
 ├── .claude/                Skills (speckit-*, design-taste-frontend, impeccable) and agents
 ├── skills-lock.json        Taste Skill install lock
 ├── frontend/               Next.js app (App Router, src/app, src/components, npm)
-├── backend/                Laravel 13 app (PHP 8.3, Composer, PHPUnit, Pint; MySQL in dev)
+├── backend/                Laravel 13 app (PHP 8.3, Composer, PHPUnit, Pint; MySQL for development)
 ├── specs/                  PLANNED — created by /speckit-specify
 └── docs/                   PLANNED — shared documentation
 ```
 
 Frontend and backend are separate applications in one repository. Inspect the relevant
 application's files and instructions before changing it.
+
+Branches: `main` (stable release), `dev` (development and integration), and short-lived Spec Kit
+feature (`NNN-short-name`), `fix/*`, and `chore/*` branches. See §8.
 
 ## 4. Development Workflow
 
@@ -85,16 +88,21 @@ avoid full SDD for significant work.
 
 ### Full Specification-Driven Development
 
-1. `/speckit-specify` — creates `specs/<###-short-name>/spec.md`.
-2. Create the feature branch (see §8): no Spec Kit git extension is installed, so specify does
-   **not** create one.
-3. `/speckit-clarify` — when requirements are materially ambiguous.
-4. `/speckit-plan` — must pass the constitution's Constitution Check.
-5. `/speckit-tasks`
-6. `/speckit-analyze` — **mandatory** before implementation.
-7. `/speckit-implement`
-8. Verification and final review (§7, Definition of Done).
-9. Git operations only with developer authorization (§8).
+1. Spec Kit pre-flight on `dev` (§8), before any spec files are written.
+2. `/speckit-specify` — creates `specs/<NNN-short-name>/spec.md` and `.specify/feature.json`;
+   pass the feature directory verified in the pre-flight (§8, Feature numbering).
+3. Create the feature branch from `dev` (§8): no Spec Kit git extension is installed, so specify
+   does **not** create one.
+4. `/speckit-clarify` — when requirements are materially ambiguous.
+5. `/speckit-plan` — must pass the constitution's Constitution Check.
+6. `/speckit-tasks`
+7. `/speckit-analyze` — **mandatory** before implementation.
+8. `/speckit-implement`
+9. Verification and final review (§7, Definition of Done).
+10. Integration into `dev` (§8). Commits, pushes, and merges only with developer authorization.
+
+Run the active-feature check (§8) before each feature-specific command after specify: clarify,
+plan, tasks, analyze, implement, and, when used, `/speckit-checklist` and `/speckit-converge`.
 
 Invoke these commands individually and sequentially. Do **not** use the bundled automated
 workflow (`.specify/workflows/speckit/workflow.yml`): it runs specify → plan → tasks → implement
@@ -119,7 +127,9 @@ and must be recorded in the feature's artifacts.
 
 ### Simplified Workflow (minor fixes, UI refinements, docs, maintenance)
 
-1. Inspect relevant files and `git status`.
+1. Inspect relevant files, `git status`, and the current branch. Minor work is done directly on
+   `dev` or on a `fix/*` or `chore/*` branch from `dev`, as the developer approves — never on
+   `main`, except through the exceptional direct-to-`main` procedure (§8).
 2. Understand and confirm the scope.
 3. Identify affected behavior and the appropriate verification.
 4. Make focused changes.
@@ -225,8 +235,8 @@ Follow Principle V and the constitution's Definition of Done.
 | Composer manifest | `backend/` | `composer validate` | Composer |
 | Platform requirements | `backend/` | `composer check-platform-reqs` | Composer |
 | Dependency audit | `backend/` | `composer audit` | Composer security advisories |
-| Migration status | `backend/` | `php artisan migrate:status` | read-only; uses the dev DB |
-| Database overview | `backend/` | `php artisan db:show` | read-only; uses the dev DB |
+| Migration status | `backend/` | `php artisan migrate:status` | read-only; uses the development DB |
+| Database overview | `backend/` | `php artisan db:show` | read-only; uses the development DB |
 | Diff whitespace | repo root | `git diff --check` | Git; tracked files only |
 
 Run backend commands from `backend/`. They work in both Windows PowerShell and Git Bash
@@ -243,16 +253,18 @@ change rather than reverting it. Do not add scripts, test frameworks, or config 
 - Tests MUST stay isolated from development and production databases. `phpunit.xml` points tests
   at in-memory SQLite (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`). Before running tests,
   confirm that configuration is not cached (`php artisan about` shows Config "NOT CACHED"; cached
-  config would bypass `phpunit.xml` and reach the dev database), that no `DB_*` variables are set
-  in the shell, and that no `.env.testing` points at a real database. If isolation cannot be
-  confirmed, do not run the tests. `composer test` clears the config cache before testing.
+  config would bypass `phpunit.xml` and reach the development database), that no `DB_*`
+  variables are set in the shell, and that no `.env.testing` points at a real database. If
+  isolation cannot be confirmed, do not run the tests. `composer test` clears the config cache
+  before testing.
 - SQLite in-memory testing is acceptable for tests whose behavior is database-agnostic.
 - MySQL-specific behavior (e.g. strict mode, collation, JSON columns, full-text search,
   MySQL-only SQL) needs MySQL integration tests against a separate, isolated test database when
   required. Never use `brightpath_dev`. Creating that database or account requires developer
   approval.
-- Destructive database commands against the dev database (`migrate:fresh`, `migrate:refresh`,
-  `migrate:reset`, `migrate:rollback`, `db:wipe`, `db:seed`) require explicit developer approval.
+- Destructive database commands against the development database (`migrate:fresh`,
+  `migrate:refresh`, `migrate:reset`, `migrate:rollback`, `db:wipe`, `db:seed`) require explicit
+  developer approval.
 - The constitution's testing requirements (Principle V) and the safeguards in §4 remain mandatory.
 
 Verification rules:
@@ -271,35 +283,158 @@ Verification rules:
 ## 8. Git and Developer Permissions
 
 Follow Principle VII. Before implementation, inspect `git status` and relevant diffs, and
-preserve uncommitted developer work. Keep `main` stable and reviewed. Use Conventional Commits.
-Inspect the final diff before recommending a commit.
+preserve uncommitted developer work. Use Conventional Commits. Inspect the final diff before
+recommending a commit.
 
-**Allowed without asking:** read-only inspection (`status`, `diff`, `log`, `show`, branch
-listing), and `git fetch` (non-integrating).
+### Branches
 
-**Feature branches:** Spec Kit does not create branches here, and its optional git extension
-must not be installed. Immediately after `/speckit-specify`, create and switch to a new branch
-named after the generated spec directory (e.g. `git switch -c 001-short-name`). Before doing so:
+| Branch | Role | Created from | Merges into |
+|---|---|---|---|
+| `main` | Stable, reviewed, verified release baseline; default GitHub branch | — | — |
+| `dev` | The single permanent development and integration branch; kept working and verified | — | `main` (stable releases) |
+| `NNN-short-name` | Spec Kit feature branch, named exactly like `specs/NNN-short-name/` (no prefix) | up-to-date `dev` | `dev` |
+| `fix/<short-description>`, `chore/<short-description>` | Short-lived focused fix or maintenance work (no spec) | up-to-date `dev` | `dev` |
 
-- Confirm it is authorized under Principle VII: the developer explicitly invoked and approved
-  the full SDD workflow for this feature.
-- Verify the current branch is the intended development baseline (normally `main`).
-- Inspect `git status` and existing changes. Uncommitted changes carry over to the new branch,
-  so unrelated changes must not be pulled into the feature; preserve all developer work.
-- Verify the name is unused (`git branch -a --list "*001-short-name"`).
-- If any check fails or anything is unclear, stop and ask the developer.
+No other permanent branches without a justified requirement, explicit developer approval, and a
+constitutional amendment. A dedicated urgent-fix (hotfix) workflow is deferred.
 
-The new spec files normally carry over to the new branch, but they are not isolated in its
-history until committed. Minor work may use a simplified branching workflow (e.g. on `main`)
-only with developer approval.
+### Permissions
 
-**Requires explicit developer authorization:** switching to existing branches, staging,
-committing, pushing, pulling, merging, rebasing, stashing, resetting, cleaning, and any other
-state-changing Git operation. A request to implement something is **not** permission to commit
-or push.
+**Allowed without asking:** read-only inspection (`status`, `diff`, `log`, `show`, `branch`,
+`for-each-ref`, `rev-list`), `git fetch` (non-integrating), and — only within an explicitly
+invoked and approved Spec Kit feature workflow — creating and switching to that feature's new
+branch from `dev`.
+
+**Requires explicit developer authorization:** creating any other branch (including `fix/*` and
+`chore/*`), switching to existing branches, staging, committing, pushing, pulling, merging,
+rebasing, stashing, resetting, cleaning, deleting branches, and any other state-changing Git
+operation. A request to implement something is **not** permission to commit, push, or merge.
 
 **Prohibited by default** (exceptional explicit authorization only): force pushing, destructive
 history rewriting, destructive file operations.
+
+### Spec Kit pre-flight (before `/speckit-specify`)
+
+Spec Kit does not create branches here, and its optional git extension must not be installed.
+`/speckit-specify` writes the spec into the current working tree, so verify the baseline first:
+
+1. The developer explicitly invoked and approved the full SDD workflow for this feature.
+2. `git branch --show-current` is `dev`.
+3. `git status --porcelain` is empty (clean, including untracked files).
+4. `git fetch origin` succeeds. Do not add `--prune`: it erases the local records of deleted
+   remote branches that feature numbering relies on.
+5. `git rev-list --left-right --count dev...origin/dev` prints `0 0`. If `dev` is ahead,
+   behind, or diverged, stop and ask; never pull, merge, rebase, reset, or discard on your own.
+6. The next feature number is determined (Feature numbering, below).
+7. The intended `specs/NNN-short-name/` does not exist, and `git for-each-ref
+   --format='%(refname:short)' refs/heads refs/remotes/origin` lists neither `NNN-short-name` nor
+   `origin/NNN-short-name`.
+8. No `SPECIFY_FEATURE` or `SPECIFY_FEATURE_DIRECTORY` environment variable is set
+   (`Get-ChildItem Env:SPECIFY_*`).
+
+If any check fails or anything is unclear, stop and ask the developer.
+
+### Feature numbering
+
+The installed `speckit-specify` Skill numbers a feature by scanning only the local `specs/`
+directory, so it cannot see features that exist only on other branches. Numbering stays
+sequential (`.specify/init-options.json`), but determine the next number from every available
+record. From the repository root, in PowerShell:
+
+```powershell
+$names  = @(Get-ChildItem specs -Directory -ErrorAction SilentlyContinue | ForEach-Object Name)
+$names += git log --all --format= --name-only -- specs/ | ForEach-Object { ($_ -split '/')[1] }
+$names += git for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin |
+    ForEach-Object { $_ -replace '^origin/', '' }
+$used = $names | Where-Object { $_ -match '^\d{3,}-' -and $_ -notmatch '^\d{8}-\d{6}-' } |
+    ForEach-Object { [int]($_ -replace '^(\d+)-.*', '$1') } | Sort-Object -Unique
+'{0:000}' -f (($used | Measure-Object -Maximum).Maximum + 1)
+```
+
+This covers working-tree spec directories, spec directories committed on any reachable branch or
+tag, and local and `origin/` remote-tracking branch names. Only the `origin/` prefix is stripped,
+so `fix/*` and `chore/*` names never count.
+
+- Always pass the verified directory explicitly in the request, e.g.
+  `/speckit-specify SPECIFY_FEATURE_DIRECTORY=specs/NNN-short-name <feature description>`. The
+  installed Skill uses an explicitly provided `SPECIFY_FEATURE_DIRECTORY` as-is. Pass it in the
+  request text only; never set it as a shell environment variable (see Active-feature check).
+- Never reuse a number that was ever pushed, allocated, or abandoned.
+- Stop and ask instead of guessing when the records are unreliable: `git fetch` fails, one number
+  appears with different short names, or a pushed feature branch may have been deleted without
+  its number being preserved. These records are local: a deleted branch whose commits are no
+  longer reachable leaves no trace.
+- **Abandoned features:** before deleting a feature branch whose spec will not be integrated,
+  preserve its number, with developer approval, by committing its `specs/NNN-short-name/`
+  directory to `dev` with the spec's `**Status**` set to `Abandoned`. Both Spec Kit's own scan and
+  the procedure above then keep seeing the number. Delete the branch only afterwards, with
+  explicit approval. If the developer prefers not to integrate it, keep the branch instead.
+
+### Creating the feature branch (after `/speckit-specify`)
+
+1. `git status --porcelain --untracked-files=all` lists only the new files under
+   `specs/NNN-short-name/` (`.specify/feature.json` is git-ignored and does not appear). Anything
+   else: stop and ask.
+2. `.specify/feature.json` points to `specs/NNN-short-name`.
+3. `git switch -c NNN-short-name` from `dev`. The uncommitted spec files carry over; they are not
+   in the branch's history until committed.
+
+### Active-feature check (before each feature-specific Spec Kit command)
+
+`.specify/feature.json` is git-ignored, per-checkout state that survives branch switches, so it
+can point to the wrong feature. Before clarify, checklist, plan, tasks, analyze, implement, or
+converge:
+
+1. `git branch --show-current` is the intended `NNN-short-name` feature branch.
+2. `.specify/feature.json` exists, its `feature_directory` is `specs/<current branch name>`, and
+   that directory exists.
+3. No `SPECIFY_FEATURE` or `SPECIFY_FEATURE_DIRECTORY` environment variable is set. The scripts
+   prefer them over `feature.json`, and every script run without `-PathsOnly` overwrites
+   `feature.json` with them.
+4. Optional read-only confirmation: `.specify/scripts/powershell/check-prerequisites.ps1 -Json
+   -PathsOnly`. Its `FEATURE_DIR` must match. Its `BRANCH` field is the feature directory name,
+   not the Git branch.
+
+If the reference is missing, stale, or inconsistent, stop and ask the developer before correcting
+it. `/speckit-analyze` remains mandatory after tasks and before implementation (§4), and the
+bundled automated workflow remains prohibited.
+
+### Feature integration
+
+1. Start from an up-to-date `dev` (pre-flight) and create the approved feature branch.
+2. Complete the applicable SDD workflow (§4), implement, validate (§7), and satisfy the
+   Definition of Done.
+3. Review the final changes. Commit and push only with developer approval.
+4. Merge into `dev` only with developer approval, through a pull request targeting `dev` or a
+   local merge as the developer directs.
+5. Verify the integrated result on `dev`.
+6. Delete the merged branch (local and remote) only after successful integration and with
+   explicit developer approval.
+
+`fix/*` and `chore/*` branches follow the same steps without SDD artifacts. Minor work done
+directly on `dev` follows the Simplified Workflow (§4).
+
+### Stable release (`dev` → `main`)
+
+1. Confirm `dev` is synchronized with `origin/dev` and contains the intended changes.
+2. Run all applicable frontend and backend checks on `dev` (§7) and resolve blocking issues.
+3. Obtain explicit developer approval.
+4. Merge `dev` into `main` with a fast-forward or a regular merge commit, through a pull request
+   targeting `main` or locally as the developer directs. Never squash-merge `dev` into `main`:
+   squashing makes their histories diverge and causes repeated conflicts.
+5. If the merge required conflict resolution or other additional changes, validate the
+   resulting release state before considering the release complete.
+
+**Exceptional direct change to `main`:** only with explicit developer approval for that specific
+change. Afterwards, integrate it into `dev` (for example by merging `main` into `dev`), with
+developer approval, before affected feature development continues.
+
+**GitHub pull requests:** `main` remains the default GitHub branch, so new pull requests target
+`main` by default. Set the base explicitly: feature, fix, and chore pull requests target `dev`;
+only stable-release pull requests target `main`. Do not change GitHub repository settings
+without developer approval.
+
+### Version control hygiene
 
 Keep secrets, dependencies, caches, build output, and temp files out of version control.
 The root `.gitignore` holds repository-wide rules; `frontend/.gitignore`, `backend/.gitignore`,
