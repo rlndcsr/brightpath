@@ -23,6 +23,8 @@
   --color-sun: #f6c453;
   --color-sun-soft: #fbe3a6;
   --color-rose: #ef5f78;
+  /* Accessible error text/borders (≈6.5:1 on white); rose is too light for text. Approved 2026-12-07. */
+  --color-error: #b3243b;
 }
 
 html {

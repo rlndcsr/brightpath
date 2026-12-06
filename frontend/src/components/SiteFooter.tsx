@@ -23,7 +23,7 @@ export function SiteFooter() {
           <h2 className="text-sm font-semibold text-navy">Teach</h2>
           <ul className="mt-3 space-y-2 text-[15px] text-ink">
             <li><Link className="hover:text-navy" href="/become-a-tutor">Become a Tutor</Link></li>
-            <li><Link className="hover:text-navy" href="/login">Log In</Link></li>
+            <li><Link className="hover:text-navy" href="/login">Sign In</Link></li>
             <li><Link className="hover:text-navy" href="/signup">Sign Up</Link></li>
           </ul>
         </div>

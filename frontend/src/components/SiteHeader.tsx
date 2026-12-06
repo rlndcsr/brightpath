@@ -70,7 +70,7 @@ export function SiteHeader() {
         <div className="hidden lg:flex">
           <div className="pill-pair">
             <Link href="/login" className="btn btn-primary pr-8">
-              Log In
+              Sign In
             </Link>
             <Link href="/signup" className="btn btn-secondary">
               Sign Up <Arrow />
@@ -111,7 +111,7 @@ export function SiteHeader() {
           </ul>
           <div className="mt-2 grid grid-cols-2 gap-2 p-1">
             <Link href="/login" onClick={() => setOpen(false)} className="btn btn-primary">
-              Log In
+              Sign In
             </Link>
             <Link href="/signup" onClick={() => setOpen(false)} className="btn btn-secondary ring-1 ring-navy/10">
               Sign Up <Arrow />

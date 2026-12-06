@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Hanken_Grotesk, Newsreader } from "next/font/google";
-import { SiteFooter } from "@/components/SiteFooter";
-import { SiteHeader } from "@/components/SiteHeader";
 import "./globals.css";
 
 const newsreader = Newsreader({
@@ -25,13 +23,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${newsreader.variable} ${hanken.variable} antialiased`}>
-      <body className="flex min-h-svh flex-col font-sans">
-        <SiteHeader />
-        <main id="main" className="flex-1">
-          {children}
-        </main>
-        <SiteFooter />
-      </body>
+      {/* Page chrome lives in the route groups: (site) adds the header and footer, (auth) its own frame. */}
+      <body className="flex min-h-svh flex-col font-sans">{children}</body>
     </html>
   );
 }
