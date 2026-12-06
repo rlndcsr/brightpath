@@ -5,7 +5,7 @@ the project constitution.
 
 ## 1. Source of Truth and Instruction Hierarchy
 
-Read [.specify/memory/constitution.md](.specify/memory/constitution.md) (v1.0.0) before
+Read [.specify/memory/constitution.md](.specify/memory/constitution.md) (v1.1.0) before
 project work. It is the authoritative engineering governance; this file only operationalizes it.
 
 Project precedence when instructions conflict:
@@ -29,13 +29,14 @@ does not modify Claude Code's underlying instruction-priority mechanisms.
 - Report material conflicts between instructions or artifacts; do not resolve them silently.
 - Obtain developer approval before significant decisions or deviations.
 - **Deferred decisions** (constitution, "Deferred decisions" section) — e.g. auth packages,
-  payment providers, database schemas, testing frameworks, hosting, CI/CD — MUST NOT be selected
-  or finalized without explicit developer approval through a spec, plan, or approved config.
+  payment providers, database schemas, frontend testing frameworks, hosting, CI/CD — MUST NOT be
+  selected or finalized without explicit developer approval through a spec, plan, or approved
+  config. Backend testing (PHPUnit) and PHP formatting (Laravel Pint) are decided (§7).
 
-**Existing docs**: the constitution, this file, `frontend/AGENTS.md`. `frontend/README.md` is
-unmodified create-next-app boilerplate, not project documentation.
-**Planned, not yet present**: `backend/`, `specs/`, `docs/`, `PRODUCT.md`, `DESIGN.md`. Do not
-reference or rely on them until they exist.
+**Existing docs**: the constitution, this file, `frontend/AGENTS.md`. `frontend/README.md` and
+`backend/README.md` are unmodified framework boilerplate, not project documentation.
+**Planned, not yet present**: `specs/`, `docs/`, `PRODUCT.md`, `DESIGN.md`. Do not reference or
+rely on them until they exist.
 
 ## 2. Project Overview
 
@@ -49,12 +50,17 @@ improvements are allowed under the constitution. Prototype content — sample tu
 (`frontend/src/data/`), placeholder routes, simulated interactions — is **not** an approved
 business requirement and must not be presented as real user information.
 
+The Laravel backend is initialized as an unmodified skeleton (see §6, Backend): default
+migrations only, with no business schemas, authentication, API contracts, or business logic yet.
+
 ## 3. Stack and Repository
 
-Approved stack: Next.js, React, TypeScript, Tailwind CSS (frontend) · Laravel, PHP, REST API
-(backend) · MySQL · Git + GitHub · Claude Code · GitHub Spec Kit · Taste Skill + Impeccable.
-Do not introduce or select other technologies. Exact versions live in `frontend/package.json`;
-note Next.js is v16 and may differ from your training data (see `frontend/AGENTS.md`).
+Approved stack: Next.js, React, TypeScript, Tailwind CSS (frontend) · Laravel, PHP, REST API,
+PHPUnit (testing), Laravel Pint (formatting) (backend) · MySQL · Git + GitHub · Claude Code ·
+GitHub Spec Kit · Taste Skill + Impeccable. Do not introduce or select other technologies.
+Exact versions live in `frontend/package.json` and `backend/composer.json` / `composer.lock`;
+note Next.js is v16 and Laravel is v13, which may differ from your training data (see
+`frontend/AGENTS.md`).
 
 ```text
 brightpath/                 single Git repository (GitHub)
@@ -63,7 +69,7 @@ brightpath/                 single Git repository (GitHub)
 ├── .claude/                Skills (speckit-*, design-taste-frontend, impeccable) and agents
 ├── skills-lock.json        Taste Skill install lock
 ├── frontend/               Next.js app (App Router, src/app, src/components, npm)
-├── backend/                PLANNED — Laravel app, not initialized
+├── backend/                Laravel 13 app (PHP 8.3, Composer, PHPUnit, Pint; MySQL in dev)
 ├── specs/                  PLANNED — created by /speckit-specify
 └── docs/                   PLANNED — shared documentation
 ```
@@ -160,7 +166,8 @@ an appropriate alternative. Disclosing a side effect afterwards does not replace
   No premature abstractions or speculative features.
 - Keep changes focused; no unrelated refactoring. Preserve existing developer changes.
 - Justify and evaluate every new dependency; significant dependencies, infrastructure, or
-  architectural changes need developer approval. Use npm (`package-lock.json`).
+  architectural changes need developer approval. Use npm (`package-lock.json`) for the frontend
+  and Composer (`composer.lock`) for backend PHP dependencies.
 - Document non-obvious decisions and known technical debt.
 
 **Frontend** (`frontend/`)
@@ -176,7 +183,15 @@ an appropriate alternative. Disclosing a side effect afterwards does not replace
 - No authoritative business logic, authorization, or database access in the frontend.
 - No unapproved architectural patterns, state management libraries, or component frameworks.
 
-**Backend** (planned — not yet initialized; do not initialize without approval)
+**Backend** (`backend/`)
+- Current state: Laravel 13 skeleton. MySQL is the development database (`brightpath_dev`),
+  reached through a dedicated account limited to that database, never root. The three default
+  Laravel migrations have run. Business schemas, authentication, API contracts, and business
+  logic are not implemented; they need the full SDD workflow, and several are deferred decisions.
+- `backend/.env` holds local secrets and is never committed, displayed, or modified without
+  approval; `backend/.env.example` documents the configuration with empty secret values.
+- The default Blade/Vite scaffolding (`resources/`, `vite.config.js`, `package.json`) is skeleton
+  output, not product UI; leave it unless an approved change removes it.
 - Follow Laravel conventions in a single pragmatic modular monolith, organized by business
   domain; no unnecessary layers or microservices.
 - Backend owns business logic, authentication, authorization, resource ownership, and
@@ -204,12 +219,41 @@ Follow Principle V and the constitution's Definition of Done.
 | Type check | `frontend/` | `npx tsc --noEmit` | installed TypeScript; no script |
 | Production build | `frontend/` | `npm run build` | package.json script |
 | Serve build | `frontend/` | `npm run start` | package.json script |
-| Automated tests | — | none configured | testing framework is a deferred decision |
+| Frontend automated tests | — | none configured | frontend testing framework is deferred |
+| Backend tests | `backend/` | `php artisan test` | PHPUnit (`phpunit.xml`) |
+| Backend formatting | `backend/` | `vendor/bin/pint --test` | Laravel Pint, check only |
+| Composer manifest | `backend/` | `composer validate` | Composer |
+| Platform requirements | `backend/` | `composer check-platform-reqs` | Composer |
+| Dependency audit | `backend/` | `composer audit` | Composer security advisories |
+| Migration status | `backend/` | `php artisan migrate:status` | read-only; uses the dev DB |
+| Database overview | `backend/` | `php artisan db:show` | read-only; uses the dev DB |
 | Diff whitespace | repo root | `git diff --check` | Git; tracked files only |
-| Backend checks | — | none yet | backend not initialized |
+
+Run backend commands from `backend/`. They work in both Windows PowerShell and Git Bash
+(`vendor/bin/pint` resolves to `pint.bat` in PowerShell; `php vendor/bin/pint --test` also works).
+Run `vendor/bin/pint` without `--test` only when formatting changes are in scope, because it
+rewrites files. `git diff --check` does not cover untracked files; check those separately.
 
 `npm run dev` may re-add its block to `frontend/AGENTS.md` (see that file); report such a
 change rather than reverting it. Do not add scripts, test frameworks, or config without approval.
+
+**Backend testing requirements**
+- PHPUnit is the approved backend testing framework and Laravel Pint the approved PHP formatting
+  tool. Do not add or switch to other test or formatting tools (e.g. Pest) without approval.
+- Tests MUST stay isolated from development and production databases. `phpunit.xml` points tests
+  at in-memory SQLite (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`). Before running tests,
+  confirm that configuration is not cached (`php artisan about` shows Config "NOT CACHED"; cached
+  config would bypass `phpunit.xml` and reach the dev database), that no `DB_*` variables are set
+  in the shell, and that no `.env.testing` points at a real database. If isolation cannot be
+  confirmed, do not run the tests. `composer test` clears the config cache before testing.
+- SQLite in-memory testing is acceptable for tests whose behavior is database-agnostic.
+- MySQL-specific behavior (e.g. strict mode, collation, JSON columns, full-text search,
+  MySQL-only SQL) needs MySQL integration tests against a separate, isolated test database when
+  required. Never use `brightpath_dev`. Creating that database or account requires developer
+  approval.
+- Destructive database commands against the dev database (`migrate:fresh`, `migrate:refresh`,
+  `migrate:reset`, `migrate:rollback`, `db:wipe`, `db:seed`) require explicit developer approval.
+- The constitution's testing requirements (Principle V) and the safeguards in §4 remain mandatory.
 
 Verification rules:
 - New or modified business logic needs meaningful automated tests; scale testing to risk.
@@ -258,7 +302,9 @@ or push.
 history rewriting, destructive file operations.
 
 Keep secrets, dependencies, caches, build output, and temp files out of version control.
-Note: there is no root `.gitignore`; only `frontend/.gitignore` exists.
+The root `.gitignore` holds repository-wide rules; `frontend/.gitignore`, `backend/.gitignore`,
+and Laravel's nested `.gitignore` files (e.g. `backend/storage/`, `backend/database/`) hold
+application-specific rules.
 
 ## 9. Communication and Reporting
 

@@ -191,20 +191,22 @@ what becomes history.
 ## Technology and Repository Constraints
 
 **Approved stack**: Next.js, React, TypeScript, Tailwind CSS (frontend); Laravel, PHP, REST API
-(backend); MySQL (database); Git and GitHub (version control); Claude Code (AI-assisted
-development); GitHub Spec Kit (methodology); Taste Skill and Impeccable (frontend design).
+(backend); PHPUnit (backend automated testing) and Laravel Pint (backend PHP formatting); MySQL
+(database); Git and GitHub (version control); Claude Code (AI-assisted development); GitHub Spec
+Kit (methodology); Taste Skill and Impeccable (frontend design).
 
-**Repository layout**: `frontend/` (Next.js app), `backend/` (planned Laravel app), `.specify/`
-(Spec Kit configuration), `.claude/` (Claude Code Skills and configuration), `specs/` (feature
-specifications), `docs/` (planned shared documentation), `CLAUDE.md` (planned AI instructions).
-Agents MUST inspect the actual repository rather than assume planned paths exist.
+**Repository layout**: `frontend/` (Next.js app), `backend/` (Laravel app), `.specify/` (Spec Kit
+configuration), `.claude/` (Claude Code Skills and configuration), `specs/` (feature
+specifications), `docs/` (planned shared documentation), `CLAUDE.md` (AI agent operational
+guide). Agents MUST inspect the actual repository rather than assume planned paths exist.
 
 **Deferred decisions**: The following are not decided by this constitution and MUST NOT be
 selected or finalized by AI agents without explicit developer approval through a feature
 specification, technical plan, or approved project configuration: authentication packages,
 payment providers, monetization models, tutor verification policies, age restriction and
-parental consent policies, database schemas, additional state management libraries, testing
-frameworks, hosting providers, CI/CD infrastructure, exact design tokens, detailed API response
+parental consent policies, database schemas, additional state management libraries, frontend
+testing frameworks, additional or replacement backend testing or formatting tools, hosting
+providers, CI/CD infrastructure, exact design tokens, detailed API response
 conventions, and additional architectural frameworks.
 
 ## Development Workflow and Definition of Done
@@ -265,4 +267,4 @@ of RA 10173, MUST NOT be waived through ordinary exceptions.
   not covered by an approved exception is critical and MUST be resolved before affected work is
   accepted; documented, approved exceptions are governed by the Exceptions rule above.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-26 | **Last Amended**: 2026-11-26
+**Version**: 1.1.0 | **Ratified**: 2026-11-26 | **Last Amended**: 2026-12-06
