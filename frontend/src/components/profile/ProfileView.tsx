@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { Icon } from "@/components/dashboard/icons";
 import { ApiError, profileApi, type Profile } from "@/lib/api";
+import { initials } from "@/lib/initials";
 import { ProfileForm } from "./ProfileForm";
 import { formatMobile } from "./validation";
 
@@ -96,22 +98,40 @@ export function ProfileView() {
   if (phase === "loading" || !data) return <ProfileSkeleton />;
 
   const { profile, account } = data;
+  const fullName = [profile.first_name, profile.middle_name, profile.last_name, profile.suffix].filter(Boolean).join(" ");
 
   return (
-    // Same 960px frame as the dashboard top bar and navigation, so the page lines up with them.
-    <div className="rise mx-auto w-full max-w-[960px] px-5 pb-16 pt-8 sm:px-8 sm:pt-12">
-      <div className="flex items-center gap-4 sm:gap-5">
+    // Side padding and max width come from the workspace shell.
+    <div className="rise w-full pb-16 pt-6 sm:pt-8">
+      {/* Identity summary: who this is, that it's private, the bio, and the single Edit profile action. */}
+      <section aria-labelledby="profile-heading" className={`${card} flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6`}>
         <span
           aria-hidden="true"
-          className="inline-flex size-16 shrink-0 items-center justify-center rounded-full bg-navy font-serif text-[24px] font-semibold text-white ring-4 ring-white sm:size-[72px] sm:text-[26px]"
+          className="inline-flex size-20 shrink-0 items-center justify-center rounded-full bg-navy font-serif text-[30px] font-semibold text-white ring-4 ring-sky-pale sm:size-24 sm:text-[34px]"
         >
           {initials(profile.first_name, profile.last_name)}
         </span>
-        <div className="min-w-0">
-          <h1 className="font-serif text-[36px] font-medium leading-[1.05] tracking-[-0.025em] text-navy sm:text-[44px]">My Profile</h1>
-          <p className="mt-1.5 text-pretty text-[15px] leading-snug text-ink">Private to you. Others can&apos;t see these details.</p>
+        <div className="min-w-0 flex-1">
+          <h1 id="profile-heading" className="text-[14px] font-semibold text-ink">
+            My Profile
+          </h1>
+          <p className="mt-1 font-serif text-[28px] font-medium leading-[1.12] tracking-[-0.02em] text-navy wrap-anywhere sm:text-[34px]">{fullName}</p>
+          <p className="mt-2 flex items-center gap-1.5 text-[14px] leading-snug text-ink">
+            <Icon name="lock" size={16} className="shrink-0" />
+            Private to you. Others can&apos;t see these details.
+          </p>
+          {profile.bio ? (
+            <p className="mt-3 max-w-[68ch] whitespace-pre-line text-[15px] leading-[1.55] text-navy wrap-anywhere">{profile.bio}</p>
+          ) : (
+            <p className="mt-3 text-[15px] leading-[1.55] text-ink">No short bio yet. Add one with Edit profile.</p>
+          )}
         </div>
-      </div>
+        {mode === "view" && (
+          <button ref={editButton} type="button" onClick={startEditing} className="btn btn-secondary self-start sm:self-center">
+            Edit profile
+          </button>
+        )}
+      </section>
 
       <div role="status" className={savedMessage ? "mt-6" : undefined}>
         {savedMessage && (
@@ -124,24 +144,17 @@ export function ProfileView() {
         )}
       </div>
 
-      {/* Two columns from lg (no sidebar: the content is the full 960px frame); stacked below. Cards keep their own height. */}
+      {/* Two columns (≈62:38) from lg; stacked below. Cards keep their own height. */}
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
         <section aria-labelledby="personal-heading" className={card}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="personal-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
-              Personal information
-            </h2>
-            {mode === "view" && (
-              <button ref={editButton} type="button" onClick={startEditing} className="btn btn-secondary">
-                Edit profile
-              </button>
-            )}
-          </div>
+          <h2 id="personal-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+            Personal information
+          </h2>
 
           {mode === "edit" ? (
             <ProfileForm profile={profile} onSaved={onSaved} onCancel={finishEditing} />
           ) : (
-            // Same pairs as the edit form, so switching modes doesn't move the fields around.
+            // Same pairs as the edit form. The bio is shown in the summary card above, not repeated here.
             <dl className="-mb-4 mt-5 grid gap-x-6 sm:grid-cols-2">
               <Row term="First name" value={profile.first_name} />
               <Row term="Last name" value={profile.last_name} />
@@ -149,7 +162,6 @@ export function ProfileView() {
               <Row term="Suffix" value={profile.suffix} />
               <Row term="Display name" value={profile.display_name} />
               <Row term="Mobile number" value={profile.mobile_number && formatMobile(profile.mobile_number)} note={profile.mobile_number ? "Not verified" : undefined} />
-              <Row term="Short bio" value={profile.bio} multiline wide />
             </dl>
           )}
         </section>
@@ -175,27 +187,20 @@ function Row({
   term,
   value,
   note,
-  multiline,
   breakAll,
-  wide,
 }: {
   term: string;
   value: string | null | undefined;
   note?: string;
-  multiline?: boolean;
   breakAll?: boolean;
-  /** Spans both columns of a two-column list. */
-  wide?: boolean;
 }) {
   // Label above value, each item ruled on top: works the same in one column, two columns, and the narrow side card.
   return (
-    <div className={`grid min-w-0 content-start gap-1 border-t border-navy/8 py-4 ${wide ? "sm:col-span-2" : ""}`}>
+    <div className="grid min-w-0 content-start gap-1 border-t border-navy/8 py-4">
       <dt className="text-[14px] font-semibold text-ink">{term}</dt>
       <dd className="text-[16px] font-medium text-navy">
         {value ? (
-          <span className={`${breakAll ? "break-all" : "wrap-anywhere"} ${multiline ? "whitespace-pre-line font-normal leading-[1.55]" : ""}`}>
-            {value}
-          </span>
+          <span className={breakAll ? "break-all" : "wrap-anywhere"}>{value}</span>
         ) : (
           <span className="font-normal text-ink">Not provided</span>
         )}
@@ -205,23 +210,21 @@ function Row({
   );
 }
 
-function initials(first: string, last: string): string {
-  const letter = (name: string) => Array.from(name.trim())[0] ?? "";
-  return (letter(first) + letter(last)).toLocaleUpperCase();
-}
-
 function formatDate(iso: string): string {
   return new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeZone: "Asia/Manila" }).format(new Date(iso));
 }
 
 function ProfileSkeleton() {
   return (
-    <div aria-busy="true" aria-live="polite" className="mx-auto w-full max-w-[960px] px-5 pb-16 pt-8 sm:px-8 sm:pt-12">
+    <div aria-busy="true" aria-live="polite" className="w-full pb-16 pt-6 sm:pt-8">
       <span className="sr-only">Loading your profile…</span>
       <div aria-hidden="true" className="animate-pulse motion-reduce:animate-none">
-        <div className="flex items-center gap-4">
-          <div className="size-16 rounded-full bg-navy/8" />
-          <div className="h-10 w-1/2 max-w-[320px] rounded-full bg-navy/8" />
+        <div className="flex items-center gap-5 rounded-[28px] bg-white p-6 ring-1 ring-navy/8 sm:p-8">
+          <div className="size-20 shrink-0 rounded-full bg-navy/8 sm:size-24" />
+          <div className="grid flex-1 gap-3">
+            <div className="h-8 w-1/2 max-w-[320px] rounded-full bg-navy/8" />
+            <div className="h-4 w-2/3 max-w-[420px] rounded-full bg-navy/6" />
+          </div>
         </div>
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
           {[{ rows: 6, cols: "sm:grid-cols-2" }, { rows: 4, cols: "" }].map(({ rows, cols }, card) => (

@@ -11,10 +11,13 @@ import { useAuth } from "@/components/auth/AuthProvider";
 export function SignOutButton({
   className = "btn btn-secondary",
   wrapperClassName = "",
+  statusClassName = "absolute right-0 top-full z-10 mt-2 w-max max-w-[260px]",
   onSignedOut,
 }: {
   className?: string;
   wrapperClassName?: string;
+  /** Placement of the failure message. Default: floating below the button. */
+  statusClassName?: string;
   onSignedOut?: () => void;
 }) {
   const auth = useAuth();
@@ -45,7 +48,7 @@ export function SignOutButton({
       <button type="button" onClick={signOut} aria-disabled={busy || undefined} className={`${className} aria-disabled:cursor-progress`}>
         {busy ? "Signing out…" : "Sign Out"}
       </button>
-      <span role="status" className={failed ? "absolute right-0 top-full z-10 mt-2 w-max max-w-[260px]" : "sr-only"}>
+      <span role="status" className={failed ? statusClassName : "sr-only"}>
         {failed && (
           <span className="block rounded-2xl bg-white px-3.5 py-2.5 text-left text-[13px] font-medium leading-snug text-error shadow-[0_8px_24px_rgb(27_37_80/0.12)] ring-1 ring-error/30">
             We couldn&apos;t sign you out. Check your connection and try again.

@@ -1089,9 +1089,25 @@ Presentation only. No backend, API, validation or authentication changes.
    focus return all passed. Lint, type check and build passed.
    **Owner personal acceptance (as reported by the owner): 7/7 checks passed.** The two-column layout and the
    960px content width were approved.
+   *Superseded in part by item 3:* the 960px width approval was replaced by the shell's 1440px content frame.
 2. **Workspace background**: the sky band was removed from the signed-in shell. The workspace uses a solid
    `--color-canvas` (#f8f9fc) page background with a white top bar and white cards. The public site and the
-   auth pages are unchanged. Owner visual review pending.
+   auth pages are unchanged.
+   **Owner personal acceptance (as reported by the owner): 5/5 checks passed.**
+3. **Workspace shell and profile summary** (contracts/ui-routes.md "Signed-in workspace shell"): full-width 64px
+   top bar (logo, search placeholder, Messages and Notifications placeholders, initials avatar menu with name,
+   email, My Profile and Sign Out), a 72px icon sidebar from md (link row below md), and a 1440px content frame
+   with 16/24/32px padding. Profile summary card above the two columns; the single Edit profile action moved
+   there, and the bio row moved from Personal information into the card. Placeholders are `aria-disabled`,
+   labelled "coming soon", and make no requests.
+   Verification (headless Chrome, production build, fictional stubbed API data): shell checks **36/36** at 320,
+   375, 768, 1024, 1280 and 1440px (no horizontal overflow; 64px top bar; logo and avatar at the frame edges;
+   one active route; dropdown inside the viewport with a long name and email; Escape, outside click, Tab-out
+   and navigation close it; visible focus; Sign Out failure (500) keeps the session and shows the message in the
+   panel; Sign Out success goes to /login; placeholders inert with no extra requests; Edit profile focuses First
+   name; public / and /login unchanged). Profile regression at seven widths: validation, Cancel focus, Save and
+   no overflow passed. Lint, type check and build passed. Owner visual review pending.
+   Not done: screen-reader pass; placeholders are not shown below md.
 
 ### Still open (never auto-closed)
 

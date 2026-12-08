@@ -15,7 +15,8 @@ export function DashboardView() {
   const fullName = [user.profile?.first_name, user.profile?.last_name].filter(Boolean).join(" ");
 
   return (
-    <div className="rise mx-auto w-full max-w-[720px] px-5 pb-16 pt-10 sm:px-8 sm:pt-14">
+    // Side padding and max width come from the workspace shell; this page keeps a comfortable reading width.
+    <div className="rise w-full max-w-[720px] pb-16 pt-6 sm:pt-8">
       {/* wrap-anywhere: names allow 100 characters, so a long single word must wrap instead of widening the page. */}
       <h1 className="text-balance font-serif text-[40px] font-medium leading-[1.04] tracking-[-0.025em] text-navy wrap-anywhere sm:text-[48px]">
         Welcome, <em className="font-semibold">{firstName}</em>

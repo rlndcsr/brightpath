@@ -52,7 +52,7 @@ export function RedirectIfAuthenticated({ children }: { children: React.ReactNod
 
 function AccountSkeleton() {
   return (
-    <div aria-busy="true" aria-live="polite" className="mx-auto w-full max-w-[720px] px-5 py-14 sm:px-8">
+    <div aria-busy="true" aria-live="polite" className="w-full max-w-[720px] pb-16 pt-6 sm:pt-8">
       <span className="sr-only">Loading your account…</span>
       <div aria-hidden="true" className="animate-pulse motion-reduce:animate-none">
         <div className="h-10 w-2/3 rounded-full bg-navy/8" />

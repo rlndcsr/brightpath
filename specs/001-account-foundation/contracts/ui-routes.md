@@ -114,7 +114,7 @@ the form region shows one of:
 |---|---|
 | `loading` | Neutral skeleton (`aria-busy="true"`). No personal data. |
 | `error` | "We couldn't check your account right now." and a Try again button |
-| `authenticated` | `h1` "Welcome, *{first name}*". A card with Name, Email, Account status ("Active"), and Email verification ("Not verified: email verification isn't available yet in this preview."). A Sign Out button. Development-preview note. |
+| `authenticated` | `h1` "Welcome, *{first name}*". A card with Name, Email, Account status ("Active"), and Email verification ("Not verified: email verification isn't available yet in this preview."). Sign Out is in the account avatar menu (see "Signed-in workspace shell"). Development-preview note. |
 
 ### Increment 2 guarantees (testable)
 
@@ -129,8 +129,28 @@ the form region shows one of:
 |---|---|---|
 | `/dashboard/profile` | Signed-in, active accounts (same guard as `/dashboard`) | My Profile: initials avatar, Personal information, Account information (read-only), Edit profile |
 
-- **Dashboard navigation** (dashboard shell, below the top bar): "Dashboard" (`/dashboard`) and "My Profile"
-  (`/dashboard/profile`); the current one has `aria-current="page"`.
+- **Dashboard navigation**: "Dashboard" (`/dashboard`) and "My Profile" (`/dashboard/profile`); the current one
+  has `aria-current="page"`. See "Signed-in workspace shell" below for placement.
+- **Page layout**: profile summary card (initials avatar, name, privacy note, short bio or "No short bio yet",
+  the single Edit profile action), then Personal information (≈62%) and Account information (≈38%) side by side
+  from 1024px, stacked below. The bio is shown in the summary card and edited in the form's full-width field.
+
+## Signed-in workspace shell (UI refinement, 2026-12-08)
+
+Shared by every route in the `(dashboard)` group (`DashboardShell`). Presentation only; no new routes or requests.
+
+| Area | Content |
+|---|---|
+| Top bar | Full width, 64px, white, bottom border. BrightPath logo (links to `/`) at the left edge. Search field (md and up) and Messages, Notifications icon controls (placeholders). Account avatar menu at the right edge. |
+| Account avatar menu | Initials button (`aria-expanded`, disclosure). Panel: the signed-in name and email (from the confirmed session), **My Profile** (`/dashboard/profile`), **Sign Out** (the shared Sign Out control: same busy label, failure message shown inside the panel, `/login` on 200 or 401). Closes on Escape (focus returns to the avatar), outside click, focus leaving, or navigation. |
+| Sidebar (md and up) | 72px, white, right border. Dashboard and My Profile links with tooltips; the current route has a pale sky background and a navy edge marker. |
+| Navigation below md | A row under the top bar with the Dashboard and My Profile links (icon and label). The placeholder items are not shown at this size. |
+| Content frame | Max 1440px; side padding 16px (mobile), 24px (sm), 32px (lg). Solid `canvas` background; no sky or atmospheric effects. |
+
+**Placeholders (not available; no route, no request, no fake data):** Search (disabled field with a "Coming soon"
+badge), Messages, Notifications, and in the sidebar Discover Coaches, Bookings, Coach workspace and Settings.
+Each is a focusable `aria-disabled` control named "<Feature> (coming soon)" with a "<Feature> · Coming soon" tooltip,
+and does nothing when activated.
 - **States**: loading skeleton (no personal data) · error "We couldn't load your profile." + Try again · view ·
   edit (Save changes / Cancel) · saving ("Saving…", repeat activation ignored) · success "Your profile was saved."
   (`role="status"`) · field errors under each field, focus on the first invalid field.
