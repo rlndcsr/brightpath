@@ -41,6 +41,9 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // Remember Me cookie lifetime in minutes: 30 days (D-AUTH.4, FR-058).
+            // The server-side bound is users.remember_expires_at (OD-1).
+            'remember' => 43200,
         ],
     ],
 
@@ -63,7 +66,9 @@ return [
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
+            // Eloquent provider that refuses expired Remember Me credentials
+            // (App\Auth\RememberAwareUserProvider, registered in AppServiceProvider; research R19).
+            'driver' => 'remember-aware',
             'model' => env('AUTH_MODEL', User::class),
         ],
 

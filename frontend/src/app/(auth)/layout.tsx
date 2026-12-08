@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandPanel } from "@/components/auth/BrandPanel";
+import { RedirectIfAuthenticated } from "@/components/auth/guards";
 import { Logo } from "@/components/Logo";
 
 // Standalone frame for Sign Up and Sign In (spec FR-027): no site header or footer, just the
@@ -36,7 +37,9 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </header>
 
         <main id="main" className="flex flex-1 flex-col items-center justify-center pb-14 pt-4 lg:pb-8 lg:pt-2">
-          <div className="rise w-full max-w-[440px]">{children}</div>
+          <div className="rise w-full max-w-[440px]">
+            <RedirectIfAuthenticated>{children}</RedirectIfAuthenticated>
+          </div>
         </main>
       </div>
 

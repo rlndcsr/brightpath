@@ -1,21 +1,82 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\EnsureGuest;
+use App\Http\Middleware\EnsureRememberedLoginIsCurrent;
+use App\Http\Middleware\PreventResponseCaching;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // First-party SPA authentication with Sanctum session cookies (D-AUTH.1, research R11).
+        $middleware->statefulApi();
+
+        // Outermost on every API route, so error responses (401, 419, 429, 500) are never cacheable either.
+        $middleware->prependToGroup('api', PreventResponseCaching::class);
+
+        $middleware->alias([
+            'auth.no-store' => PreventResponseCaching::class,
+            'guest.api' => EnsureGuest::class,
+            'account.active' => EnsureAccountIsActive::class,
+            'remember.current' => EnsureRememberedLoginIsCurrent::class,
+        ]);
+
+        // The remembered-login check must run before authentication (and therefore before throttling),
+        // which the framework would otherwise sort ahead of non-priority middleware (research R19).
+        $middleware->prependToPriorityList(
+            before: AuthenticatesRequests::class,
+            prepend: EnsureRememberedLoginIsCurrent::class,
+        );
+
+        // The API never redirects unauthenticated requests; it answers 401 JSON.
+        $middleware->redirectGuestsTo(fn () => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // API error bodies never expose exception classes, traces, file paths, or SQL, even with
+        // APP_DEBUG=true (FR-065). Exceptions are still reported (logged) as usual.
+        $exceptions->render(function (Throwable $e, Request $request) {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            if ($e instanceof AuthenticationException
+                || $e instanceof ValidationException
+                || $e instanceof HttpResponseException) {
+                return null;
+            }
+
+            if ($e instanceof HttpExceptionInterface && $e->getStatusCode() < 500) {
+                $status = $e->getStatusCode();
+                $headers = $e->getHeaders();
+
+                $message = match ($status) {
+                    419 => 'Your session expired. Please try again.',
+                    429 => 'Too many requests. Try again in '.($headers['Retry-After'] ?? 60).' seconds.',
+                    default => $e->getMessage() !== '' ? $e->getMessage() : (Response::$statusTexts[$status] ?? 'Request failed.'),
+                };
+
+                return response()->json(['message' => $message], $status, $headers);
+            }
+
+            return response()->json(['message' => 'Something went wrong. Please try again.'], 500);
+        });
     })->create();

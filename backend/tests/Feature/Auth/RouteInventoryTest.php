@@ -1,0 +1,81 @@
+<?php
+
+namespace Tests\Feature\Auth;
+
+use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\EnsureRememberedLoginIsCurrent;
+use App\Http\Middleware\PreventResponseCaching;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Route as RouteFacade;
+use Tests\TestCase;
+
+/**
+ * TR-012, FR-062, FR-079, SC-013: the only API and Sanctum routes are the five approved ones, and the
+ * effective middleware order matches the plan (no-store outermost, remembered-login check before auth).
+ */
+class RouteInventoryTest extends TestCase
+{
+    public function test_only_the_approved_api_and_sanctum_routes_exist(): void
+    {
+        $routes = collect(RouteFacade::getRoutes()->getRoutes())
+            ->filter(fn (Route $route) => str_starts_with($route->uri(), 'api/') || str_starts_with($route->uri(), 'sanctum/'))
+            ->map(fn (Route $route) => implode('|', array_diff($route->methods(), ['HEAD'])).' '.$route->uri())
+            ->values()
+            ->all();
+
+        $this->assertEqualsCanonicalizing([
+            'GET sanctum/csrf-cookie',
+            'GET api/v1/auth/me',
+            'POST api/v1/auth/login',
+            'POST api/v1/auth/logout',
+            'POST api/v1/auth/register',
+        ], $routes);
+    }
+
+    public function test_no_default_user_route_or_token_route_exists(): void
+    {
+        $this->getJson('/api/user')->assertNotFound();
+        $this->postJson('/api/v1/auth/token')->assertNotFound();
+    }
+
+    public function test_protected_routes_run_the_remembered_login_check_before_authentication(): void
+    {
+        foreach (['api/v1/auth/me' => 'GET', 'api/v1/auth/logout' => 'POST', 'api/v1/auth/login' => 'POST', 'api/v1/auth/register' => 'POST'] as $uri => $method) {
+            $route = RouteFacade::getRoutes()->match(request()->create('/'.$uri, $method));
+            $middleware = array_map(
+                fn ($m) => is_string($m) ? $m : get_class($m),
+                RouteFacade::gatherRouteMiddleware($route),
+            );
+
+            $noStore = array_search(PreventResponseCaching::class, $middleware, true);
+            $remember = array_search(EnsureRememberedLoginIsCurrent::class, $middleware, true);
+            $this->assertSame(0, $noStore, "{$uri}: no-store must be outermost");
+            $this->assertNotFalse($remember, "{$uri}: remember.current missing");
+
+            foreach ($middleware as $index => $name) {
+                if (str_starts_with($name, 'Illuminate\Auth\Middleware\Authenticate')
+                    || str_starts_with($name, 'Illuminate\Routing\Middleware\ThrottleRequests')
+                    || str_starts_with($name, 'App\Http\Middleware\EnsureGuest')
+                    || str_starts_with($name, 'App\Http\Middleware\EnsureAccountIsActive')) {
+                    $this->assertGreaterThan($remember, $index, "{$uri}: {$name} must run after remember.current");
+                }
+            }
+        }
+    }
+
+    /**
+     * Ordinary protected access requires an active account; Sign Out requires only an authenticated session,
+     * so a restricted account can always end its own authentication (FR-060, FR-061).
+     */
+    public function test_only_the_current_account_endpoint_requires_an_active_account(): void
+    {
+        $gather = fn (string $uri, string $method) => array_map(
+            fn ($m) => is_string($m) ? $m : get_class($m),
+            RouteFacade::gatherRouteMiddleware(RouteFacade::getRoutes()->match(request()->create('/'.$uri, $method))),
+        );
+
+        $this->assertContains(EnsureAccountIsActive::class, $gather('api/v1/auth/me', 'GET'));
+        $this->assertNotContains(EnsureAccountIsActive::class, $gather('api/v1/auth/logout', 'POST'));
+        $this->assertContains('Illuminate\Auth\Middleware\Authenticate:sanctum', $gather('api/v1/auth/logout', 'POST'));
+    }
+}

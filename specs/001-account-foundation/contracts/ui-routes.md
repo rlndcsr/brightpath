@@ -45,3 +45,80 @@ Field error messages are listed in [data-model.md](../data-model.md).
 - No success, signed-in, or redirect state exists (FR-021).
 - Every control is reachable by keyboard, and every input has a visible label and an identified purpose
   (FR-026, FR-034).
+
+(The first two guarantees describe Increment 1 and are superseded in Increment 2 below. The third remains.)
+
+---
+
+## Increment 2 — Functional authentication routes and behaviour
+
+The API calls behind these routes are specified in [auth-api.md](auth-api.md).
+
+### Routes
+
+| URL | Group / layout | Title | Access (client guard; the backend is authoritative) |
+|---|---|---|---|
+| `/dashboard` | `(dashboard)` (**new**): compact top bar, no site header or footer | "Dashboard · BrightPath" (`noindex`) | Authenticated only. Guests → `/login`. Error → Try again panel. |
+| `/login`, `/signup` | `(auth)` (unchanged design) | unchanged | Guests. Authenticated → `/dashboard`. |
+| All `(site)` pages | `(site)` | unchanged | Everyone |
+
+### Redirects (all with `router.replace`, fixed internal paths, and no `?next=` parameter)
+
+| From | Condition | To |
+|---|---|---|
+| `/dashboard` | `unauthenticated` (including expired or restricted) | `/login` |
+| `/login`, `/signup` | `authenticated` | `/dashboard` |
+| Sign Up form | 201 | `/dashboard` |
+| Sign In form | 200 | `/dashboard` |
+| Sign Out (dashboard or header) | 200 or 401 | `/login` |
+
+### Navigation (header, desktop and mobile menu)
+
+| Auth state | Shown |
+|---|---|
+| `authenticated` | "Dashboard" (`/dashboard`, `.btn-primary`) and "Sign Out" (button, `.btn-secondary`) |
+| `loading`, `unauthenticated`, `error` | "Sign In" and "Sign Up" (Increment 1, unchanged) |
+
+The footer is unchanged: its Sign In and Sign Up links lead to pages that redirect authenticated users.
+
+### Form outcomes (replacing the Increment 1 "not yet available" form notices)
+
+| Trigger | Outcome / message (in the existing form `role="status"` region or field errors) |
+|---|---|
+| Valid Sign Up → 201 | Navigate to `/dashboard` |
+| Sign Up 422 | Field errors from the server, shown on the matching fields. Focus moves to the first. |
+| Sign Up 403 | "Account creation isn't available in this environment." |
+| Sign In 401 | "The email or password is incorrect." |
+| Sign In 403 | "This account can't be used to sign in right now." |
+| Any 429 | "Too many attempts. Try again in about {n} seconds." |
+| 409 | Re-check the session. Navigate to `/dashboard` only if it confirms `authenticated`. Otherwise show "We couldn't reach BrightPath. Check your connection and try again." (`error`), or "Your session has ended. Please sign in again." (Sign In) / "Your session has ended. Please try again." (Sign Up) |
+| Network error or 5xx, Sign In | "We couldn't reach BrightPath. Check your connection and try again." |
+| Network error, Sign Up (outcome unknown) | "We couldn't confirm whether your account was created. Checking…". Then a session check: if signed in → `/dashboard`; if not → "Try signing in before creating the account again." |
+| 419 twice (after one automatic refresh) | "Your session expired. Please try again." |
+| Continue with Google | Unchanged: "Google sign-in isn't available yet. Nothing was sent to Google." |
+
+The submit button shows a busy label ("Creating account…" / "Signing in…"), carries `aria-disabled`, and ignores
+repeat activation while a request is pending.
+
+### Sign In page message from state
+
+If the user arrives at `/login` with `reason=restricted` or `reason=expired`, held in memory and not in the URL,
+the form region shows one of:
+
+- "This account can't be used right now."
+- "Your session has ended. Please sign in again."
+
+### Dashboard states
+
+| State | Rendering |
+|---|---|
+| `loading` | Neutral skeleton (`aria-busy="true"`). No personal data. |
+| `error` | "We couldn't check your account right now." and a Try again button |
+| `authenticated` | `h1` "Welcome, *{first name}*". A card with Name, Email, Account status ("Active"), and Email verification ("Not verified: email verification isn't available yet in this preview."). A Sign Out button. Development-preview note. |
+
+### Increment 2 guarantees (testable)
+
+- Requests go only to the configured backend origin. No form value, credential, or token appears in a URL, Web
+  Storage, IndexedDB, or the console (FR-077).
+- No personal data is in server-rendered HTML. It is fetched client-side after confirmation (FR-071).
+- The Terms/Privacy checkbox state is never sent (FR-046).

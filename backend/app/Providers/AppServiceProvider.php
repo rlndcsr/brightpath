@@ -2,6 +2,12 @@
 
 namespace App\Providers;
 
+use App\Auth\RememberAwareUserProvider;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +25,37 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Eloquent provider that refuses expired Remember Me credentials (OD-1, research R19).
+        Auth::provider('remember-aware', fn (Application $app, array $config) => new RememberAwareUserProvider(
+            $app['hash'],
+            $config['model'],
+        ));
+
+        $this->configureRateLimiting();
+    }
+
+    /**
+     * Rate limits for the authentication endpoints (FR-067, research R21). The per-(email, IP) failure
+     * limit for Sign In lives in LoginController, because it needs the validated, normalized email.
+     */
+    private function configureRateLimiting(): void
+    {
+        RateLimiter::for('csrf', fn (Request $request) => Limit::perMinute(60)->by('csrf|'.$request->ip()));
+
+        RateLimiter::for('login', fn (Request $request) => Limit::perMinute(30)
+            ->by('login|'.$request->ip())
+            ->response(fn (Request $request, array $headers) => response()->json(
+                ['message' => 'Too many sign-in attempts. Try again in '.$headers['Retry-After'].' seconds.'],
+                429,
+                $headers,
+            )));
+
+        RateLimiter::for('register', fn (Request $request) => Limit::perMinute(5)->by('register|'.$request->ip()));
+
+        RateLimiter::for('auth-me', fn (Request $request) => Limit::perMinute(120)
+            ->by('auth-me|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        RateLimiter::for('logout', fn (Request $request) => Limit::perMinute(10)
+            ->by('logout|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
 }

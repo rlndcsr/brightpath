@@ -10,13 +10,15 @@ type Values = Record<string, string | boolean>;
 const noopSubscribe = () => () => {};
 
 /**
- * Shared state for the Sign Up and Sign In forms (data-model.md, "Form UI state").
+ * Shared state for the Sign Up and Sign In forms (data-model.md, "Form UI state" and "Frontend form
+ * changes").
  *
  * - Errors show for a field once the user has edited and left it, or after a submit attempt,
  *   and then update live as the field changes (FR-013).
  * - A failed submit moves focus to the first invalid field, in field order (FR-015).
- * - A valid submit only shows a "not yet available" notice: nothing is sent, stored or
- *   logged (FR-019, FR-021, FR-025).
+ * - A valid submit runs the given async action once; repeat activation is ignored while it is
+ *   pending (FR-073).
+ * - Server field errors (422) are shown on the matching field until that field is edited.
  * - `ready` is false during server rendering and before hydration, so submit buttons can stay
  *   disabled until the page is interactive (FR-034, FR-039).
  */
@@ -25,7 +27,10 @@ export function useAuthForm<V extends Values>(initial: V, validate: (values: V) 
   const [edited, setEdited] = useState<Partial<Record<keyof V, true>>>({});
   const [touched, setTouched] = useState<Partial<Record<keyof V, true>>>({});
   const [submitted, setSubmitted] = useState(false);
+  const [serverErrors, setServerErrorState] = useState<FieldErrors<V>>({});
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const pending = useRef(false);
   const fields = useRef<Partial<Record<keyof V, HTMLInputElement | null>>>({});
   const ready = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
@@ -33,12 +38,19 @@ export function useAuthForm<V extends Values>(initial: V, validate: (values: V) 
   const order = Object.keys(initial) as (keyof V)[];
 
   function errorFor(name: keyof V) {
+    if (serverErrors[name]) return serverErrors[name];
     return submitted || touched[name] ? errors[name] : undefined;
   }
 
   function setValue<K extends keyof V>(name: K, value: V[K]) {
     setValues((prev) => ({ ...prev, [name]: value }));
     setEdited((prev) => (prev[name] ? prev : { ...prev, [name]: true }));
+    setServerErrorState((prev) => {
+      if (!prev[name]) return prev;
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
   }
 
   /** Props for a text-like field rendered with AuthField. */
@@ -78,8 +90,17 @@ export function useAuthForm<V extends Values>(initial: V, validate: (values: V) 
     requestAnimationFrame(() => setNotice(next));
   }
 
-  function onSubmit(event: React.FormEvent<HTMLFormElement>, message: string) {
+  /** Show server-side field errors (already mapped to form field names) and focus the first. */
+  function setServerErrors(next: FieldErrors<V>) {
+    setServerErrorState(next);
+    setNotice(null);
+    const first = order.find((name) => next[name]);
+    if (first !== undefined) requestAnimationFrame(() => fields.current[first]?.focus());
+  }
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>, action: (values: V) => Promise<void>) {
     event.preventDefault();
+    if (pending.current) return;
     setSubmitted(true);
     const firstInvalid = order.find((name) => errors[name]);
     if (firstInvalid !== undefined) {
@@ -87,15 +108,27 @@ export function useAuthForm<V extends Values>(initial: V, validate: (values: V) 
       fields.current[firstInvalid]?.focus();
       return;
     }
-    showNotice({ source: "form", message });
+    pending.current = true;
+    setSubmitting(true);
+    setNotice(null);
+    try {
+      await action(values);
+    } finally {
+      pending.current = false;
+      setSubmitting(false);
+    }
   }
 
   return {
+    values,
     field,
     checkbox,
     notice,
     ready,
+    submitting,
     onSubmit,
+    setServerErrors,
+    showFormNotice: (message: string) => showNotice({ source: "form", message }),
     showGoogleNotice: (message: string) => showNotice({ source: "google", message }),
   };
 }

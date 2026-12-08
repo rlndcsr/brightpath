@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Hanken_Grotesk, Newsreader } from "next/font/google";
+import { AuthProvider } from "@/components/auth/AuthProvider";
 import "./globals.css";
 
 const newsreader = Newsreader({
@@ -23,8 +24,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${newsreader.variable} ${hanken.variable} antialiased`}>
-      {/* Page chrome lives in the route groups: (site) adds the header and footer, (auth) its own frame. */}
-      <body className="flex min-h-svh flex-col font-sans">{children}</body>
+      {/* Page chrome lives in the route groups: (site) adds the header and footer, (auth) and
+          (dashboard) their own frames. AuthProvider only mirrors the backend session (FR-070). */}
+      <body className="flex min-h-svh flex-col font-sans">
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }

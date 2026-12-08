@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
+import { useAuth } from "./auth/AuthProvider";
+import { SignOutButton } from "./dashboard/SignOutButton";
 import { Logo } from "./Logo";
 
 const links = [
@@ -20,6 +22,9 @@ export function SiteHeader() {
   const setOpen = (v: boolean | ((prev: boolean) => boolean)) =>
     setOpenOn((typeof v === "function" ? v(open) : v) ? pathname : null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  // Only a backend-confirmed session changes the header; loading, error and signed-out states keep the
+  // Increment 1 links (FR-075).
+  const signedIn = useAuth().status === "authenticated";
 
   return (
     <header
@@ -68,14 +73,24 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden lg:flex">
-          <div className="pill-pair">
-            <Link href="/login" className="btn btn-primary pr-8">
-              Sign In
-            </Link>
-            <Link href="/signup" className="btn btn-secondary">
-              Sign Up <Arrow />
-            </Link>
-          </div>
+          {signedIn ? (
+            <div className="pill-pair">
+              <Link href="/dashboard" className="btn btn-primary pr-8">
+                Dashboard
+              </Link>
+              {/* Same overlap as the signed-out pill pair (globals.css .pill-pair). */}
+              <SignOutButton wrapperClassName="-ml-[14px]" />
+            </div>
+          ) : (
+            <div className="pill-pair">
+              <Link href="/login" className="btn btn-primary pr-8">
+                Sign In
+              </Link>
+              <Link href="/signup" className="btn btn-secondary">
+                Sign Up <Arrow />
+              </Link>
+            </div>
+          )}
         </div>
 
         <button
@@ -109,14 +124,23 @@ export function SiteHeader() {
               </li>
             ))}
           </ul>
-          <div className="mt-2 grid grid-cols-2 gap-2 p-1">
-            <Link href="/login" onClick={() => setOpen(false)} className="btn btn-primary">
-              Sign In
-            </Link>
-            <Link href="/signup" onClick={() => setOpen(false)} className="btn btn-secondary ring-1 ring-navy/10">
-              Sign Up <Arrow />
-            </Link>
-          </div>
+          {signedIn ? (
+            <div className="mt-2 grid grid-cols-2 gap-2 p-1">
+              <Link href="/dashboard" onClick={() => setOpen(false)} className="btn btn-primary">
+                Dashboard
+              </Link>
+              <SignOutButton className="btn btn-secondary w-full ring-1 ring-navy/10" onSignedOut={() => setOpen(false)} />
+            </div>
+          ) : (
+            <div className="mt-2 grid grid-cols-2 gap-2 p-1">
+              <Link href="/login" onClick={() => setOpen(false)} className="btn btn-primary">
+                Sign In
+              </Link>
+              <Link href="/signup" onClick={() => setOpen(false)} className="btn btn-secondary ring-1 ring-navy/10">
+                Sign Up <Arrow />
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </header>
