@@ -1,8 +1,9 @@
-// Client for the BrightPath authentication API (specs/001-account-foundation/contracts/auth-api.md).
+// Client for the BrightPath API (specs/001-account-foundation/contracts/auth-api.md and profile-api.md).
 //
 // - Cookie-based Sanctum SPA authentication: every request includes credentials; no bearer tokens.
-// - Every POST carries X-XSRF-TOKEN from the XSRF-TOKEN cookie. A 419 triggers exactly one CSRF
-//   refresh and one retry; nothing else is retried automatically (FR-074).
+// - Every POST and PATCH carries X-XSRF-TOKEN from the XSRF-TOKEN cookie. A 419 (the request was refused
+//   before it was processed) triggers exactly one CSRF refresh and one retry; nothing else is retried
+//   automatically (FR-074, FR-092).
 // - Responses are never cached, nothing is logged, and nothing is written to Web Storage (FR-077).
 // - The backend is authoritative for every rule; this module only transports requests.
 
@@ -44,12 +45,14 @@ function readXsrfToken(): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-async function send(method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
+type Method = "GET" | "POST" | "PATCH";
+
+async function send(method: Method, path: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = {
     Accept: "application/json",
     "X-Requested-With": "XMLHttpRequest",
   };
-  if (method === "POST") {
+  if (method !== "GET") {
     headers["Content-Type"] = "application/json";
     const token = readXsrfToken();
     if (token) headers["X-XSRF-TOKEN"] = token;
@@ -93,11 +96,11 @@ async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(response.status, body, retryAfter);
 }
 
-async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
-  if (method === "POST") await ensureCsrf();
+async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  if (method !== "GET") await ensureCsrf();
 
   let response = await send(method, path, body);
-  if (response.status === 419 && method === "POST") {
+  if (response.status === 419 && method !== "GET") {
     await ensureCsrf(true);
     response = await send(method, path, body);
   }
@@ -121,4 +124,28 @@ export const authApi = {
   register: (input: RegisterInput) => request<{ message: string; data: Account }>("POST", "/api/v1/auth/register", input),
   login: (input: LoginInput) => request<{ message: string; data: Account }>("POST", "/api/v1/auth/login", input),
   logout: () => request<{ message: string }>("POST", "/api/v1/auth/logout"),
+};
+
+/** Editable personal fields (data-model.md ProfileRepresentation.profile). Optional ones may be null. */
+export type ProfileFields = {
+  first_name: string;
+  middle_name: string | null;
+  last_name: string;
+  suffix: string | null;
+  display_name: string | null;
+  bio: string | null;
+  mobile_number: string | null;
+};
+
+/** The owner's private profile (data-model.md ProfileRepresentation). Account fields are read-only. */
+export type Profile = {
+  profile: ProfileFields;
+  account: { email: string; email_verified_at: string | null; status: string; created_at: string | null };
+};
+
+export type ProfileUpdate = Partial<ProfileFields>;
+
+export const profileApi = {
+  get: () => request<{ data: Profile }>("GET", "/api/v1/profile"),
+  update: (input: ProfileUpdate) => request<{ message: string; data: Profile }>("PATCH", "/api/v1/profile", input),
 };

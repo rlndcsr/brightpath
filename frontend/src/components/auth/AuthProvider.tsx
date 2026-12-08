@@ -21,6 +21,8 @@ type AuthContextValue = AuthState & {
   login: (input: LoginInput) => Promise<Account>;
   /** Ends the session. Rejects (and keeps the state) only when the outcome is unknown. */
   logout: () => Promise<void>;
+  /** Mirrors names the backend just confirmed (PATCH /api/v1/profile response) into the shared state (FR-091). */
+  applyProfile: (names: { first_name: string; last_name: string }) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -31,6 +33,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: "loading", user: null, reason: null });
   const lastCheck = useRef(0);
   const statusRef = useRef<AuthStatus>("loading");
+  // Incremented by every authoritative write (Sign In, Sign Up, Sign Out, profile update). A session check that
+  // started before such a write must not overwrite it with older data when it finishes (research.md R43).
+  const writeVersion = useRef(0);
 
   useEffect(() => {
     statusRef.current = state.status;
@@ -39,8 +44,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // State is only updated in the promise callbacks, i.e. when the backend answers.
   const refresh = useCallback((): Promise<AuthStatus> => {
     lastCheck.current = Date.now();
+    const startedAt = writeVersion.current;
     return authApi.me().then(
       ({ data }): AuthStatus => {
+        if (writeVersion.current !== startedAt) return statusRef.current;
         setState({ status: "authenticated", user: data, reason: null });
         return "authenticated";
       },
@@ -101,6 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = useCallback(async (input: RegisterInput) => {
     const { data } = await authApi.register(input);
     lastCheck.current = Date.now();
+    writeVersion.current += 1;
     setState({ status: "authenticated", user: data, reason: null });
     return data;
   }, []);
@@ -108,8 +116,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (input: LoginInput) => {
     const { data } = await authApi.login(input);
     lastCheck.current = Date.now();
+    writeVersion.current += 1;
     setState({ status: "authenticated", user: data, reason: null });
     return data;
+  }, []);
+
+  const applyProfile = useCallback((names: { first_name: string; last_name: string }) => {
+    writeVersion.current += 1;
+    setState((prev) =>
+      prev.user ? { ...prev, user: { ...prev.user, profile: { first_name: names.first_name, last_name: names.last_name } } } : prev,
+    );
   }, []);
 
   const logout = useCallback(async () => {
@@ -122,12 +138,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // and the user is told Sign Out didn't complete.
       if (!(error instanceof ApiError && error.status === 401)) throw error;
     }
+    writeVersion.current += 1;
     setState({ status: "unauthenticated", user: null, reason: null });
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, refresh, retry, register, login, logout }),
-    [state, refresh, retry, register, login, logout],
+    () => ({ ...state, refresh, retry, register, login, logout, applyProfile }),
+    [state, refresh, retry, register, login, logout, applyProfile],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

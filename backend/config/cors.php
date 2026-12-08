@@ -18,7 +18,8 @@ return [
     'paths' => ['api/*', 'sanctum/csrf-cookie'],
 
     // BrightPath (FR-069, research R22): explicit allowlist only; never '*' with credentials.
-    'allowed_methods' => ['GET', 'POST'],
+    // PATCH: profile updates (Increment 3, contracts/profile-api.md).
+    'allowed_methods' => ['GET', 'POST', 'PATCH'],
 
     'allowed_origins' => array_values(array_filter(array_map(
         'trim',

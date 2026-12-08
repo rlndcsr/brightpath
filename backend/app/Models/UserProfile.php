@@ -9,9 +9,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Personal names for an account (data-model.md UserProfile). Exactly one per user.
+ * The shared, private personal profile of an account (data-model.md UserProfile). Exactly one per user.
+ * user_id is never mass assignable: the owner is always set through the relationship.
  */
-#[Fillable(['first_name', 'last_name'])]
+#[Fillable(['first_name', 'middle_name', 'last_name', 'suffix', 'display_name', 'bio', 'mobile_number'])]
 class UserProfile extends Model
 {
     /** @use HasFactory<UserProfileFactory> */

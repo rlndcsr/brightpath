@@ -157,3 +157,46 @@ Server-only rules (blocklist, uniqueness) arrive as 422 field errors. They are m
 5. Any authenticated call returning 401 → `unauthenticated` (`reason=expired`). 403 → `unauthenticated`
    (`reason=restricted`).
 6. `retry()` from `error` → `loading` → step 1.
+
+---
+
+# Increment 3 Data Model — Personal Profile
+
+## UserProfile (table `user_profiles`, existing; extended by an additive migration)
+
+New columns, all nullable, no defaults, no indexes. Existing columns and rows are unchanged.
+
+| Field | Storage | Validation (authoritative, `UpdateProfileRequest`) |
+|---|---|---|
+| `UserProfile.middle_name` | `VARCHAR(100) NULL` | Optional; trimmed; empty → `null`; ≤ 100 code points; name pattern (FR-085) |
+| `UserProfile.suffix` | `VARCHAR(20) NULL` | Optional; ≤ 20; name pattern (e.g. "Jr.", "III") |
+| `UserProfile.display_name` | `VARCHAR(100) NULL` | Optional; ≤ 100; name pattern. Never an identifier (BR-10) |
+| `UserProfile.bio` | `TEXT NULL` | Optional; CRLF → LF; ≤ 500 code points; LF and TAB allowed; other `\p{Cc}` and bidi overrides rejected |
+| `UserProfile.mobile_number` | `VARCHAR(20) NULL` | Optional; normalized to `+639XXXXXXXXX`; not unique; unverified (BR-12) |
+
+`first_name` and `last_name` keep their Increment 2 rules (required, ≤ 100, name pattern).
+**Mass assignment**: fillable = `first_name`, `last_name` and the five fields above.
+
+## ProfileUpdateInput (body of `PATCH /api/v1/profile`)
+
+Permitted keys only: `first_name`, `middle_name`, `last_name`, `suffix`, `display_name`, `bio`, `mobile_number`.
+Every key is optional (partial update). Any other key → 422 on that key, nothing saved.
+
+## ProfileRepresentation (`ProfileResource`, response `data`)
+
+| Field | Source |
+|---|---|
+| `profile.first_name` … `profile.mobile_number` (7 fields) | `UserProfile` |
+| `account.email` | `User.email` (read-only) |
+| `account.email_verified_at` | ISO-8601 or `null` (read-only) |
+| `account.status` | `User.status` (read-only) |
+| `account.created_at` | `User.created_at`, ISO-8601 (read-only) |
+
+Never serialized: IDs, `password`, `remember_token`, `remember_expires_at`, profile timestamps, session data.
+
+## Frontend state
+
+- `ProfileView`: `{ phase: "loading" | "ready" | "error", profile: ProfileRepresentation | null, mode: "view" | "edit" }`.
+  A sequence number discards a `GET` response that started before the latest save.
+- `ProfileFormValues`: the seven fields as strings (`null` shown as empty). Client checks mirror the table above.
+- `AuthState` (Increment 2) gains a write version; `applyProfile` updates `user.profile.first_name/last_name`.

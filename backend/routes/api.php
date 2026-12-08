@@ -4,10 +4,12 @@ use App\Http\Controllers\Api\V1\Auth\CurrentUserController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\ProfileController;
 use Illuminate\Support\Facades\Route;
 
 /*
-| Authentication API (Feature 001, Increment 2; contracts/auth-api.md). These are the only API routes.
+| Authentication API (Feature 001, Increment 2; contracts/auth-api.md) and the personal profile API (Increment 3,
+| below). These are the only API routes.
 |
 | Every route also runs the "api" group: PreventResponseCaching (outermost) and Sanctum's
 | EnsureFrontendRequestsAreStateful (cookies, session, CSRF). remember.current runs before
@@ -29,3 +31,13 @@ Route::prefix('v1/auth')->middleware(['auth.no-store', 'remember.current'])->gro
     Route::post('logout', LogoutController::class)
         ->middleware(['auth:sanctum', 'throttle:logout']);
 });
+
+/*
+| Personal profile (Feature 001, Increment 3; contracts/profile-api.md). The session user's own profile only.
+*/
+Route::prefix('v1/profile')
+    ->middleware(['auth.no-store', 'remember.current', 'auth:sanctum', 'account.active'])
+    ->group(function () {
+        Route::get('', [ProfileController::class, 'show'])->middleware('throttle:profile-read');
+        Route::patch('', [ProfileController::class, 'update'])->middleware('throttle:profile-update');
+    });

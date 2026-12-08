@@ -18,8 +18,11 @@ class RegisterRequest extends FormRequest
     /** OD-3: the approved local-development wording for an email that is already registered. */
     public const DUPLICATE_EMAIL_MESSAGE = 'This email address cannot be used to create an account. If you already have an account, please sign in.';
 
-    /** Control characters and bidirectional override/isolate characters are rejected in names (FR-047). */
-    private const NAME_PATTERN = '/^[^\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]+$/u';
+    /**
+     * Control characters and bidirectional override/isolate characters are rejected in names (FR-047).
+     * Public so the profile names (Increment 3, FR-085) use exactly the same rule.
+     */
+    public const NAME_PATTERN = '/^[^\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]+$/u';
 
     /**
      * Registration is available only in the local environment with the explicit flag enabled (FR-052).

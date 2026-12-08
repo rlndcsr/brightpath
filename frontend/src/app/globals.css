@@ -14,6 +14,8 @@
   --color-sky-pale: #d6effb;
   --color-cream: #fbf6e6;
   --color-paper: #fbfcfe;
+  /* Solid page background of the signed-in workspace; white cards sit on it. Approved 2026-12-08. */
+  --color-canvas: #f8f9fc;
   --color-mint: #27be91;
   --color-mint-soft: #a6e8cf;
   --color-peach: #ff9a48;

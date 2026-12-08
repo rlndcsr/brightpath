@@ -216,10 +216,16 @@ class RegistrationTest extends TestCase
             ['id', 'email', 'email_verified_at', 'password', 'status', 'remember_token', 'remember_expires_at', 'created_at', 'updated_at'],
             array_keys((array) DB::table('users')->first()),
         );
+        // Increment 3 added five optional personal columns (data-model.md); registration never fills them.
+        $optional = ['middle_name', 'suffix', 'display_name', 'bio', 'mobile_number'];
+        $profile = (array) DB::table('user_profiles')->first();
         $this->assertEqualsCanonicalizing(
-            ['id', 'user_id', 'first_name', 'last_name', 'created_at', 'updated_at'],
-            array_keys((array) DB::table('user_profiles')->first()),
+            ['id', 'user_id', 'first_name', 'last_name', 'created_at', 'updated_at', ...$optional],
+            array_keys($profile),
         );
+        foreach ($optional as $column) {
+            $this->assertNull($profile[$column], $column);
+        }
 
         $everything = json_encode([DB::table('users')->get(), DB::table('user_profiles')->get(), DB::table('sessions')->get()]);
         $this->assertStringNotContainsString(self::PASSWORD, $everything);

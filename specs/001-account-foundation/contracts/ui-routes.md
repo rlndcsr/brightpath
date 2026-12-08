@@ -122,3 +122,24 @@ the form region shows one of:
   Storage, IndexedDB, or the console (FR-077).
 - No personal data is in server-rendered HTML. It is fetched client-side after confirmation (FR-071).
 - The Terms/Privacy checkbox state is never sent (FR-046).
+
+## Increment 3 — Personal profile route and behaviour
+
+| Route | Access | Content |
+|---|---|---|
+| `/dashboard/profile` | Signed-in, active accounts (same guard as `/dashboard`) | My Profile: initials avatar, Personal information, Account information (read-only), Edit profile |
+
+- **Dashboard navigation** (dashboard shell, below the top bar): "Dashboard" (`/dashboard`) and "My Profile"
+  (`/dashboard/profile`); the current one has `aria-current="page"`.
+- **States**: loading skeleton (no personal data) · error "We couldn't load your profile." + Try again · view ·
+  edit (Save changes / Cancel) · saving ("Saving…", repeat activation ignored) · success "Your profile was saved."
+  (`role="status"`) · field errors under each field, focus on the first invalid field.
+- **Save outcomes**: 422 → field errors and "Check the highlighted fields." · network → "We couldn't confirm whether
+  your changes were saved. Your entries are still here; check your connection and save again." · 401/403 → session
+  re-check, then `/login` per Increment 2 · 419 (after one retry) → "Your session expired. Please try again." · 429 →
+  "Too many attempts. Try again in about N seconds." · 5xx → "Something went wrong, and your changes weren't saved.
+  Please try again."
+- **Cancel** discards edits without a request and returns to view mode; focus returns to Edit profile.
+- Empty optional values display "Not provided". Mobile numbers display as `+63 917 123 4567`.
+- Account creation date displays as "Member since", a long `en-PH` date in `Asia/Manila`.
+- No profile data in URLs, Web Storage, IndexedDB or logs.

@@ -31,7 +31,8 @@ export function useAuthForm<V extends Values>(initial: V, validate: (values: V) 
   const [notice, setNotice] = useState<Notice | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const pending = useRef(false);
-  const fields = useRef<Partial<Record<keyof V, HTMLInputElement | null>>>({});
+  // HTMLElement, so a textarea (profile bio) can take part in focus management as well as inputs.
+  const fields = useRef<Partial<Record<keyof V, HTMLElement | null>>>({});
   const ready = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
   const errors = validate(values);
@@ -62,7 +63,7 @@ export function useAuthForm<V extends Values>(initial: V, validate: (values: V) 
       onBlur: () => {
         if (edited[name]) setTouched((prev) => ({ ...prev, [name]: true }));
       },
-      ref: (el: HTMLInputElement | null) => {
+      ref: (el: HTMLElement | null) => {
         fields.current[name] = el;
       },
     };

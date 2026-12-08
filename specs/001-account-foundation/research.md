@@ -938,3 +938,24 @@ because the dashboard needs a signed-in session.
   - P3: a raw status fallback, unreachable while only active accounts can load the dashboard.
   - P3, design judgement: the page ends on a repeated "not available yet" note.
   - The P2 and the three P3 items are left for owner decision; they change copy or visuals, or are judgement calls.
+
+---
+
+# Increment 3 Research — Personal Profile Management (2026-12-08)
+
+No NEEDS CLARIFICATION items. Decisions taken during planning:
+
+- **R40 Mobile number format.** Decision: accept `09XXXXXXXXX`, `639XXXXXXXXX`, `+639XXXXXXXXX` with optional
+  separators; store E.164 `+639XXXXXXXXX`. Rationale: covers how Philippine mobile numbers are written, one
+  canonical stored form, no library. Alternatives: `libphonenumber` (new dependency, rejected); free text (no
+  normalization, rejected); landlines (out of scope, "mobile" only).
+- **R41 Protected fields.** Decision: reject non-permitted keys with 422. Rationale: the brief asks to reject
+  attempts; silent ignore hides client bugs. Alternative: `$request->validated()` only (safe but silent).
+- **R42 `/auth/me` unchanged.** Decision: separate `ProfileResource`. Rationale: the Increment 2 exact contract and
+  its tests stay stable; private optional fields are only loaded where needed.
+- **R43 Stale-response protection.** Decision: a write-version counter in `AuthProvider` and a request-sequence guard
+  in the profile page. Rationale: no library; prevents an earlier `/me` or profile `GET` from overwriting a save.
+- **R44 P1 deferral.** Decision: defer photo and location. Rationale: no licensed PSGC dataset in the repository;
+  a private photo pipeline with tests does not fit the time budget next to P0 verification (brief section 5).
+- **R45 Partial update.** Decision: `PATCH` with `sometimes` rules; the UI sends all seven fields. Rationale:
+  standard PATCH semantics, safe for future clients; idempotent, so a manual resubmit after a network failure is safe.

@@ -29,6 +29,9 @@ class RouteInventoryTest extends TestCase
             'POST api/v1/auth/login',
             'POST api/v1/auth/logout',
             'POST api/v1/auth/register',
+            // Increment 3 (contracts/profile-api.md).
+            'GET api/v1/profile',
+            'PATCH api/v1/profile',
         ], $routes);
     }
 
@@ -40,7 +43,10 @@ class RouteInventoryTest extends TestCase
 
     public function test_protected_routes_run_the_remembered_login_check_before_authentication(): void
     {
-        foreach (['api/v1/auth/me' => 'GET', 'api/v1/auth/logout' => 'POST', 'api/v1/auth/login' => 'POST', 'api/v1/auth/register' => 'POST'] as $uri => $method) {
+        foreach ([
+            ['api/v1/auth/me', 'GET'], ['api/v1/auth/logout', 'POST'], ['api/v1/auth/login', 'POST'],
+            ['api/v1/auth/register', 'POST'], ['api/v1/profile', 'GET'], ['api/v1/profile', 'PATCH'],
+        ] as [$uri, $method]) {
             $route = RouteFacade::getRoutes()->match(request()->create('/'.$uri, $method));
             $middleware = array_map(
                 fn ($m) => is_string($m) ? $m : get_class($m),
@@ -77,5 +83,21 @@ class RouteInventoryTest extends TestCase
         $this->assertContains(EnsureAccountIsActive::class, $gather('api/v1/auth/me', 'GET'));
         $this->assertNotContains(EnsureAccountIsActive::class, $gather('api/v1/auth/logout', 'POST'));
         $this->assertContains('Illuminate\Auth\Middleware\Authenticate:sanctum', $gather('api/v1/auth/logout', 'POST'));
+    }
+
+    /**
+     * Increment 3 (FR-084): both profile routes need an authenticated session and an active account.
+     */
+    public function test_profile_routes_require_authentication_and_an_active_account(): void
+    {
+        foreach (['GET', 'PATCH'] as $method) {
+            $middleware = array_map(
+                fn ($m) => is_string($m) ? $m : get_class($m),
+                RouteFacade::gatherRouteMiddleware(RouteFacade::getRoutes()->match(request()->create('/api/v1/profile', $method))),
+            );
+
+            $this->assertContains('Illuminate\Auth\Middleware\Authenticate:sanctum', $middleware, $method);
+            $this->assertContains(EnsureAccountIsActive::class, $middleware, $method);
+        }
     }
 }

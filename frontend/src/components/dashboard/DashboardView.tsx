@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 
 /**
@@ -68,7 +69,12 @@ export function DashboardView() {
           <path d="M12 11v5.5M12 7.5v.01" />
         </svg>
         <span>
-          Development preview: finding Coaches, booking sessions, and editing your profile aren&apos;t available yet.
+          Development preview: finding Coaches and booking sessions aren&apos;t available yet. You can update your
+          personal details in{" "}
+          <Link href="/dashboard/profile" className="font-semibold underline decoration-navy/35 underline-offset-[3px] hover:decoration-navy">
+            My Profile
+          </Link>
+          .
         </span>
       </p>
     </div>

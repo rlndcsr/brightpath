@@ -1,6 +1,6 @@
 ---
 
-description: "Task list for 001-account-foundation — Increment 1 frontend phase (T001–T039) and Increment 2 functional authentication (T040–T121)"
+description: "Task list for 001-account-foundation — Increment 1 frontend phase (T001–T039), Increment 2 functional authentication (T040–T132), and Increment 3 personal profile (T133–T161)"
 ---
 
 # Tasks: Account Foundation — Frontend Phase (Sign Up and Sign In)
@@ -936,3 +936,190 @@ US7 tests:           T104 LogoutTest | T105 SessionStoreTest
 - Leave any verification task unchecked if any part of it was not performed, and report it as "Manual verification
   required".
 - Do not stage, commit, push, or merge without explicit developer approval.
+
+---
+
+# Increment 3 Tasks — Personal Profile Management
+
+**Input**: spec.md "Increment 3" (US9, US10; FR-082 to FR-095; TR-021 to TR-024), plan.md "Implementation Plan —
+Increment 3", data-model.md "Increment 3 Data Model", contracts/profile-api.md, contracts/ui-routes.md "Increment 3",
+quickstart.md section M, research.md R40 to R45.
+
+**Tests**: mandatory (Constitution Principle V, TR-021 to TR-024). PHPUnit tasks precede the code they cover.
+**Story labels**: US9 = view own profile, US10 = edit and clear own profile. **P1** (photo FR-094, location FR-095)
+is **deferred**; no tasks are generated for it.
+
+## Phase 15: Increment 3 setup
+
+- [X] T133 Preflight: record branch, HEAD, working tree, remote sync, `.specify/feature.json`, `SPECIFY_*` variables, the actual `user_profiles` schema and row counts, and the open Increment 2 items (T103, T121, the research.md T102 P2/P3 findings, US7 scenario 5 has no dedicated quickstart check)
+- [X] T134 Run the database isolation checks (Config NOT CACHED, no `DB_*` variables, no `.env.testing`) and the unchanged backend suite in `backend/` as the Increment 3 baseline
+
+## Phase 16: Increment 3 foundational
+
+- [X] T135 [P] Create `backend/database/migrations/2026_12_08_100000_add_personal_fields_to_user_profiles_table.php` adding data-model.md `UserProfile.middle_name`, `UserProfile.suffix`, `UserProfile.display_name`, `UserProfile.bio` and `UserProfile.mobile_number` as nullable columns (no index, not unique); `down()` drops exactly these columns
+- [X] T136 [P] Add the five fields to the fillable list in `backend/app/Models/UserProfile.php` (data-model.md "Increment 3", mass assignment)
+- [X] T137 [P] Add `PATCH` to `allowed_methods` in `backend/config/cors.php` (plan.md "Backend Design (Increment 3)")
+- [X] T138 🔒 (authorized by the brief) Verify the `brightpath_dev` connection and row counts, review the T135 operations with `php artisan migrate --pretend`, run `php artisan migrate` (additive only), then confirm `migrate:status`, `db:table user_profiles`, and unchanged user and profile counts
+
+## Phase 17: User Story 9 — View my personal profile (P1) 🎯 Increment 3 MVP
+
+**Independent test**: sign in, open `/dashboard/profile`, compare with the database row (quickstart M1–M3).
+
+### Tests first (US9)
+
+- [X] T139 [P] [US9] Write `backend/tests/Feature/Profile/ProfileTest.php` retrieval tests: exact contracts/profile-api.md shape for the session user; guest 401; suspended 403 with the session ended; `?user_id=` of another user still returns the own profile; `no-store, private`; no `password`, `remember_token`, `remember_expires_at`, `updated_at` or IDs in the body; bearer token 401; the 121st read in a minute → 429
+- [X] T140 [P] [US9] Extend `backend/tests/Feature/Auth/RouteInventoryTest.php`: the inventory includes `GET|PATCH api/v1/profile`; the middleware-order test covers both profile routes; both profile routes require `account.active`
+
+### Implementation (US9)
+
+- [X] T141 [US9] Create `backend/app/Http/Resources/ProfileResource.php` per data-model.md `ProfileRepresentation`
+- [X] T142 [US9] Create `backend/app/Http/Controllers/Api/V1/ProfileController.php` (`show`; 404 when no profile row), add the `v1/profile` route group to `backend/routes/api.php`, and add the `profile-read` (120/min) and `profile-update` (20/min) per-user limiters to `backend/app/Providers/AppServiceProvider.php`
+- [X] T143 [P] [US9] Extend `frontend/src/lib/api.ts`: `PATCH` with JSON body, `X-XSRF-TOKEN` and the single 419 retry; `Profile` types per data-model.md `ProfileRepresentation`; `profileApi.get` and `profileApi.update`
+- [X] T144 [P] [US9] Add the Dashboard / My Profile navigation row with `aria-current` to `frontend/src/components/dashboard/DashboardShell.tsx` (contracts/ui-routes.md "Increment 3")
+- [X] T145 [US9] Create `frontend/src/components/profile/ProfileView.tsx` (loading, error with Try again, view mode with initials avatar, Personal information, Account information; GET sequence guard; 401/403 → `auth.refresh()`) and `frontend/src/app/(dashboard)/dashboard/profile/page.tsx` (`title: "My Profile"`, noindex)
+- [X] T146 [P] [US9] Update `frontend/src/components/dashboard/DashboardView.tsx`: the preview note no longer says profile editing is unavailable; add a link to My Profile
+
+## Phase 18: User Story 10 — Edit and clear my personal information (P1)
+
+**Independent test**: edit, save, refresh, clear, invalid input, Cancel (quickstart M4–M10, M13).
+
+### Tests first (US10)
+
+- [X] T147 [P] [US10] Add update tests to `backend/tests/Feature/Profile/ProfileTest.php`: success with database persistence; partial update keeps other fields; first/last name required when sent; length limits and unsupported characters for data-model.md `UserProfile.middle_name`, `UserProfile.suffix`, `UserProfile.display_name`, `UserProfile.bio`; clearing with `null`, `""` and whitespace → `NULL`; Unicode names stored unchanged; data-model.md `UserProfile.mobile_number` normalization (`0917 123 4567`, `639…`, `+639…`) and rejection (`12345`, landline, letters); bio CRLF → LF and the 500 code-point boundary; `email`, `password`, `status`, `email_verified_at`, `user_id`, `id`, `created_at` and an unknown key → 422 with nothing saved; another user's profile never changes; the 21st update in a minute → 429
+- [X] T148 [P] [US10] Write `backend/tests/Feature/Profile/ProfileCsrfTest.php` (environment `local`, like `CsrfProtectionTest`): `PATCH` without a token → 419 with no-store and nothing saved; with the token from the CSRF cookie → 200
+
+### Implementation (US10)
+
+- [X] T149 [US10] Create `backend/app/Http/Requests/Profile/UpdateProfileRequest.php` per data-model.md `ProfileUpdateInput` and the `UserProfile` field rules (`UserProfile.first_name`, `UserProfile.last_name`, `UserProfile.middle_name`, `UserProfile.suffix`, `UserProfile.display_name`, `UserProfile.bio`, `UserProfile.mobile_number`), with the non-permitted-key `after` hook and contracts/profile-api.md messages
+- [X] T150 [US10] Add `update` to `backend/app/Http/Controllers/Api/V1/ProfileController.php` (validated data only, session user's profile only, 200 `{message, data}`)
+- [X] T151 [US10] Run the isolation checks, `php artisan test` (all T139, T140, T147, T148 and every Increment 2 test pass) and `vendor/bin/pint --test` in `backend/`
+- [X] T152 [P] [US10] Add `applyProfile` and the write-version guard on `refresh()` to `frontend/src/components/auth/AuthProvider.tsx` (research.md R43)
+- [X] T153 [P] [US10] Allow `type="tel"` in `frontend/src/components/auth/AuthField.tsx`, export `FieldError`, widen the field ref type in `frontend/src/components/auth/useAuthForm.ts` to `HTMLElement`, and create `frontend/src/components/profile/validation.ts` mirroring data-model.md `UserProfile` limits (UX aid only)
+- [X] T154 [US10] Create `frontend/src/components/profile/ProfileForm.tsx` (fields, bio textarea with count, Save changes / Cancel, outcomes per contracts/ui-routes.md "Increment 3") and wire edit mode, success message and focus return into `ProfileView.tsx`
+
+## Phase 19: Increment 3 verification and reporting
+
+- [X] T155 Full backend validation in `backend/`: isolation checks, `php artisan test`, `vendor/bin/pint --test`, `composer validate`, `composer check-platform-reqs`, `composer audit`, `php artisan migrate:status`, `php artisan route:list --path=api`
+- [X] T156 Frontend validation in `frontend/`: `npm run lint`, `npx tsc --noEmit`, `npm run build` (lists `/dashboard/profile`)
+- [X] T157 Re-run `frontend/scripts/verify-auth.mjs` against a production build and `php artisan serve` as the authentication regression (TR-023)
+- [X] T158 Verify quickstart M1–M13 in a real browser with a dedicated fictional account (scratchpad CDP script, not committed) (TR-024, SC-017)
+- [X] T159 Responsive and accessibility pass for `/dashboard/profile` at 320, 375 and 1440 px: no overflow, keyboard order, visible focus, labels and error associations; screen reader is Manual verification required (SC-020)
+- [X] T160 Security review of the Increment 3 diff: response fields, owner derivation, protected keys, CSRF, no-store, Web Storage, secrets, `git diff --check` (SC-019)
+- [X] T161 Record the Increment 3 verification results in this file and report; do not stage or commit
+
+### Deferred P1 (no tasks until approved for a later increment)
+
+- FR-094 profile photo (private storage, ownership-checked retrieval, upload validation). Initials avatar only.
+- FR-095 province and city/municipality (needs a licensed structured dataset).
+
+## Increment 3 verification record (2026-12-08)
+
+Environment as in Increment 2 (PHP 8.3, Laravel 13, MySQL 8.4 `brightpath_dev`, Node 24, Next.js 16, Chrome headless).
+Servers: `php artisan serve` (127.0.0.1:8000) and `npm run start -- -H localhost` on a fresh production build.
+
+| Check | Result |
+|---|---|
+| Preflight (T133) | Branch `001-account-foundation`, HEAD `2ec27f8`, clean tree, 1 commit ahead of `origin` (Increment 2 not pushed), `feature.json` correct, no `SPECIFY_*` |
+| Baseline (T134) | **Passed**: 99 tests, 797 assertions (isolation checks first) |
+| Test-first (T139, T140, T147, T148) | New and extended tests failed before implementation (404 / route missing) |
+| Migration (T138) | `--pretend` reviewed (5 × `ADD COLUMN … NULL`), run as batch 3; 11 columns; 66 users / 66 profiles unchanged |
+| `php artisan test` (T151, T155) | **Passed: 125 tests, 1,147 assertions** (26 new). `RegistrationTest` schema inventory updated to the 5 approved columns and now also asserts they stay `NULL` after registration |
+| `vendor/bin/pint --test`, `composer validate`, `check-platform-reqs`, `audit` | **Passed**, no advisories |
+| `route:list --path=api` | **Passed**: exactly 6 routes (the 4 auth routes + `GET`/`PATCH api/v1/profile`) |
+| Frontend `npm run lint`, `npx tsc --noEmit`, `npm run build` (T156) | **Passed**; the build lists `/dashboard/profile` |
+| Harness `verify-auth.mjs` (T157) | Run `mxesa56oeb11`: **108/110** (I2 and G6, guest redirect `/dashboard` → `/login`; details lost to output truncation). Re-run `mxesi1u68c31` on identical code: **Passed 110/110**. Cause of the first-run failures not established |
+| Profile journey, quickstart M1–M13 (T158; scratch CDP script, not committed) | Run `mxeso01n7c16`: 20/21, the failure was a script selector (header logo text). Re-run `mxespof91ca0` after fixing the selector: **Passed 21/21**. Includes double-activation (1 PATCH), network failure (entries kept, no auto-retry, manual retry 200), Web Storage/IndexedDB empty, Sign Out → API 401 |
+| Responsive and accessibility (T159) | **Passed (automated)**: no overflow at 320/375/1440 in view and edit mode; keyboard order and visible focus; one label per field; computed contrast ≥ 4.77:1 incl. dashboard nav. Screen reader: **Manual verification required** |
+| Security review (T160) | **Passed**: owner from session only; protected/unknown keys 422; CSRF 419 (PHPUnit, local env); no-store; no credentials or IDs in responses; no Web Storage, logging or secrets in the diff; `git diff --check` clean |
+| MySQL persistence | Journey account row confirmed directly (final state after M13: optional fields `NULL`) |
+
+Not automated at the time of this record: the stale-response guard (R43). Verified in the browser at the final
+checkpoint below (STALE-1, STALE-2). The UI's handling of a server-side 422 is covered by PHPUnit (rules) and the
+shared Increment 2 form code, not by a browser check (the client checks mirror the server, so the UI never reaches it).
+
+Data footprint: 10 more fictional `@example.com` accounts (two harness runs, two journey runs). Nothing deleted.
+
+Deviations: `RegisterRequest::NAME_PATTERN` made public for reuse; `AuthProvider.logout` also increments the write
+version (prevents a late session check from restoring a signed-out state); `RegistrationTest` column inventory updated.
+
+### Final checkpoint verification (2026-12-08, owner-directed)
+
+Historical results above are kept unchanged, including the first harness run's **108/110** (`mxesa56oeb11`).
+No owner personal-acceptance results for Increment 3 were supplied at this checkpoint.
+
+| Check | Result |
+|---|---|
+| I2/G6 focused repeats, original `navSample` (scratch script, full diagnostics, cold server first) | Run `mxet6nj5918f`: I2 **7/8**, G6 **5/6**. Run `mxet9er5ffbb`: I2 **14/15**, G6 **10/10**. Every failure: loop exited via its `until` condition in 0.8–1.8 s (timeout 20–25 s), `/me` → 401, the `/login` page loaded and prefetched its links, `pathAtExit` = `/login`, nothing painted, no page errors |
+| Root cause | **Harness race, not an application defect.** `navSample` (Increment 2 harness) took its sample, then checked `until`; when the redirect completed between the two evaluations the last sample still read `/dashboard`. The first run's I2/G6 failures match this signature; their own details were not captured, so that attribution is inferred |
+| Correction | `frontend/scripts/verify-auth.mjs` `navSample`: when `until` holds, record one more sample of the settled state. A real missing redirect still times out and fails; the "no data painted" assertion still covers every sample |
+| I2/G6 repeats with the fix | Run `mxetiluu9efe`: **26/26** (I2 15/15, G6 10/10, no page errors) |
+| Full harness with the fix | Run `mxetau606241`: **Passed 110/110** |
+| STALE-1 (DevTools response interception; a `/me` response carrying the old name held, profile saved, then released) | **Passed**: held name "Stale"; PATCH 200; header and dashboard greeting stay "Renewed" after release |
+| STALE-2 (an authenticated `/me` response held, Sign Out completed, then released) | **Passed**: held 200 with account; stays on `/login` for 3 s after release; no data shown; API `/me` → 401 |
+| `npm audit --omit=dev` | **Passed**: 0 vulnerabilities |
+| `npm run lint` after the harness change | **Passed** |
+| Change set | 21 modified + 11 untracked paths, all Increment 3 scope plus the harness correction; no env files, logs, scratch scripts or credentials; `git diff --check` clean; branch `001-account-foundation`, HEAD `2ec27f8` |
+| Database (read-only) | Migration batch 3 additive only; the 66 pre-Increment-3 accounts and profiles intact (names present, `updated_at` unchanged, new columns `NULL`); 79 users / 79 profiles; nothing deleted |
+
+Backend and application code were not changed at this checkpoint, so PHPUnit (125/125) and the build were not re-run.
+### Project-owner personal acceptance (as reported by the owner, 2026-12-08)
+
+**22 of 22 checks passed. No defects identified.**
+
+| Area | Result |
+|---|---|
+| Profile navigation and design | 5/5 |
+| Editing and persistence | 8/8 |
+| Validation and interaction | 5/5 |
+| Responsiveness and authentication | 4/4 |
+
+The owner also reviewed and accepted the final checkpoint verification report, including the `navSample` harness
+correction and the stale-response verification (STALE-1, STALE-2), and **approved Increment 3 as a development
+checkpoint**. This is not full Feature 001 acceptance and not public-release readiness: the items below remain open.
+
+### Minor UI refinements after the checkpoint (simplified workflow, owner-directed, 2026-12-08)
+
+Presentation only. No backend, API, validation or authentication changes.
+
+1. **My Profile layout**: the page widened from 720px to the dashboard's 960px frame. Personal information
+   (≈62%) and Account information (≈38%) sit side by side, top-aligned, from 1024px and stack below it. Field
+   pairs First/Last, Middle/Suffix, Display name/Mobile, and Short bio full width, in both view and edit mode.
+   Field focus order follows the new visual order. Verified at 320, 375, 768, 1024, 1280, 1440 and 1920px
+   (headless browser with stubbed fictional API data): no horizontal overflow, Save, Cancel, validation and
+   focus return all passed. Lint, type check and build passed.
+   **Owner personal acceptance (as reported by the owner): 7/7 checks passed.** The two-column layout and the
+   960px content width were approved.
+2. **Workspace background**: the sky band was removed from the signed-in shell. The workspace uses a solid
+   `--color-canvas` (#f8f9fc) page background with a white top bar and white cards. The public site and the
+   auth pages are unchanged. Owner visual review pending.
+
+### Still open (never auto-closed)
+
+- Increment 3: screen-reader pass for `/dashboard/profile` (Manual verification required). Owner personal acceptance of
+  quickstart M: completed 22/22 (above).
+- Carried forward from Increment 2: T103 (I9 screen reader), T121 (final review), T020/A18, T034/D4, K5, forced
+  colours, SC-006, SC-008, SC-010, SC-016; research.md T102 P2/P3 dashboard findings (owner decision); US7 scenario 5
+  has no dedicated quickstart check.
+- P1 deferred: FR-094 profile photo, FR-095 location.
+
+## Increment 3 Dependencies & Execution Order
+
+- T133 → T134 → T135/T136/T137 [P] → T138.
+- US9: T139/T140 [P] → T141 → T142; T143/T144/T146 [P] → T145.
+- US10: T147/T148 [P] → T149 → T150 → T151; T152/T153 [P] → T154 (needs T145).
+- Phase 19 after both stories: T155 and T156 → T157 → T158 → T159 → T160 → T161.
+
+## Increment 3 Parallel Examples
+
+```text
+Foundational:  T135 migration | T136 model fillable | T137 CORS
+US9 tests:     T139 ProfileTest (read) | T140 RouteInventoryTest
+US9 frontend:  T143 api.ts | T144 DashboardShell | T146 DashboardView
+US10 tests:    T147 ProfileTest (update) | T148 ProfileCsrfTest
+US10 frontend: T152 AuthProvider | T153 AuthField/useAuthForm/validation
+```
+
+## Increment 3 Implementation Strategy
+
+MVP = US9 (view) on top of the migration; then US10 (edit). Verify backend first (T151), then the browser journey.
+If time runs short, stop after T151 with the frontend unstarted rather than shipping an unverified form.

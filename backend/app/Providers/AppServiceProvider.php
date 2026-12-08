@@ -57,5 +57,12 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('logout', fn (Request $request) => Limit::perMinute(10)
             ->by('logout|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        // Personal profile (Increment 3, FR-084): per signed-in user.
+        RateLimiter::for('profile-read', fn (Request $request) => Limit::perMinute(120)
+            ->by('profile-read|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        RateLimiter::for('profile-update', fn (Request $request) => Limit::perMinute(20)
+            ->by('profile-update|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
 }

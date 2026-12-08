@@ -232,3 +232,33 @@ created in `brightpath_dev` are fictional. Remove them only with developer appro
 | L1 | `php artisan db:table users` and `db:table user_profiles` | `status` VARCHAR(32) default `active`. `name` absent. Unique FK on `user_profiles.user_id` with cascade. |
 | L2 | `db:table users` shows `email` collation `utf8mb4_bin` (R31). Register `jose.demo@example.com`, then `josé.demo@example.com`. Then try a direct duplicate in another letter case. | The `josé` address is either accepted as a **distinct** account or rejected only as an invalid format by `email:rfc`. It is never treated as a duplicate of `jose`. Record which one happened. The different-case duplicate is rejected with the OD-3 message (422, never 500). |
 | L3 | A 100-character multibyte name (for example 100 × `ñ`) | Stored intact |
+
+---
+
+# Increment 3 — Personal Profile: Verification Guide
+
+Prerequisites, servers and backend/frontend checks are the same as Increment 2 (above). Additionally:
+
+- Isolation checks before PHPUnit (Config NOT CACHED, no `DB_*` variables, no `.env.testing`), then
+  `php artisan test --filter=Profile` and the full suite.
+- `php artisan migrate:status` shows `2026_12_08_100000_add_personal_fields_to_user_profiles_table` as Ran;
+  `php artisan db:table user_profiles` shows the five nullable columns.
+- Use a dedicated fictional account (`profile.<run>@example.com`).
+
+## M. Personal profile journey (US9, US10; TR-024)
+
+| # | Step | Expected |
+|---|---|---|
+| M1 | Sign In | `/dashboard` |
+| M2 | Choose My Profile in the dashboard navigation | `/dashboard/profile`; loading state, then My Profile |
+| M3 | View | Names, "Not provided" for empty optional fields; email, "Not verified", "Active", creation date |
+| M4 | Edit profile; change first name and fill every optional field (Unicode names, `0917-123-4567`) | Fields pre-filled; Save changes and Cancel visible |
+| M5 | Save changes | "Saving…", then "Your profile was saved."; mobile shown as `+63 917 123 4567` |
+| M6 | Check persistence | `GET /api/v1/profile` (or the database row) returns the new values |
+| M7 | Go to Dashboard | Greeting and header use the new first name, without reload |
+| M8 | Refresh `/dashboard/profile` | Saved values remain |
+| M9 | Edit: blank first name, mobile `12345`, bio of 501 characters; save | Field errors; focus on first name; entries kept; nothing saved |
+| M10 | Edit something, then Cancel | Saved values shown; no `PATCH` sent |
+| M11 | Repeat M2–M5 at 375 × 812 and 320 px | No horizontal overflow; all actions reachable |
+| M12 | Sign Out, then open `/dashboard/profile` | `/login`; `GET /api/v1/profile` with the old cookies → 401 |
+| M13 | Clear all optional fields and save | Shown as "Not provided"; stored `NULL` |

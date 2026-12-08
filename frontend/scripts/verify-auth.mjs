@@ -304,7 +304,12 @@ async function navSample(p, sampleExpr, until, timeout = 15_000) {
   while (Date.now() < end) {
     try {
       samples.push(await ev(sampleExpr));
-      if (await ev(until)) break;
+      // The navigation can complete between the sample above and this check. Record the settled state too, so
+      // the last sample reflects the page that satisfied `until` (Increment 3 final review: I2/G6 race).
+      if (await ev(until)) {
+        samples.push(await ev(sampleExpr));
+        break;
+      }
     } catch {
       // between documents
     }

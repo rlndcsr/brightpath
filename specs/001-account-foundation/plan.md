@@ -606,3 +606,87 @@ Known behaviours, accepted or carried forward:
 - Signing out revokes remembered sign-in on every device (shared token; risk 3 above).
 - `php artisan serve` handles one request at a time, so each API call takes about 0.5–1 s locally. This is a
   development-server property, not an application one.
+
+---
+
+# Implementation Plan — Increment 3: Personal Profile Management
+
+**Spec**: spec.md "Increment 3 — Personal Profile Management" (US9, US10; FR-082 to FR-095; TR-021 to TR-024;
+SC-017 to SC-020). **Decision**: D-PROFILE.1 Option B (BR-1 to BR-20). **Date**: 2026-12-08.
+
+## Summary (Increment 3)
+
+Extend `user_profiles` with five nullable columns through one additive migration. Add a single `ProfileController`
+(`show`, `update`), an `UpdateProfileRequest`, and a `ProfileResource`. Add a protected `/dashboard/profile` page with
+a view/edit interaction that reuses the dashboard shell, `AuthField`, `useAuthForm`, the Fetch client, and
+`AuthProvider`. Profile photo and location (P1) are **deferred** (spec clarification, FR-094, FR-095).
+
+## Technical Context (Increment 3)
+
+Unchanged from Increment 2 (Laravel 13, PHP 8.3, Sanctum 4.5 SPA sessions, MySQL 8.4 `brightpath_dev`, PHPUnit on
+in-memory SQLite, Pint; Next.js 16, React, TypeScript strict, Tailwind). **No new dependencies.** No NEEDS
+CLARIFICATION items remain (spec "Increment 3 Clarifications").
+
+## Constitution Check (Increment 3)
+
+*GATE: checked before design and re-checked after. Result: **Pass**, no new Complexity Tracking entries.*
+
+| Principle | Check | Result |
+|---|---|---|
+| I. SDD | Same feature, spec extended with approved D-PROFILE.1; P0/P1 separated; P1 deferral recorded; `/speckit-analyze` before implement. | Pass |
+| II. Architecture | Laravel authoritative for validation, ownership (session user only) and persistence; schema change by additive migration; frontend has no business logic; versioned REST contract reusable by mobile. | Pass |
+| III. Simplicity | One controller, one Form Request, one Resource; no service or repository layer; no packages; frontend reuses existing primitives. | Pass |
+| IV. Security and privacy | Owner derived from session; non-permitted keys rejected; CSRF, no-store, per-user limits, `account.active`; private by default; no credentials in responses; mobile unverified and not an identifier; no age, ID or address data; fictional data only; no Web Storage. | Pass |
+| V. Testing | TR-021 to TR-024 stated; test tasks precede implementation; isolation checks before PHPUnit; harness regression and focused browser journey. | Pass |
+| VI. UI/UX | Existing navy/sky language, dashboard shell, card and field styles; all states defined; WCAG 2.2 AA targeted, not claimed; no dashboard redesign. | Pass |
+| VII. Git | Same branch; no staging, commits, pushes or merges. | Pass |
+| Deferred decisions | None selected. File storage for photos is not introduced (P1 deferred). | Pass |
+
+## Backend Design (Increment 3)
+
+- **Migration** `2026_12_08_100000_add_personal_fields_to_user_profiles_table.php`: `middle_name VARCHAR(100) NULL`,
+  `suffix VARCHAR(20) NULL`, `display_name VARCHAR(100) NULL`, `bio TEXT NULL` (≤ 500 code points enforced by
+  validation), `mobile_number VARCHAR(20) NULL` (no index, not unique). `down()` drops exactly these columns.
+  Existing rows keep their data; new columns are `NULL`.
+- **Routes** (`routes/api.php`): `Route::prefix('v1/profile')->middleware(['auth.no-store', 'remember.current',
+  'auth:sanctum', 'account.active'])` with `GET ''` → `show` (`throttle:profile-read`, 120/min per user) and
+  `PATCH ''` → `update` (`throttle:profile-update`, 20/min per user). CSRF comes from the `api` group (statefulApi).
+- **CORS**: add `PATCH` to `config/cors.php` `allowed_methods` (preflight for the browser client). No other change.
+- **`UpdateProfileRequest`**: `prepareForValidation` trims strings (`Str::trim`), turns empty optional values into
+  `null`, normalizes CRLF to LF in `bio`, and normalizes `mobile_number` (strip spaces, `-`, `.`, `(`, `)`; `09…` or
+  `639…` or `+639…` → `+639XXXXXXXXX`). Rules use `sometimes` (partial update). An `after` hook rejects every
+  non-permitted top-level key with "This field can't be changed here." Messages follow the Increment 2 wording style.
+- **`ProfileController`**: `show` returns `ProfileResource`; `update` fills `$request->validated()` on the session
+  user's profile and saves it, then returns 200 `{ message: "Profile updated.", data }`. A missing profile → 404.
+- **`ProfileResource`**: `{ profile: {first_name, middle_name, last_name, suffix, display_name, bio, mobile_number},
+  account: {email, email_verified_at, status, created_at} }`. Nothing else.
+- **`UserProfile`** fillable gains the five fields. `GET /api/v1/auth/me` and `UserResource` stay unchanged.
+
+## Frontend Design (Increment 3)
+
+- `lib/api.ts`: allow `PATCH` (JSON body + `X-XSRF-TOKEN`, one 419 refresh-and-retry as for POST); add `Profile`
+  types and `profileApi.get` / `profileApi.update`.
+- `AuthProvider`: add `applyProfile({first_name, last_name})` and a write-version counter; `refresh()` ignores a
+  success result if an authoritative write happened after it started (FR-091).
+- `DashboardShell`: add a compact Dashboard / My Profile navigation row (`aria-current="page"`), responsive.
+- `components/profile/ProfileView.tsx`: loads the profile (request sequence guard), shows view mode (avatar with
+  initials, Personal information, Account information, Edit profile) or the edit form; status region for success.
+- `components/profile/ProfileForm.tsx`: `useAuthForm` with profile values and client checks mirroring the backend
+  (UX aid only); `AuthField` (adds `tel` type) and a textarea for bio with a live character count; outcome handling
+  as in spec US10 scenarios 4, 7 and 8.
+- `app/(dashboard)/dashboard/profile/page.tsx`: metadata `title: "My Profile"`, `robots: noindex`.
+- `DashboardView`: the preview note no longer says profile editing is unavailable; adds a link to My Profile.
+
+## Testing Strategy (Increment 3)
+
+- `tests/Feature/Profile/ProfileTest.php` (TR-021) and an extended `RouteInventoryTest` (TR-022), written before the
+  controller; CSRF in a `local`-environment test like `CsrfProtectionTest`.
+- Full suite, Pint, `composer validate/audit`, `migrate:status` after the authorized migration.
+- Frontend lint, type check, build; harness `verify-auth.mjs` regression; a scratchpad CDP script for the
+  quickstart M journey (not committed: no new test framework).
+
+## Risks (Increment 3)
+
+1. A slow `/auth/me` restoring old names after a save → write-version guard (tested in the browser journey).
+2. CORS preflight for `PATCH` → `allowed_methods` change, verified in the real browser.
+3. Harness text checks on the dashboard note → re-run the harness; update only a literal string check if one exists.

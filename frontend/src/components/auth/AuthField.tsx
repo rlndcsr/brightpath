@@ -19,7 +19,7 @@ import type { Notice } from "./useAuthForm";
 
 type AuthFieldProps = {
   label: string;
-  type: "text" | "email" | "password";
+  type: "text" | "email" | "password" | "tel";
   value: string;
   onChange: (value: string) => void;
   onBlur: () => void;
@@ -83,8 +83,8 @@ export function AuthField({
           maxLength={maxLength}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          spellCheck={type === "email" || isPassword ? false : undefined}
-          autoCapitalize={type === "email" || isPassword ? "none" : "words"}
+          spellCheck={type === "email" || type === "tel" || isPassword ? false : undefined}
+          autoCapitalize={type === "email" || type === "tel" || isPassword ? "none" : "words"}
           className={`h-12 w-full rounded-full! border bg-white pl-5 text-[15px] text-navy caret-navy outline-transparent! transition-[border-color,box-shadow] duration-150 placeholder:text-ink/80 ${
             isPassword ? "pr-14" : "pr-5"
           } ${
@@ -157,7 +157,7 @@ export function Checkbox({ checked, onChange, children, error, hint, ref }: Chec
   );
 }
 
-function FieldError({ id, message, indent }: { id: string; message?: string; indent?: boolean }) {
+export function FieldError({ id, message, indent }: { id: string; message?: string; indent?: boolean }) {
   if (!message) return null;
   return (
     <p id={id} className={`mt-2 flex items-start gap-1.5 text-[13px] font-medium leading-snug text-error ${indent ? "pl-[30px]" : ""}`}>

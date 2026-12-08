@@ -2,10 +2,10 @@
 
 **Feature Branch**: `001-account-foundation`
 
-**Created**: 2026-12-07 | **Extended**: 2026-12-07 (Increment 2)
+**Created**: 2026-12-07 | **Extended**: 2026-12-07 (Increment 2), 2026-12-08 (Increment 3)
 
-**Status**: Increment 1 implemented (commit `8740d8b`). Increment 2 specified and approved for implementation
-(2026-12-07: PC-1–PC-3, OD-1–OD-5, and ENV resolved by the project owner).
+**Status**: Increment 1 implemented (commit `8740d8b`). Increment 2 implemented and committed (`2ec27f8`; T121
+final review awaiting the owner). Increment 3 P0 implemented and verified (D-PROFILE.1 Option B); owner personal acceptance 22/22 and development-checkpoint approval 2026-12-08. Not full feature acceptance or public-release readiness.
 
 **Input (Increment 1)**: User description: "User Authentication and Account Foundation — frontend phase: polished, responsive Sign Up and Sign In pages for BrightPath (single-account, dual-role model; no role choice at registration). Frontend-only; backend authentication, Google sign-in, sessions, email verification, password reset, and coach/tutor onboarding are out of scope for this phase and remain unavailable placeholders."
 
@@ -18,7 +18,8 @@ and an authenticated Learner dashboard, using Laravel, Sanctum, MySQL, and the e
 | Increment | Scope | Status | Where specified |
 |---|---|---|---|
 | 1 — Frontend phase | Sign Up and Sign In pages, client-side validation, placeholder notices, navigation | Implemented and committed (`8740d8b`); browser verification 70/70 (historical baseline); manual items pending | Sections "Clarifications" to "Out of Scope" below (unchanged, historical) |
-| 2 — Functional authentication | Real registration, Sign In, Sign Out, sessions, Remember Me, `/dashboard`, account-aware navigation, versioned REST API | Specified; implementation not started | Section "Increment 2 — Functional Authentication" at the end of this document |
+| 2 — Functional authentication | Real registration, Sign In, Sign Out, sessions, Remember Me, `/dashboard`, account-aware navigation, versioned REST API | Implemented and committed (`2ec27f8`); PHPUnit 99/99, harness 110/110; manual items pending | Section "Increment 2 — Functional Authentication" |
+| 3 — Personal profile management | Progressive shared personal profile: view and edit own profile at `/dashboard/profile`, `GET`/`PATCH /api/v1/profile` | P0 implemented; PHPUnit 125/125, harness 110/110, profile journey 21/21; owner acceptance 22/22; **development checkpoint approved** (2026-12-08). Open: screen-reader pass, Increment 2 manual items, CEO/PM review (SC-016). P1 photo and location deferred (approved) | Section "Increment 3 — Personal Profile Management" at the end of this document |
 
 Increment 1 requirements remain in force unless the Increment 2 section lists them as superseded (see "Superseded
 Increment 1 requirements"). Historical verification records for Increment 1 are preserved in `tasks.md`.
@@ -1148,3 +1149,208 @@ The original proposals are retained below for history.
 | D-AUTH.5 API | FR-062 to FR-067 | TR-012, SC-013 |
 | D-AUTH.6 Frontend | FR-070 to FR-078, FR-080 | TR-015, TR-016, TR-018 |
 | D-AUTH.7 Testing and security | FR-059, FR-060, FR-067 to FR-069, FR-052 | TR-010 to TR-020 |
+
+---
+
+# Increment 3 — Personal Profile Management
+
+**Input**: Project-owner brief "Feature 001, Increment 3: Personal Profile Management" (2026-12-08). Approved
+decision **D-PROFILE.1 Option B: Progressive Personal Profile**, with its 20 business rules (BR-1 to BR-20, below).
+
+Increment 1 and 2 requirements stay in force. Increment 3 adds a private, progressively completed personal profile
+to the existing one-to-one `users` ↔ `user_profiles` relationship. It changes the Increment 2 dashboard only to add
+navigation to the profile and to correct the "editing your profile isn't available" note.
+
+## Increment 3 Approved Business Rules (D-PROFILE.1 Option B)
+
+BR-1 every registered account has one shared personal profile · BR-2 the profile is shared across Learner and Coach
+capabilities · BR-3 first and last names stay required · BR-4 other personal information is optional · BR-5 optional
+information can be completed progressively · BR-6 missing optional information never restricts ordinary account
+access · BR-7 users view and edit only their own permitted information · BR-8 users can clear optional information ·
+BR-9 names support legitimate Unicode characters, spaces and punctuation · BR-10 display names never replace account
+identity or authorization · BR-11 profiles are private by default · BR-12 a mobile number is not verified merely
+because it is provided · BR-13 sensitive personal information is never publicly exposed · BR-14 account and
+verification statuses stay system-managed · BR-15 email and password changes need separate workflows · BR-16
+professional Coach information stays separate · BR-17 unresolved age and eligibility information is not collected ·
+BR-18 Laravel is authoritative for validation, ownership and persistence · BR-19 profile changes persist and appear in
+applicable interfaces · BR-20 profile functionality needs automated and manual verification.
+
+## Increment 3 Clarifications
+
+### Session 2026-12-08 (resolved during specification; no open questions)
+
+- Q: Which P1 items are in this increment? → A: **Neither.** Profile photo and location are **deferred** under the
+  brief's own fallback rules: no licensed Philippine location dataset exists in the repository, and a secure private
+  photo pipeline (private storage, ownership-checked streaming, blob rendering, tests) does not fit the 60-minute
+  target alongside P0 verification. No nonfunctional photo or location control is shown.
+- Q: Does `GET /api/v1/auth/me` change? → A: **No.** Its exact representation (contracts/auth-api.md, FR-063) stays
+  as is. The profile endpoints return the fuller private profile. The dashboard greeting keeps using the first name,
+  which the frontend synchronizes after a successful update.
+- Q: How are protected or unknown fields in `PATCH` handled? → A: **Rejected with 422** on that field ("This field
+  can't be changed here."), never silently ignored, and nothing is saved.
+- Q: `PATCH` semantics? → A: Partial update. Only the keys sent are changed; a sent `null` or empty string clears an
+  optional field. First and last name, when sent, must be non-empty.
+- Q: Which mobile formats are accepted? → A: Philippine mobile numbers `09XXXXXXXXX`, `639XXXXXXXXX` or
+  `+639XXXXXXXXX`, with optional spaces, hyphens, dots or parentheses. Stored normalized as `+639XXXXXXXXX`. Not
+  unique, not an identifier, not verified.
+
+## Increment 3 User Scenarios & Testing *(mandatory)*
+
+### User Story 9 - View my personal profile (Priority: P1) 🎯 Increment 3 MVP
+
+A signed-in user opens My Profile from the dashboard and sees their personal information and their read-only account
+information.
+
+**Independent Test**: sign in, open `/dashboard/profile`, compare the values with the database row.
+
+**Acceptance Scenarios**:
+
+1. **Given** a signed-in user, **When** they choose My Profile in the dashboard navigation, **Then**
+   `/dashboard/profile` shows a loading state with no personal data, then the My Profile heading, an initials avatar,
+   a Personal information section (first, middle and last name, suffix, display name, short bio, mobile number) and
+   an Account information section (email, email verification status, account status, account creation date).
+2. **Given** optional fields are empty, **When** the page renders, **Then** each shows "Not provided" and no access is
+   restricted (BR-6).
+3. **Given** a visitor who is not signed in, **When** they open `/dashboard/profile`, **Then** they go to `/login`
+   without personal data being shown; the API answers 401.
+4. **Given** a suspended account, **When** it requests the profile, **Then** the API answers 403, the session ends,
+   and the user sees that the account can't be used.
+5. **Given** the profile cannot be loaded (network or server failure), **When** the page loads, **Then** an error
+   message with a Try again action appears; the user is not signed out.
+
+### User Story 10 - Edit and clear my personal information (Priority: P1)
+
+A signed-in user edits their permitted personal information, saves it, and sees it everywhere it applies, including
+after a refresh.
+
+**Independent Test**: edit every field, save, refresh, check the database and the dashboard greeting; clear the
+optional fields; try invalid values; cancel an edit.
+
+**Acceptance Scenarios**:
+
+1. **Given** the view mode, **When** the user chooses Edit profile, **Then** the permitted fields become editable,
+   pre-filled with the saved values, with Save changes and Cancel actions. Email and statuses stay read-only.
+2. **Given** valid changes, **When** the user saves, **Then** the button shows a busy state, repeat activation is
+   ignored, and on success the page shows the backend's response, a success message, and the view mode. The
+   dashboard greeting and header name reflect a changed first name without a reload.
+3. **Given** saved changes, **When** the user refreshes, **Then** the saved values appear.
+4. **Given** a blank first or last name, an over-long value, unsupported control characters, or an invalid mobile
+   number, **When** the user saves, **Then** field-level messages appear, focus moves to the first invalid field,
+   entered values are kept, and nothing is saved.
+5. **Given** optional values, **When** the user empties them and saves, **Then** they are stored as `null` and shown
+   as "Not provided".
+6. **Given** unsaved edits, **When** the user chooses Cancel, **Then** the edits are discarded, nothing is sent, and
+   the saved values are shown.
+7. **Given** a network failure while saving, **When** it occurs, **Then** the entered values are kept, the user is told
+   the outcome could not be confirmed, and nothing is retried automatically; saving again is safe (`PATCH` is
+   idempotent).
+8. **Given** an expired session (401) or a restricted account (403) while saving, **When** the save fails, **Then** the
+   session state is re-checked and the user is sent to `/login` as in Increment 2; 419 is retried once, then reported;
+   429 shows the retry time.
+9. **Given** names such as "María José", "Ñoño", "O'Brien-Dela Cruz", "Nguyễn" or "李", **When** saved, **Then** they
+   are accepted and stored unchanged (after trimming).
+
+### Increment 3 Edge Cases
+
+- A request body containing `email`, `password`, `status`, `email_verified_at`, `user_id`, `id`, `created_at` or any
+  other non-permitted key → 422 on that key; nothing changes, including the permitted keys in the same request.
+- A `user_id` in the query string or body never selects another profile; the owner is always the session user.
+- A session check (`/auth/me`) that started before a save and finishes after it must not restore the old names.
+- A profile response that started before a save and finishes after it must not overwrite the saved values.
+- A bio with line breaks is accepted; CRLF is normalized to LF; the 500 limit counts Unicode code points.
+- Whitespace-only optional values are stored as `null`.
+
+## Increment 3 Requirements *(mandatory)*
+
+### Functional Requirements
+
+**P0 — essential**
+
+- **FR-082**: The system MUST expose `GET /api/v1/profile` returning only the session user's own private profile:
+  `profile` (`first_name`, `middle_name`, `last_name`, `suffix`, `display_name`, `bio`, `mobile_number`) and read-only
+  `account` (`email`, `email_verified_at`, `status`, `created_at`). No ID parameter exists (BR-7, BR-11).
+- **FR-083**: The system MUST expose `PATCH /api/v1/profile` updating only the permitted profile fields of the session
+  user, returning the same representation with `message` (BR-7, BR-18, BR-19).
+- **FR-084**: Both endpoints MUST use the existing Sanctum session authentication, `remember.current`,
+  `account.active`, no-store caching, CSRF protection (PATCH), and per-user rate limits (read 120/min, update
+  20/min). Bearer tokens never authenticate.
+- **FR-085**: `first_name` and `last_name` MUST stay required (when sent: non-empty after trimming), ≤ 100 code
+  points, and use the Increment 2 name pattern (any Unicode except control and bidirectional-override characters)
+  (BR-3, BR-9).
+- **FR-086**: Optional fields MUST be nullable and clearable: `middle_name` ≤ 100, `suffix` ≤ 20, `display_name` ≤ 100
+  (name pattern); `bio` ≤ 500 (line breaks and tabs allowed, other control and bidi-override characters rejected);
+  `mobile_number` per FR-087. Trimmed; empty or whitespace-only → `null` (BR-4, BR-5, BR-8).
+- **FR-087**: `mobile_number` MUST accept Philippine mobile numbers (see "Increment 3 Clarifications"), be normalized to
+  `+639XXXXXXXXX`, never be unique, never authenticate, and never be marked verified (BR-12).
+- **FR-088**: Any non-permitted key in a `PATCH` body MUST be rejected with 422 and nothing saved; `email`, `password`,
+  `status`, `email_verified_at` and timestamps stay system-managed (BR-14, BR-15).
+- **FR-089**: Responses MUST never include password hashes, remember tokens, session identifiers, Remember Me
+  bounds, internal IDs of other users, or profile timestamps (BR-13).
+- **FR-090**: The frontend MUST provide `/dashboard/profile` inside the existing dashboard shell, with dashboard
+  navigation (Dashboard, My Profile), the view/edit interaction of US9–US10, an initials avatar, and loading, error
+  with retry, submitting, success and field-error states, responsive at 320–1440 px.
+- **FR-091**: After a successful update the frontend MUST show the backend's response and synchronize the shared
+  auth state (first and last name), ignoring any older in-flight session or profile response.
+- **FR-092**: The frontend MUST keep entered values after recoverable failures, prevent duplicate submissions, never
+  auto-retry a save (except the single CSRF refresh on 419), and never store profile data in Web Storage or IndexedDB.
+- **FR-093**: The display name MUST NOT be used for identity or authorization decisions (BR-10). The dashboard keeps
+  greeting by first name.
+
+**P1 — deferred in this increment (documented, not implemented)**
+
+- **FR-094 (deferred)**: Profile photo upload, replacement and removal with private storage and an ownership-checked
+  retrieval endpoint. The initials avatar is the only avatar in this increment.
+- **FR-095 (deferred)**: Optional private province and city/municipality. Needs a licensed structured dataset first.
+
+### Testing Requirements *(mandatory — Constitution Principle V)*
+
+- **TR-021**: PHPUnit feature tests (in-memory SQLite, isolation verified first) MUST cover: own-profile retrieval;
+  guest 401; suspended 403 with session ended; successful update with database persistence; required-field
+  validation; optional-field validation and clearing to `null`; Unicode names; mobile normalization and invalid
+  numbers; protected and unknown field rejection with no partial save; ownership (a `user_id` cannot select or
+  change another profile); CSRF 419 on `PATCH`; private response fields and `no-store`; rate limits.
+- **TR-022**: The route inventory and middleware-order tests MUST be extended to the two profile routes; the full
+  existing suite MUST still pass (authentication regression).
+- **TR-023**: Frontend `npm run lint`, `npx tsc --noEmit`, `npm run build` MUST pass; the existing harness
+  `verify-auth.mjs` MUST be re-run as the authentication regression check.
+- **TR-024**: A focused real-browser verification MUST cover the 12-step journey in quickstart section M (Sign In →
+  My Profile → view → edit → save → persistence → dashboard update → refresh → invalid input → Cancel → mobile width
+  → Sign Out and denied access). Steps that cannot be automated are reported as Manual verification required.
+
+## Increment 3 Success Criteria *(mandatory)*
+
+- **SC-017**: A signed-in user can view and update their profile, and the change survives a refresh (quickstart M).
+- **SC-018**: 100% of TR-021 scenarios pass; no Increment 2 test regresses.
+- **SC-019**: No profile response or browser storage location contains credentials or another user's data.
+- **SC-020**: `/dashboard/profile` has no horizontal overflow at 320, 375 and 1440 px; keyboard operation and visible
+  focus work; screen-reader confirmation is Manual verification required.
+
+## Increment 3 Assumptions
+
+- The existing one-to-one profile row exists for every account (all 66 development accounts have one, verified
+  2026-12-08). A missing row is answered with 404 rather than created implicitly.
+- The schema change is additive: five nullable columns on `user_profiles`, run on `brightpath_dev` as authorized.
+
+## Increment 3 Out of Scope
+
+Coach onboarding or professional profiles; email verification or change; password change or recovery; Google
+Sign-In; account deletion or deactivation; date of birth or age; government identification; learning preferences;
+bookings, payments, messaging, notifications; public profile discovery; production deployment; profile photo and
+location (deferred, FR-094, FR-095).
+
+## Increment 3 Acceptance Status (2026-12-08)
+
+- Owner personal acceptance: **22/22 passed**, no defects (details in tasks.md, Increment 3 verification record).
+- Owner approval: **development checkpoint readiness** for Increment 3, including the final checkpoint verification
+  (harness `navSample` correction, stale-response checks STALE-1 and STALE-2).
+- Not claimed: full Feature 001 acceptance or public-release readiness.
+- Still open: SC-020 screen-reader confirmation for `/dashboard/profile`; Increment 2 manual items (T103, T121,
+  T020/A18, T034/D4, K5, forced colours, SC-006, SC-008, SC-010); CEO/PM demonstration and review (SC-016); the
+  research.md T102 P2/P3 dashboard findings; US7 scenario 5 has no dedicated quickstart check.
+- Deferred with owner approval: FR-094 profile photo, FR-095 location.
+
+## Increment 3 Decision Traceability
+
+| Decision | Requirements | Tests and verification |
+|---|---|---|
+| D-PROFILE.1 Option B (BR-1 to BR-20) | FR-082 to FR-093; FR-094, FR-095 deferred | TR-021 to TR-024, SC-017 to SC-020 |
