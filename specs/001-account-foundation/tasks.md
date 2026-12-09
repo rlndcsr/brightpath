@@ -93,6 +93,7 @@ outcome.
 - [X] T018 [US1] Replace `frontend/src/app/(auth)/signup/page.tsx` (Server Component) with: `metadata.title = "Sign Up"`, a centred serif `h1` "Create your *account*", the R8 lead (Coach terminology), `<SignUpForm />`, and "Already have an account? Sign in" linking to `/login` (FR-001, FR-005, FR-029, FR-038)
 - [X] T019 [P] [US1] Create `frontend/src/app/(site)/terms/page.tsx` and `frontend/src/app/(site)/privacy/page.tsx` using `ComingSoon`. Titles are "Terms of Service" and "Privacy Notice". The text says the document isn't published yet. Actions are "Back to Sign Up" (`/signup`) and "Back to Home" (`/`). No legal text (FR-024, FR-038, R9)
 - [ ] T020 [US1] Verify US1 against quickstart section A (A1–A18) in a browser, where tooling allows. Record any check that needs a person as "Manual verification required" (TR-003, SC-001)
+  - 2026-12-09: A18 still outstanding. Verification deferred to before public release (D-CLOSE.2; closure.md PR-1). Not passed.
   - Status 2026-12-07: A1–A17 passed in headless Chrome against the production build. Open: A18 (browser autofill / password manager) is manual verification required.
 
 **Checkpoint**: Sign Up works on its own.
@@ -149,6 +150,7 @@ unchanged.
   - confirm `prefers-reduced-motion` gating, document titles, target sizes, and landmark and heading structure (quickstart D5–D8)
   - keyboard and screen-reader walk-throughs (D3–D4) are manual unless tooling allows
   - Status 2026-12-07: contrast computed, and D3 (tab order, visible focus), D6, D7, and D8 passed by automation. Open: D4 screen reader (NVDA or Narrator) and a hands-on keyboard pass are manual verification required.
+  - 2026-12-09: D4, the hands-on keyboard pass and forced colours still outstanding. Verification deferred to before public release (D-CLOSE.2; closure.md PR-3, PR-7). Not passed.
 - [X] T035 TR-007 / FR-025 / FR-039 / SC-002:
   - code review: search the new code for `fetch`, `XMLHttpRequest`, `localStorage`, `sessionStorage`, `document.cookie`, `indexedDB`, `console.`, and `name=` on inputs
   - inspect the server-rendered HTML of `/signup` and `/login`: no input `name`, `method="post"`, submit `disabled`, non-submit buttons `type="button"`, `<noscript>` present (quickstart E6)
@@ -640,6 +642,7 @@ every request. **Independent Test**: quickstart I1–I9.
     - **I7 Pass.** A single-row update set fictional account `…i7@example.com` to `suspended`. Reload went to `/login` with "This account can't be used right now." and no account data painted, and the remembered sign-in was revoked. The status was then restored to `active`, and the old remember cookie still got 401.
     - New I10, I11 and J6 **Pass**.
     - Still open: the I9 screen-reader pass only (manual).
+  - 2026-12-09: I9 screen reader still outstanding. Verification deferred to before public release (D-CLOSE.2; closure.md PR-4). Not passed.
 
 **Checkpoint**: registration (US4) and Sign In (US5) land on a real, protected dashboard.
 
@@ -746,7 +749,8 @@ Test**: quickstart J1–J4.
   - carry forward the pending manual items: T020/A18, T034/D4, forced colours, SC-006, SC-008, K5, SC-010 (manual timing, unless performed), and the CEO/PM review
 
   (Definition of Done 8–9)
-- [ ] T121 Final review:
+- [X] T121 Final review: *(Closed 2026-12-09 with the project owner's explicit approval (D-CLOSE.4), based on the
+  consolidated Feature 001 closure review and the existing Increment 2 verification evidence; see closure.md.)*
   - `git diff --check`; check untracked files separately
   - review the complete diff against Increment 2 scope (no out-of-scope endpoints, tables, or UI)
   - report any `frontend/AGENTS.md` change rather than reverting it
@@ -877,6 +881,9 @@ each). All are active, with no live remembered sign-in. Nothing was deleted. `ba
 temporarily for F9 and restored byte-identical.
 
 ### Still open (never auto-closed)
+
+*2026-12-09: kept as history. These items are now tracked in closure.md, "Pre-release verification checklist"; T121
+is closed (D-CLOSE.4).*
 
 - T103: the screen-reader pass (I9).
 - T020/A18, T034/D4, K5 (password manager), forced colours, SC-006, SC-008, SC-010 (first-time-user timing).
@@ -1113,6 +1120,9 @@ Presentation only. No backend, API, validation or authentication changes.
 
 ### Still open (never auto-closed)
 
+*2026-12-09: kept as history. These items are now tracked in closure.md, "Pre-release verification checklist"; T121
+is closed (D-CLOSE.4).*
+
 - Increment 3: screen-reader pass for `/dashboard/profile` (Manual verification required). Owner personal acceptance of
   quickstart M: completed 22/22 (above).
 - Carried forward from Increment 2: T103 (I9 screen reader), T121 (final review), T020/A18, T034/D4, K5, forced
@@ -1272,6 +1282,13 @@ listened on `127.0.0.1:3000`. Final runs used Chrome's `--host-resolver-rules=MA
 of the harnesses (the only difference) so they reached the production build; the backend still saw origin
 `http://localhost:3000`. Fictional `example.com` accounts only; no rows deleted, no reset.
 
-**Still open:** screen-reader pass for `/home`, `/discover` and `/dashboard/profile`; the M12 observation; Feature 001
-items listed under "Still open (never auto-closed)" above (including T103, T121, T020/A18, T034/D4, K5, forced colours,
-SC-006/008/010/016); deferred FR-094/FR-095; CEO/PM review.
+**Still open (at the time):** screen-reader pass for `/home`, `/discover` and `/dashboard/profile`; the M12 observation;
+Feature 001 items listed under "Still open (never auto-closed)" above (including T103, T121, T020/A18, T034/D4, K5,
+forced colours, SC-006/008/010/016); deferred FR-094/FR-095; CEO/PM review.
+
+## Feature 001 closure (2026-12-09)
+
+The project owner approved closure decisions D-CLOSE.1 to D-CLOSE.8. The consolidated closure record, final requirement
+and task totals, known issues (KI-1 to KI-3) and the single pre-release verification checklist are in
+[closure.md](closure.md). T121 is closed by owner approval (D-CLOSE.4). T020, T034 and T103 stay open: their remaining
+manual verification is deferred to before public release (D-CLOSE.2), not passed.

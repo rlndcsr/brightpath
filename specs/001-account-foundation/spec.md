@@ -4,8 +4,12 @@
 
 **Created**: 2026-12-07 | **Extended**: 2026-12-07 (Increment 2), 2026-12-08 (Increment 3)
 
-**Status**: Increment 1 implemented (commit `8740d8b`). Increment 2 implemented and committed (`2ec27f8`; T121
-final review awaiting the owner). Increment 3 P0 implemented and verified (D-PROFILE.1 Option B); owner personal acceptance 22/22 and development-checkpoint approval 2026-12-08. Increment 4 (application Home and Coach discovery foundation, D-HOME.1 to D-HOME.3) specified and implemented 2026-12-09; owner personal acceptance 18/18 on 2026-12-09. Not full feature acceptance or public-release readiness.
+**Status (closure, 2026-12-09)**: planned implementation **complete**; development integration approved subject to
+final documentation review; full feature acceptance **pending**; **not** production-ready. See
+[closure.md](closure.md) (decisions D-CLOSE.1 to D-CLOSE.8 and the pre-release verification checklist).
+
+**History**: Increment 1 implemented (commit `8740d8b`). Increment 2 implemented and committed (`2ec27f8`; T121
+final review closed by owner approval, D-CLOSE.4). Increment 3 P0 implemented and verified (D-PROFILE.1 Option B); owner personal acceptance 22/22 and development-checkpoint approval 2026-12-08. Increment 4 (application Home and Coach discovery foundation, D-HOME.1 to D-HOME.3) specified and implemented 2026-12-09; owner personal acceptance 18/18 on 2026-12-09. Not full feature acceptance or public-release readiness.
 
 **Input (Increment 1)**: User description: "User Authentication and Account Foundation — frontend phase: polished, responsive Sign Up and Sign In pages for BrightPath (single-account, dual-role model; no role choice at registration). Frontend-only; backend authentication, Google sign-in, sessions, email verification, password reset, and coach/tutor onboarding are out of scope for this phase and remain unavailable placeholders."
 
@@ -777,6 +781,7 @@ signed in, at desktop and mobile widths.
   password.
 - **FR-051**: A successful registration MUST create the account and profile with the email unverified, sign the new
   user in with a newly generated session identifier (without Remember Me), and lead the frontend to `/dashboard`.
+  *(Destination superseded by FR-097, Increment 4: `/home`. The rest of FR-051 still applies.)*
 - **FR-052**: Registration MUST be available only when the backend runs in the local development environment
   **and** an explicit development-registration setting is enabled. The setting MUST default to disabled, and enabling
   it in any other environment MUST NOT enable registration. Otherwise, registration MUST be refused as unavailable
@@ -800,7 +805,8 @@ signed in, at desktop and mobile widths.
   "account unavailable" refusal (403). This is shown only after a correct password, so it reveals nothing to someone
   without the password.
 - **FR-057**: A successful Sign In MUST establish an authenticated session with a newly generated session
-  identifier, and lead the frontend to `/dashboard`.
+  identifier, and lead the frontend to `/dashboard`. *(Destination superseded by FR-097, Increment 4: `/home`. The
+  rest of FR-057 still applies.)*
 - **FR-058**: Remember Me MUST use the framework's persistent sign-in mechanism. A remembered sign-in MUST stop
   working no later than 30 days after it was issued, as enforced by the server and not only by the cookie's expiry
   (OD-1, `users.remember_expires_at`, backend-only). In addition:
@@ -868,7 +874,9 @@ signed in, at desktop and mobile widths.
   "check-failed", never "unauthenticated".
 - **FR-071**: Route behaviour MUST be:
   - Guests opening `/dashboard` go to `/login`.
-  - Authenticated users opening `/login` or `/signup` go to `/dashboard`.
+  - Authenticated users opening `/login` or `/signup` go to `/dashboard`. *(Superseded by FR-097, Increment 4: they
+    go to `/home`. Every other item of FR-071 still applies; FR-096 extends the guest redirect to `/home` and
+    `/discover`.)*
   - Public pages stay accessible to everyone.
   - A refresh restores authentication from the backend.
   - Protected information is never rendered before the backend confirms the session.
@@ -920,7 +928,7 @@ signed in, at desktop and mobile widths.
 | FR-012 password presence only; no length or strength rule | Superseded for Sign Up (12–128 characters plus blocklist). Sign In still applies no policy rule. | FR-049, FR-054 |
 | FR-016 client validation is UX-only | Retained. The backend is now the authority. | FR-073 |
 | FR-019 "not yet available" notices on valid submit | Superseded by real submission. The Google notice (FR-020) is retained. | FR-051, FR-057, FR-073 |
-| FR-021 no success state, signed-in state, or redirect | Superseded: success leads to `/dashboard` | FR-051, FR-057, FR-071 |
+| FR-021 no success state, signed-in state, or redirect | Superseded: success leads to `/dashboard` (later changed to `/home` by FR-097, Increment 4; `/dashboard` stays reachable through the account menu, FR-098) | FR-051, FR-057, FR-071, FR-097 |
 | FR-022 Remember Me has no effect | Superseded: functional Remember Me | FR-058 |
 | FR-025 values never transmitted | Partly superseded: values are sent only to the BrightPath backend on submit. They are still never stored on the device, placed in URLs, logged, or sent to third parties. The Terms/Privacy checkbox state is still never sent or recorded. | FR-046, FR-077 |
 | FR-039 no native submission | Retained (inputs stay nameless, and submission is by script only) | FR-073 |
@@ -1351,6 +1359,8 @@ location (deferred, FR-094, FR-095).
   T020/A18, T034/D4, K5, forced colours, SC-006, SC-008, SC-010); CEO/PM demonstration and review (SC-016); the
   research.md T102 P2/P3 dashboard findings; US7 scenario 5 has no dedicated quickstart check.
 - Deferred with owner approval: FR-094 profile photo, FR-095 location.
+- *2026-12-09*: the "Still open" items above are now tracked in [closure.md](closure.md), "Pre-release verification
+  checklist" (D-CLOSE.2, D-CLOSE.3, D-CLOSE.5); T121 is closed (D-CLOSE.4).
 
 ## Increment 3 Decision Traceability
 
@@ -1399,6 +1409,11 @@ BrightPath, illustrative learning areas, how BrightPath will work, and a Become 
   This supersedes the `/dashboard` destination in the Increment 2 redirect table.
 - **FR-098**: `/dashboard` and `/dashboard/profile` MUST remain directly accessible to signed-in users; Sign Out
   MUST still go to `/login`.
+
+*Increment 2 clauses superseded by FR-097 (recorded 2026-12-09, D-CLOSE.6)*: the `/dashboard` destination in FR-051
+(successful registration) and FR-057 (successful Sign In), and the FR-071 item sending authenticated users from
+`/login` and `/signup` to `/dashboard`. All other clauses of FR-051, FR-057 and FR-071 still apply. `/dashboard`
+remains reachable through the account menu (FR-098, FR-100).
 - **FR-099**: The desktop sidebar (md and up) MUST offer Home and Discover Coaches as links and My Bookings,
   Messages, Saved Coaches and Become a Coach as inert "coming soon" items; a Collapse/Expand control at its foot
   (`aria-expanded`, accessible name) toggles labelled and icon-only modes using in-memory React state (not
@@ -1457,8 +1472,8 @@ any Laravel or MySQL change.
 - **Shared-form correction (M9, owner-approved):** in Sign In, Sign Up and My Profile, the first click on the submit
   button could be lost because the blurred field's error moved the button. A field left for its form's submit button
   now shows its message once the button is activated or left. FR-013 is unchanged in substance.
-- Verification and the open items are recorded in tasks.md, "Increment 4 owner acceptance, M9 correction and final
-  regression".
+- Verification is recorded in tasks.md, "Increment 4 owner acceptance, M9 correction and final regression".
+  Outstanding items are tracked in [closure.md](closure.md), "Pre-release verification checklist".
 
 ## Public Coach Terminology and Route Change (2026-12-09, owner-approved)
 
