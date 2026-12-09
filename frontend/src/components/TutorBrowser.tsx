@@ -23,7 +23,7 @@ export function TutorBrowser({ initialCategory }: { initialCategory: Category | 
     <div className="mx-auto w-full max-w-[1152px] px-6 py-12 md:py-16">
       <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
         <label className="relative block w-full md:max-w-sm">
-          <span className="sr-only">Search tutors</span>
+          <span className="sr-only">Search coaches</span>
           <svg className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
           </svg>
@@ -51,7 +51,7 @@ export function TutorBrowser({ initialCategory }: { initialCategory: Category | 
       </div>
 
       <p className="mt-6 text-[14px] text-ink" aria-live="polite">
-        {results.length} {results.length === 1 ? "tutor" : "tutors"} · sample data
+        {results.length} {results.length === 1 ? "coach" : "coaches"} · sample data
       </p>
 
       {results.length > 0 ? (
@@ -64,7 +64,7 @@ export function TutorBrowser({ initialCategory }: { initialCategory: Category | 
         </ul>
       ) : (
         <div className="mt-6 rounded-[28px] bg-sky-pale/60 p-10 text-center">
-          <p className="font-serif text-[24px] text-navy">No tutors match that search yet.</p>
+          <p className="font-serif text-[24px] text-navy">No coaches match that search yet.</p>
           <button type="button" className="btn btn-secondary mt-5" onClick={() => { setQuery(""); setCategory("all"); }}>
             Clear filters
           </button>

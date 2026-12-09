@@ -6,9 +6,9 @@ import { PageHeader } from "@/components/Sky";
 export const metadata: Metadata = { title: "How It Works" };
 
 const steps = [
-  { n: "1", title: "Find a tutor", body: "Search by subject or city, compare hourly rates in pesos, and read each tutor's profile and teaching style.", tone: "bg-mint-soft" },
-  { n: "2", title: "Send a session request", body: "Choose a time, say what you want to work on, and the tutor confirms. Requests are not live in this prototype.", tone: "bg-peach-soft" },
-  { n: "3", title: "Learn together", body: "Meet online or in person. After each session, book the next one or try a different tutor.", tone: "bg-lavender-soft" },
+  { n: "1", title: "Find a coach", body: "Search by subject or city, compare hourly rates in pesos, and read each coach's profile and teaching style.", tone: "bg-mint-soft" },
+  { n: "2", title: "Send a session request", body: "Choose a time, say what you want to work on, and the coach confirms. Requests are not live in this prototype.", tone: "bg-peach-soft" },
+  { n: "3", title: "Learn together", body: "Meet online or in person. After each session, book the next one or try a different coach.", tone: "bg-lavender-soft" },
 ];
 
 export default function HowItWorks() {
@@ -29,8 +29,8 @@ export default function HowItWorks() {
         </ol>
         <div className="mt-12 flex justify-center">
           <div className="pill-pair">
-            <Link href="/tutors" className="btn btn-primary pr-9">Find Your Tutor</Link>
-            <Link href="/become-a-tutor" className="btn btn-secondary ring-1 ring-navy/10">Become a Tutor <Arrow /></Link>
+            <Link href="/coaches" className="btn btn-primary pr-9">Find Your Coach</Link>
+            <Link href="/become-a-coach" className="btn btn-secondary ring-1 ring-navy/10">Become a Coach <Arrow /></Link>
           </div>
         </div>
       </div>

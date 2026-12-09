@@ -17,8 +17,8 @@ const hanken = Hanken_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: { default: "BrightPath · Tutors across the Philippines", template: "%s · BrightPath" },
-  description: "Find tutors for academics, languages, coding and test prep, online or near you in the Philippines.",
+  title: { default: "BrightPath · Learning and coaching across the Philippines", template: "%s · BrightPath" },
+  description: "Find coaches for academics, languages, coding and test prep, online or near you in the Philippines.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

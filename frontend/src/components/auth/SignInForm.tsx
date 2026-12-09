@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ApiError, NetworkError } from "@/lib/api";
 import { AuthField, Checkbox, Divider, NoticeRegion } from "./AuthField";
 import { useAuth } from "./AuthProvider";
+import { SIGNED_IN_HOME } from "./guards";
 import { GoogleButton } from "./GoogleButton";
 import { mapFieldErrors, SESSION_EXPIRED_MESSAGE, tooManyAttemptsMessage } from "./outcomes";
 import { useAuthForm } from "./useAuthForm";
@@ -30,7 +31,7 @@ export function SignInForm({ labelledBy }: { labelledBy: string }) {
   async function signIn(values: SignInValues) {
     try {
       await auth.login({ email: values.email, password: values.password, remember: values.remember });
-      router.replace("/dashboard");
+      router.replace(SIGNED_IN_HOME);
     } catch (error) {
       if (error instanceof NetworkError) {
         form.showFormNotice("We couldn't reach BrightPath. Check your connection and try again.");
@@ -43,9 +44,9 @@ export function SignInForm({ labelledBy }: { labelledBy: string }) {
       else if (error.status === 422) form.setServerErrors(mapFieldErrors(error.body.errors, FIELD_MAP));
       else if (error.status === 429) form.showFormNotice(tooManyAttemptsMessage(error));
       else if (error.status === 409) {
-        // Already signed in (for example in another tab). Go to the dashboard only once the backend confirms it.
+        // Already signed in (for example in another tab). Go to Home only once the backend confirms it.
         const status = await auth.refresh();
-        if (status === "authenticated") router.replace("/dashboard");
+        if (status === "authenticated") router.replace(SIGNED_IN_HOME);
         else if (status === "error") form.showFormNotice("We couldn't reach BrightPath. Check your connection and try again.");
         else form.showFormNotice(REASON_MESSAGES.expired);
       } else if (error.status === 419) form.showFormNotice(SESSION_EXPIRED_MESSAGE);

@@ -5,7 +5,7 @@
 **Created**: 2026-12-07 | **Extended**: 2026-12-07 (Increment 2), 2026-12-08 (Increment 3)
 
 **Status**: Increment 1 implemented (commit `8740d8b`). Increment 2 implemented and committed (`2ec27f8`; T121
-final review awaiting the owner). Increment 3 P0 implemented and verified (D-PROFILE.1 Option B); owner personal acceptance 22/22 and development-checkpoint approval 2026-12-08. Not full feature acceptance or public-release readiness.
+final review awaiting the owner). Increment 3 P0 implemented and verified (D-PROFILE.1 Option B); owner personal acceptance 22/22 and development-checkpoint approval 2026-12-08. Increment 4 (application Home and Coach discovery foundation, D-HOME.1 to D-HOME.3) specified and implemented 2026-12-09; owner personal acceptance 18/18 on 2026-12-09. Not full feature acceptance or public-release readiness.
 
 **Input (Increment 1)**: User description: "User Authentication and Account Foundation — frontend phase: polished, responsive Sign Up and Sign In pages for BrightPath (single-account, dual-role model; no role choice at registration). Frontend-only; backend authentication, Google sign-in, sessions, email verification, password reset, and coach/tutor onboarding are out of scope for this phase and remain unavailable placeholders."
 
@@ -19,7 +19,8 @@ and an authenticated Learner dashboard, using Laravel, Sanctum, MySQL, and the e
 |---|---|---|---|
 | 1 — Frontend phase | Sign Up and Sign In pages, client-side validation, placeholder notices, navigation | Implemented and committed (`8740d8b`); browser verification 70/70 (historical baseline); manual items pending | Sections "Clarifications" to "Out of Scope" below (unchanged, historical) |
 | 2 — Functional authentication | Real registration, Sign In, Sign Out, sessions, Remember Me, `/dashboard`, account-aware navigation, versioned REST API | Implemented and committed (`2ec27f8`); PHPUnit 99/99, harness 110/110; manual items pending | Section "Increment 2 — Functional Authentication" |
-| 3 — Personal profile management | Progressive shared personal profile: view and edit own profile at `/dashboard/profile`, `GET`/`PATCH /api/v1/profile` | P0 implemented; PHPUnit 125/125, harness 110/110, profile journey 21/21; owner acceptance 22/22; **development checkpoint approved** (2026-12-08). Open: screen-reader pass, Increment 2 manual items, CEO/PM review (SC-016). P1 photo and location deferred (approved) | Section "Increment 3 — Personal Profile Management" at the end of this document |
+| 3 — Personal profile management | Progressive shared personal profile: view and edit own profile at `/dashboard/profile`, `GET`/`PATCH /api/v1/profile` | P0 implemented; PHPUnit 125/125, harness 110/110, profile journey 21/21; owner acceptance 22/22; **development checkpoint approved** (2026-12-08). Open: screen-reader pass, Increment 2 manual items, CEO/PM review (SC-016). P1 photo and location deferred (approved) | Section "Increment 3 — Personal Profile Management" |
+| 4 — Application Home and Coach discovery foundation | `/home` (default signed-in destination), `/discover` (honest empty state), expandable sidebar, account menu holds Dashboard and My Profile. Frontend only | Implemented 2026-12-09; decisions approved by the owner; owner personal acceptance 18/18; shared-form M9 defect fixed; final production regression 115/115, profile journey 21/21 (tasks.md, "Increment 4 owner acceptance, M9 correction and final regression") | Section "Increment 4 — Application Home and Coach Discovery Foundation" at the end of this document |
 
 Increment 1 requirements remain in force unless the Increment 2 section lists them as superseded (see "Superseded
 Increment 1 requirements"). Historical verification records for Increment 1 are preserved in `tasks.md`.
@@ -1341,6 +1342,8 @@ location (deferred, FR-094, FR-095).
 ## Increment 3 Acceptance Status (2026-12-08)
 
 - Owner personal acceptance: **22/22 passed**, no defects (details in tasks.md, Increment 3 verification record).
+- Workspace shell refinement (tasks.md, "Minor UI refinements" item 3): owner personal acceptance **16/16 passed**
+  (as reported by the owner, 2026-12-09).
 - Owner approval: **development checkpoint readiness** for Increment 3, including the final checkpoint verification
   (harness `navSample` correction, stale-response checks STALE-1 and STALE-2).
 - Not claimed: full Feature 001 acceptance or public-release readiness.
@@ -1354,3 +1357,125 @@ location (deferred, FR-094, FR-095).
 | Decision | Requirements | Tests and verification |
 |---|---|---|
 | D-PROFILE.1 Option B (BR-1 to BR-20) | FR-082 to FR-093; FR-094, FR-095 deferred | TR-021 to TR-024, SC-017 to SC-020 |
+
+---
+
+# Increment 4 — Application Home and Coach Discovery Foundation
+
+**Input**: Project-owner brief "Increment 4: Application Home and Coach Discovery Foundation" (2026-12-09), with
+approved decisions D-HOME.1 (dedicated Home page as the default signed-in destination), D-HOME.2 (expandable and
+collapsible sidebar) and D-HOME.3 (Discover Coaches page with an honest empty state). Upskwela is cited as
+structural inspiration only; BrightPath branding is retained. Frontend only.
+
+## Increment 4 User Scenarios & Testing *(mandatory)*
+
+### User Story 11 - Land on my application Home (Priority: P1)
+
+A signed-in user arrives at `/home` after Sign In or Sign Up and sees a personal welcome, a short introduction to
+BrightPath, illustrative learning areas, how BrightPath will work, and a Become a Coach card marked Coming soon.
+
+1. **Given** valid credentials, **When** the user signs in, **Then** they land on `/home` with "Welcome, {first name}!".
+2. **Given** a valid Sign Up, **When** the account is created, **Then** they land on `/home`.
+3. **Given** a signed-in user, **When** they open `/login` or `/signup`, **Then** they are sent to `/home`.
+4. **Given** a guest, **When** they open `/home` or `/discover`, **Then** they are sent to `/login`.
+5. **Given** a signed-in user on `/home`, **When** they activate "Discover Coaches", **Then** `/discover` opens.
+
+### User Story 12 - Navigate the workspace (Priority: P1)
+
+1. **Given** a desktop width, **When** the user activates Collapse/Expand, **Then** the sidebar switches between
+   labelled (≈232px) and icon-only (72px) and the content area widens or narrows with no horizontal overflow.
+2. **Given** the account menu, **When** it is opened, **Then** it shows the user's name and email, Dashboard,
+   My Profile, Account Settings (Coming soon, inert) and Sign Out.
+3. **Given** `/discover`, **Then** search, filters and category chips are visibly unavailable and the page shows
+   "Coach discovery is coming soon." with no Coach listings, ratings, prices, counts or availability.
+
+## Increment 4 Requirements *(mandatory)*
+
+- **FR-096**: `/home` and `/discover` MUST be protected routes in the existing `(dashboard)` group, reusing
+  `DashboardShell`, `AuthProvider` and `RequireAuth`; no new authentication logic.
+- **FR-097**: The default signed-in destination MUST be `/home` for: successful Sign In, successful Sign Up, the
+  Sign Up network-recovery and 409 reconciliation paths, signed-in visits to `/login` and `/signup`, and the public
+  site header's signed-in link. Redirects remain fixed internal paths (no `?next=` or other redirect parameter).
+  This supersedes the `/dashboard` destination in the Increment 2 redirect table.
+- **FR-098**: `/dashboard` and `/dashboard/profile` MUST remain directly accessible to signed-in users; Sign Out
+  MUST still go to `/login`.
+- **FR-099**: The desktop sidebar (md and up) MUST offer Home and Discover Coaches as links and My Bookings,
+  Messages, Saved Coaches and Become a Coach as inert "coming soon" items; a Collapse/Expand control at its foot
+  (`aria-expanded`, accessible name) toggles labelled and icon-only modes using in-memory React state (not
+  persisted). Collapsed items keep accessible names and tooltips. Below md, a link row offers Home and Discover
+  Coaches. Dashboard and My Profile leave the sidebar.
+- **FR-100**: The account menu MUST add Dashboard (`/dashboard`) and Account Settings (inert, Coming soon) beside
+  My Profile and Sign Out, preserving its existing dismissal, focus, keyboard and Sign Out behaviour.
+- **FR-101**: `/home` MUST show the signed-in user's actual first name, a navy welcome banner with a working
+  "Discover Coaches" link, six illustrative learning areas (Academics, Technology, Languages, Creative Skills,
+  Career & Business, Gaming & Hobbies), three "How BrightPath works" steps that state discovery and booking are
+  still being built, and a Become a Coach card marked Coming soon. Learning areas are illustrative content, not a
+  taxonomy, and are not interactive.
+- **FR-102**: `/discover` MUST show disabled search, filters and category controls labelled Coming soon, and an
+  honest empty state. It MUST NOT show fictional Coaches, ratings, reviews, availability, prices, counts or
+  statistics, and MUST NOT request any marketplace endpoint.
+- **FR-103**: No backend, database, API contract, session or authorization change.
+
+### Testing Requirements *(mandatory — Constitution Principle V)*
+
+- **TR-025**: Frontend lint, type check and production build MUST pass (build lists `/home` and `/discover`).
+- **TR-026**: The authentication regression harness (`frontend/scripts/verify-auth.mjs`) MUST be updated only where
+  the approved destination changed (`/dashboard` → `/home` after Sign In / Sign Up / signed-in auth pages; the public
+  header link), with no weakened assertions, and re-run against the real backend when available. Guest access to
+  `/home` and `/discover` MUST be asserted to redirect to `/login`.
+- **TR-027**: A headless-browser shell check (fictional stubbed API data; not proof of backend integration) MUST
+  cover sidebar expand/collapse, active route, account-menu items, Home first name, Discover CTA, empty state, no
+  marketplace requests, keyboard order and visible focus, and no horizontal overflow at 320, 375, 768, 1024 and
+  1440px.
+- No backend tests: no backend code changes (FR-103).
+
+## Increment 4 Success Criteria *(mandatory)*
+
+- **SC-021**: Every Sign In and Sign Up success ends on `/home` with the user's first name; guests never see `/home`
+  or `/discover` content.
+- **SC-022**: `/discover` contains no fabricated marketplace data and causes no requests beyond the session check.
+
+## Increment 4 Out of Scope
+
+Coach onboarding or profiles, real search or filtering, service listings, bookings, payments, messaging,
+notifications, saved Coaches, Account Settings, sidebar persistence, a mobile drawer, new entities or endpoints,
+any Laravel or MySQL change.
+
+## Increment 4 Decision Traceability
+
+| Decision | Requirements | Tests and verification |
+|---|---|---|
+| D-HOME.1 | FR-096, FR-097, FR-098, FR-101 | TR-025, TR-026, TR-027, SC-021 |
+| D-HOME.2 | FR-099, FR-100 | TR-027 |
+| D-HOME.3 | FR-102 | TR-027, SC-022 |
+
+## Increment 4 Acceptance (2026-12-09)
+
+- **Owner personal acceptance: 18/18 passed** (as reported by the owner): Authentication and Home 5/5; Sidebar and
+  navigation 5/5; Discover Coaches 3/3; Account and responsiveness 5/5. Sign Out against the actual backend and mobile
+  responsiveness were verified personally.
+- **Shared-form correction (M9, owner-approved):** in Sign In, Sign Up and My Profile, the first click on the submit
+  button could be lost because the blurred field's error moved the button. A field left for its form's submit button
+  now shows its message once the button is activated or left. FR-013 is unchanged in substance.
+- Verification and the open items are recorded in tasks.md, "Increment 4 owner acceptance, M9 correction and final
+  regression".
+
+## Public Coach Terminology and Route Change (2026-12-09, owner-approved)
+
+A frontend-only change to the public site, approved by the owner outside the increment structure. BrightPath is a
+learning and coaching marketplace, so public pages call marketplace providers Coaches. Where earlier sections name the
+old public URLs (for example `/tutors` in Increment 2, User Story 8, scenario 4), read them as the new URLs below.
+
+- **Routes**: `/tutors` → `/coaches`, `/tutors/[id]` → `/coaches/[id]`, `/become-a-tutor` → `/become-a-coach`.
+- **Compatibility**: the old URLs answer with a temporary (307) redirect to the new URL, keeping the profile ID and
+  any query string (for example `/tutors?category=languages` → `/coaches?category=languages`). Temporary while the
+  prototype's URLs may still change; making them permanent (308) is a separate decision.
+- **Terminology**: user-facing provider references on public pages, navigation, metadata, cards, search labels,
+  result counts and empty states say Coach/Coaches. Sample bios that describe tutoring as a service are unchanged.
+- **Unchanged**: designs, sample data, prototype disclaimers, the authenticated `/discover` route, and internal
+  names (components, variables, `data/tutors.ts`, image paths).
+- **Verification**: harness checks C7 (new URLs 200), C7b (old URLs → 307 with ID and query kept), C7c (no
+  Tutor/Tutors text and no old-route links on public pages), C7d (header and footer Coach links), I4 (`/coaches`
+  accessible when signed in).
+- **Result**: all passed in the final production-build regression, `verify-auth.mjs` 115/115 (tasks.md, "Increment 4
+  owner acceptance, M9 correction and final regression").

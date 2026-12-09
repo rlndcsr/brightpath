@@ -262,3 +262,12 @@ Prerequisites, servers and backend/frontend checks are the same as Increment 2 (
 | M11 | Repeat M2–M5 at 375 × 812 and 320 px | No horizontal overflow; all actions reachable |
 | M12 | Sign Out, then open `/dashboard/profile` | `/login`; `GET /api/v1/profile` with the old cookies → 401 |
 | M13 | Clear all optional fields and save | Shown as "Not provided"; stored `NULL` |
+
+## Addendum: public Coach routes (2026-12-09)
+
+Where the checks above name `/tutors`, `/tutors/<id>` or `/become-a-tutor` (C7, I4), use `/coaches`,
+`/coaches/<id>` and `/become-a-coach`. Additional check:
+
+| # | Check | Expected |
+|---|---|---|
+| C7b | Open `/tutors`, `/tutors/<id>`, `/tutors?category=languages` and `/become-a-tutor` | Each redirects (307) to the matching Coach URL, keeping the ID and query string; public pages show no Tutor/Tutors provider wording |

@@ -10,7 +10,7 @@ export function TutorPhoto({ tutor, className = "", sizes }: { tutor: Tutor; cla
         src={tutor.image.src}
         width={tutor.image.width}
         height={tutor.image.height}
-        alt={`${tutor.name} (sample tutor)`}
+        alt={`${tutor.name} (sample coach)`}
         sizes={sizes}
         className="absolute bottom-0 left-1/2 h-[92%] w-auto max-w-none -translate-x-1/2 object-contain object-bottom"
       />
@@ -31,7 +31,7 @@ export function TutorCard({ tutor }: { tutor: Tutor }) {
         </div>
         <p className={`mt-1 text-[14px] font-medium ${toneClasses[tutor.tone].text}`}>{tutor.subject} · {tutor.location}</p>
         <p className="mt-3 flex-1 text-[15px] leading-relaxed text-ink">{tutor.intro}</p>
-        <Link href={`/tutors/${tutor.id}`} className="btn btn-primary mt-5 self-start">
+        <Link href={`/coaches/${tutor.id}`} className="btn btn-primary mt-5 self-start">
           View Profile<span className="sr-only"> of {tutor.name}</span>
         </Link>
       </div>

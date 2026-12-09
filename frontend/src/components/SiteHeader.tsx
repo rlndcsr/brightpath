@@ -4,14 +4,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { useAuth } from "./auth/AuthProvider";
+import { SIGNED_IN_HOME } from "./auth/guards";
 import { SignOutButton } from "./dashboard/SignOutButton";
 import { Logo } from "./Logo";
 
 const links = [
-  { href: "/tutors", label: "Find a Tutor" },
+  { href: "/coaches", label: "Find a Coach" },
   { href: "/how-it-works", label: "How It Works" },
   { href: "/resources", label: "Resources", chevron: true },
-  { href: "/become-a-tutor", label: "Become a Tutor" },
+  { href: "/become-a-coach", label: "Become a Coach" },
 ];
 
 export function SiteHeader() {
@@ -75,8 +76,8 @@ export function SiteHeader() {
         <div className="hidden lg:flex">
           {signedIn ? (
             <div className="pill-pair">
-              <Link href="/dashboard" className="btn btn-primary pr-8">
-                Dashboard
+              <Link href={SIGNED_IN_HOME} className="btn btn-primary pr-8">
+                My BrightPath
               </Link>
               {/* Same overlap as the signed-out pill pair (globals.css .pill-pair). */}
               <SignOutButton wrapperClassName="-ml-[14px]" />
@@ -126,8 +127,8 @@ export function SiteHeader() {
           </ul>
           {signedIn ? (
             <div className="mt-2 grid grid-cols-2 gap-2 p-1">
-              <Link href="/dashboard" onClick={() => setOpen(false)} className="btn btn-primary">
-                Dashboard
+              <Link href={SIGNED_IN_HOME} onClick={() => setOpen(false)} className="btn btn-primary">
+                My BrightPath
               </Link>
               <SignOutButton className="btn btn-secondary w-full ring-1 ring-navy/10" onSignedOut={() => setOpen(false)} />
             </div>

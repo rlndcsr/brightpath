@@ -14,7 +14,8 @@ const noopSubscribe = () => () => {};
  * changes").
  *
  * - Errors show for a field once the user has edited and left it, or after a submit attempt,
- *   and then update live as the field changes (FR-013).
+ *   and then update live as the field changes (FR-013). Leaving a field for this form's submit button
+ *   defers that field's message until the button is activated or left (see deferUntilSubmitSettles).
  * - A failed submit moves focus to the first invalid field, in field order (FR-015).
  * - A valid submit runs the given async action once; repeat activation is ignored while it is
  *   pending (FR-073).
@@ -54,14 +55,44 @@ export function useAuthForm<V extends Values>(initial: V, validate: (values: V) 
     });
   }
 
+  function markTouched(name: keyof V) {
+    setTouched((prev) => (prev[name] ? prev : { ...prev, [name]: true }));
+  }
+
+  /**
+   * Leaving a field to press this form's own submit button must not show the field's error yet: the message would
+   * move the button between press and release, and the click would be lost (quickstart M9). The submit then
+   * validates every field. If the button is not activated, the feedback appears as soon as it loses focus or the
+   * pointer, so moving to the button never suppresses it. Listeners sit on that button only and remove themselves.
+   */
+  function deferUntilSubmitSettles(button: HTMLButtonElement, name: keyof V) {
+    const events = ["click", "blur", "pointerleave", "pointercancel"] as const;
+    const apply = () => {
+      for (const type of events) button.removeEventListener(type, apply);
+      markTouched(name);
+    };
+    for (const type of events) button.addEventListener(type, apply);
+  }
+
+  /** This form's submit button, if focus is moving to it or it is being pressed (browsers that don't focus on click). */
+  function submitBeingActivated(event: React.FocusEvent<HTMLElement>): HTMLButtonElement | null {
+    const form = (event.currentTarget as HTMLInputElement | HTMLTextAreaElement).form;
+    const next = event.relatedTarget;
+    if (next instanceof HTMLButtonElement && next.type === "submit" && next.form === form) return next;
+    return form?.querySelector<HTMLButtonElement>('button[type="submit"]:active') ?? null;
+  }
+
   /** Props for a text-like field rendered with AuthField. */
   function field<K extends keyof V>(name: K) {
     return {
       value: values[name] as string,
       error: errorFor(name),
       onChange: (value: string) => setValue(name, value as V[K]),
-      onBlur: () => {
-        if (edited[name]) setTouched((prev) => ({ ...prev, [name]: true }));
+      onBlur: (event: React.FocusEvent<HTMLElement>) => {
+        if (!edited[name]) return;
+        const submit = submitBeingActivated(event);
+        if (submit) deferUntilSubmitSettles(submit, name);
+        else markTouched(name);
       },
       ref: (el: HTMLElement | null) => {
         fields.current[name] = el;

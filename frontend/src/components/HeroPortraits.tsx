@@ -15,9 +15,9 @@ type Slot = {
 
 // Geometry measured from the reference: three 352px arches, 48px gaps, middle arch raised.
 const slots: Slot[] = [
-  { tutorId: "ana-reyes", label: "English tutor", tone: "mint", left: 0, archTop: 168, imgWidth: 300, imgBottom: -24, labelTop: 58, cursor: "left" },
-  { tutorId: "miguel-dela-cruz", label: "Math tutor", tone: "peach", left: 400, archTop: 68, imgWidth: 290, imgBottom: -96, labelTop: 6 },
-  { tutorId: "bea-lim", label: "Coding tutor", tone: "lavender", left: 800, archTop: 178, imgWidth: 280, imgBottom: -24, labelTop: 68, cursor: "right" },
+  { tutorId: "ana-reyes", label: "English coach", tone: "mint", left: 0, archTop: 168, imgWidth: 300, imgBottom: -24, labelTop: 58, cursor: "left" },
+  { tutorId: "miguel-dela-cruz", label: "Math coach", tone: "peach", left: 400, archTop: 68, imgWidth: 290, imgBottom: -96, labelTop: 6 },
+  { tutorId: "bea-lim", label: "Coding coach", tone: "lavender", left: 800, archTop: 178, imgWidth: 280, imgBottom: -24, labelTop: 68, cursor: "right" },
 ];
 
 const palette: Record<string, { arch: string; shape: string; pill: string; cursor: string }> = {
@@ -80,7 +80,7 @@ export function HeroPortraits() {
                 src={tutor.image.src}
                 width={tutor.image.width}
                 height={tutor.image.height}
-                alt={`${tutor.name}, ${tutor.subject.toLowerCase()} tutor (sample)`}
+                alt={`${tutor.name}, ${tutor.subject.toLowerCase()} coach (sample)`}
                 sizes={`${s.imgWidth}px`}
                 loading="eager"
                 fetchPriority={i === 1 ? "high" : "auto"}

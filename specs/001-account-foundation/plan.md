@@ -690,3 +690,44 @@ CLARIFICATION items remain (spec "Increment 3 Clarifications").
 1. A slow `/auth/me` restoring old names after a save → write-version guard (tested in the browser journey).
 2. CORS preflight for `PATCH` → `allowed_methods` change, verified in the real browser.
 3. Harness text checks on the dashboard note → re-run the harness; update only a literal string check if one exists.
+
+---
+
+# Implementation Plan — Increment 4: Application Home and Coach Discovery Foundation
+
+**Spec**: spec.md "Increment 4" (D-HOME.1 to D-HOME.3, FR-096 to FR-103). **Date**: 2026-12-09.
+
+## Constitution Check (Increment 4)
+
+- Approved stack only (Next.js, React, TypeScript, Tailwind); no new dependencies, state library or component
+  framework. Sidebar state is local `useState` in `DashboardShell`. ✅
+- Backend authoritative and unchanged; client guards remain a UX layer (FR-071). ✅
+- Honest UI: placeholders are inert and labelled; no fabricated marketplace data (FR-102). ✅
+- Testing: lint, type check, build, harness update limited to the changed destination, headless shell check (TR-025
+  to TR-027). No frontend test framework is introduced (deferred decision). ✅
+- Git: same feature branch, no staging or commits without authorization. ✅
+
+## Frontend Design (Increment 4)
+
+- `app/(dashboard)/home/page.tsx` and `app/(dashboard)/discover/page.tsx`: metadata titles "Home" and
+  "Discover Coaches", `robots: noindex`; render `HomeView` / `DiscoverView` from `components/dashboard/`.
+- Destination: a single `SIGNED_IN_HOME = "/home"` constant in `components/auth/guards.tsx`, used by
+  `RedirectIfAuthenticated`, `SignInForm`, `SignUpForm` and the public `SiteHeader` signed-in link
+  (label "My BrightPath", since "Dashboard" no longer names the destination).
+- `DashboardShell`: sidebar becomes labelled (232px) or icon-only (72px), toggled by a foot control; nav items
+  Home and Discover Coaches; placeholders My Bookings, Messages, Saved Coaches, Become a Coach. `md` and up only;
+  below md a link row (Home, Discover Coaches). Active route by exact `pathname` match.
+- `AccountMenu`: Dashboard, My Profile, Account Settings (inert, `aria-disabled`, Coming soon), Sign Out.
+- `icons.tsx`: add home, saved, chevron and category outline icons (inline SVG paths).
+
+## Testing Strategy (Increment 4)
+
+- `verify-auth.mjs`: Sign In / Sign Up / I3 expectations move to `/home` (then the existing dashboard data checks
+  run on `/dashboard`, unchanged); public header link selector moves to `/home`; route inventory adds `/home` and
+  `/discover`; guest redirect check for both new routes.
+- Scratchpad CDP shell script with stubbed fictional API responses (not committed) for TR-027.
+
+## Risks (Increment 4)
+
+1. Expanded sidebar (232px) narrows content at 768–1023px → profile two-column layout already stacks below 1024px.
+2. Harness depends on a running backend → if unavailable, record the real-backend run as pending (not passed).

@@ -12,7 +12,8 @@ const item =
 
 /**
  * Initials avatar that discloses an account panel: the signed-in name and email (from the confirmed session),
- * My Profile, and Sign Out (the shared SignOutButton, so logout behaviour is unchanged).
+ * Dashboard, My Profile, Account Settings (coming soon, inert), and Sign Out (the shared SignOutButton, so logout
+ * behaviour is unchanged).
  * Disclosure pattern: the button has aria-expanded; Tab moves into the panel. Closes on Escape (focus returns
  * to the avatar), on a click or focus outside, and on navigation.
  */
@@ -85,9 +86,19 @@ export function AccountMenu() {
           <p className="text-[15px] font-semibold leading-snug text-navy wrap-anywhere">{name}</p>
           <p className="mt-0.5 text-[13px] leading-snug text-ink break-all">{user.email}</p>
         </div>
+        <Link href="/dashboard" onClick={() => setOpen(false)} className={item}>
+          Dashboard
+        </Link>
         <Link href="/dashboard/profile" onClick={() => setOpen(false)} className={item}>
           My Profile
         </Link>
+        {/* Not available yet: focusable so it can be discovered, announced as unavailable, does nothing. */}
+        <button type="button" aria-disabled="true" className={`${item} cursor-not-allowed justify-between gap-3 text-navy/70 hover:bg-transparent`}>
+          Account Settings
+          <span className="rounded-full bg-canvas px-2 py-0.5 text-[12px] font-semibold text-ink ring-1 ring-navy/10">
+            <span className="sr-only">(</span>Coming soon<span className="sr-only">)</span>
+          </span>
+        </button>
         <SignOutButton
           className={`${item} aria-disabled:opacity-70`}
           wrapperClassName="w-full"

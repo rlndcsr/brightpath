@@ -22,7 +22,7 @@ type AuthFieldProps = {
   type: "text" | "email" | "password" | "tel";
   value: string;
   onChange: (value: string) => void;
-  onBlur: () => void;
+  onBlur: (event: React.FocusEvent<HTMLElement>) => void;
   autoComplete: string;
   error?: string;
   hint?: React.ReactNode;

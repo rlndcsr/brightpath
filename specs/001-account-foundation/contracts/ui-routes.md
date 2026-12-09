@@ -163,3 +163,65 @@ and does nothing when activated.
 - Empty optional values display "Not provided". Mobile numbers display as `+63 917 123 4567`.
 - Account creation date displays as "Member since", a long `en-PH` date in `Asia/Manila`.
 - No profile data in URLs, Web Storage, IndexedDB or logs.
+
+## Increment 4 — Application Home and Coach discovery foundation (2026-12-09)
+
+Supersedes the `/dashboard` destination in the Increment 2 redirect table and the sidebar, link-row and account
+menu rows of "Signed-in workspace shell" above. Everything else is unchanged.
+
+### Routes
+
+| URL | Group / layout | Title | Access |
+|---|---|---|---|
+| `/home` (**new**) | `(dashboard)` / `DashboardShell` | "Home · BrightPath" (`noindex`) | Authenticated only; guests → `/login` |
+| `/discover` (**new**) | `(dashboard)` / `DashboardShell` | "Discover Coaches · BrightPath" (`noindex`) | Authenticated only; guests → `/login` |
+| `/dashboard`, `/dashboard/profile` | unchanged | unchanged | unchanged (reached from the account menu) |
+
+### Redirects (fixed internal paths, `router.replace`, no redirect parameter)
+
+| From | Condition | To |
+|---|---|---|
+| `/home`, `/discover`, `/dashboard`, `/dashboard/profile` | `unauthenticated` | `/login` |
+| `/login`, `/signup` | `authenticated` | `/home` |
+| Sign In form | 200, or 409 with a confirmed session | `/home` |
+| Sign Up form | 201, or 409 / network error with a confirmed session | `/home` |
+| Sign Out (account menu or site header) | 200 or 401 | `/login` (unchanged) |
+
+### Navigation
+
+| Area | Content |
+|---|---|
+| Sidebar (md and up) | Expanded 232px (icon + label) or collapsed 72px (icon only, tooltip, accessible name). Links: Home (`/home`), Discover Coaches (`/discover`); current has `aria-current="page"`. Coming soon (inert, `aria-disabled`): My Bookings, Messages, Saved Coaches, Become a Coach. Foot: "Collapse sidebar" / "Expand sidebar" button with `aria-expanded`. Starts expanded; not persisted. |
+| Below md | Link row: Home, Discover Coaches. |
+| Account menu | Name, email, Dashboard (`/dashboard`), My Profile (`/dashboard/profile`), Account Settings (inert, "Coming soon"), Sign Out. Dismissal, focus and Sign Out behaviour unchanged. |
+| Public site header (signed in) | "My BrightPath" (`/home`) and Sign Out (was "Dashboard" → `/dashboard`). |
+
+### Page content
+
+- `/home`: "Welcome, {first name}!" + "Your next learning journey starts here."; navy banner "Unlock your potential
+  with BrightPath." with a "Discover Coaches" link to `/discover`; "Explore what you can learn" (six illustrative,
+  non-interactive areas); "How BrightPath works" (three steps, with a note that discovery and booking are still
+  being built); "Share your knowledge. Become a Coach." card with a Coming soon badge.
+- `/discover`: "Discover Coaches" + "Find the right Coach for your learning goals."; disabled search field, Filters
+  button and category chips labelled Coming soon; empty state "Coach discovery is coming soon." No listings, ratings,
+  prices, counts or availability; no requests other than the shell's session check.
+
+## Public Coach route rename (2026-12-09, owner-approved)
+
+Supersedes the public URLs in the Increment 1 route table above. Frontend only; no API change.
+
+| URL | Group | Title | Notes |
+|---|---|---|---|
+| `/coaches` (was `/tutors`) | `(site)` | "Find a Coach · BrightPath" | `?category=` filter unchanged |
+| `/coaches/[id]` (was `/tutors/[id]`) | `(site)` | "{Name}, {Subject} coach · BrightPath" | Same sample IDs |
+| `/become-a-coach` (was `/become-a-tutor`) | `(site)` | "Become a Coach · BrightPath" | Coming soon page |
+
+### Redirects (`next.config.ts` `redirects()`, temporary 307, query strings pass through)
+
+| From | To |
+|---|---|
+| `/tutors` | `/coaches` |
+| `/tutors/:id` | `/coaches/:id` |
+| `/become-a-tutor` | `/become-a-coach` |
+
+Public header and footer: "Find a Coach" → `/coaches`, "Become a Coach" → `/become-a-coach`.

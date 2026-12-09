@@ -334,7 +334,7 @@ async function observe(expr, until, timeout = 15_000) {
   return [...seen];
 }
 async function key(k, { shift = false } = {}) {
-  const map = { Tab: [9, "Tab", ""], Enter: [13, "Enter", "\r"], Space: [32, "Space", " "] };
+  const map = { Tab: [9, "Tab", ""], Enter: [13, "Enter", "\r"], Space: [32, "Space", " "], Escape: [27, "Escape", ""] };
   const [vk, code, text] = map[k];
   const base = { key: k === "Space" ? " " : k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: shift ? 8 : 0 };
   await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...base, text });
@@ -361,6 +361,18 @@ async function mouse(box, clicks = 1) {
 const click = async (selector, clicks = 1) => mouse(await centre(`document.querySelector(${JSON.stringify(selector)})`, selector), clicks);
 const clickText = async (selector, text) =>
   mouse(await centre(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.offsetParent && e.textContent.trim() === ${JSON.stringify(text)})`, `${selector} "${text}"`));
+/**
+ * Signed-in workspace: Dashboard, My Profile and Sign Out live in the account avatar menu (workspace shell
+ * refinement 2026-12-08, Increment 4). Opens the menu if it is closed, then clicks the named item.
+ */
+const AVATAR = 'header button[aria-label="Account menu"]';
+async function accountMenu(text) {
+  if (!(await ev(`document.querySelector(${JSON.stringify(AVATAR)})?.getAttribute('aria-expanded') === 'true'`))) {
+    await click(AVATAR);
+    await waitFor(`document.querySelector(${JSON.stringify(AVATAR)})?.getAttribute('aria-expanded') === 'true'`);
+  }
+  await clickText(text === "Sign Out" ? "header button" : "header a", text);
+}
 const focus = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).focus()`);
 const inputByLabel = (label) =>
   `(() => { const l = [...document.querySelectorAll('label')].find(l => l.textContent.trim().startsWith(${JSON.stringify(label)})); return l ? document.getElementById(l.htmlFor) : null; })()`;
@@ -458,6 +470,15 @@ const dashShows = (d, acct) =>
   d.rows.Email === acct.email &&
   d.rows["Account status"] === "Active" &&
   (d.rows["Email verification"] ?? "").startsWith("Not verified");
+// Increment 4: Sign In and Sign Up land on /home (contracts/ui-routes.md). The landing is checked (path and the
+// account's own first name), then the unchanged account-data checks run on /dashboard.
+const homeReady = `location.pathname === '/home' && /^Welcome, /.test(document.querySelector('main h1')?.textContent ?? '')`;
+async function landHomeThenDashboard(acct) {
+  const home = (await waitFor(homeReady)) && (await ev(`document.querySelector('main h1')?.textContent.trim().replace(/\\s+/g, ' ')`)) === `Welcome, ${acct.first}!`;
+  await go("/dashboard", { hydrate: false });
+  const dashOk = await waitFor(dashReady);
+  return home && dashOk;
+}
 const privacySample = (email) =>
   `({ path: location.pathname, painted: (document.body?.innerText ?? '').includes(${JSON.stringify(email)}) || /Welcome, /.test(document.querySelector('main h1')?.textContent ?? ''), busy: !!document.querySelector('main [aria-busy=true]') })`;
 
@@ -471,7 +492,7 @@ async function signInUI(acct, { email = acct.email, remember = false, beforeSubm
   const since = Date.now();
   await click("form button[type=submit]");
   const seen = await observe(`document.querySelector('form button[type=submit]')?.textContent.trim()`, `location.pathname !== '/login'`, 20_000);
-  const ok = await waitFor(dashReady);
+  const ok = await landHomeThenDashboard(acct);
   return { since, seen, ok };
 }
 
@@ -550,6 +571,13 @@ async function freshProfileCheck() {
     samples.at(-1)?.path === "/login" && !samples.some((s) => s.painted),
     `samples=${samples.length} skeletonSeen=${samples.some((s) => s.busy)} final=${samples.at(-1)?.path}`,
   );
+  // Increment 4: the new protected routes behave the same for guests.
+  const i2b = [];
+  for (const p of ["/home", "/discover", "/dashboard/profile"]) {
+    const s = await navSample(p, privacySample(A.email), `location.pathname === '/login'`, 20_000);
+    i2b.push({ route: p, final: s.at(-1)?.path, painted: s.some((x) => x.painted) });
+  }
+  rec("I2b guest: /home, /discover and /dashboard/profile → /login, no account data painted", i2b.every((x) => x.final === "/login" && !x.painted), i2b);
 }
 
 async function increment1Regression() {
@@ -692,7 +720,7 @@ async function increment1Regression() {
   // C. Navigation (signed out)
   await go("/", { hydrate: false });
   await sleep(600); // let the session check settle; the signed-out header must not change
-  const c1 = await ev(`({ login: [...document.querySelectorAll('header a[href="/login"]')].map(a => a.textContent.trim()), signup: [...document.querySelectorAll('header a[href="/signup"]')].map(a => a.textContent.trim()), dashboard: document.querySelectorAll('header a[href="/dashboard"]').length, footer: [...document.querySelectorAll('footer a')].map(a => a.textContent.trim() + '->' + a.getAttribute('href')), logIn: document.body.innerText.includes('Log In') })`);
+  const c1 = await ev(`({ login: [...document.querySelectorAll('header a[href="/login"]')].map(a => a.textContent.trim()), signup: [...document.querySelectorAll('header a[href="/signup"]')].map(a => a.textContent.trim()), dashboard: document.querySelectorAll('header a[href="/home"]').length, footer: [...document.querySelectorAll('footer a')].map(a => a.textContent.trim() + '->' + a.getAttribute('href')), logIn: document.body.innerText.includes('Log In') })`);
   await click(`header a[href="/login"]`);
   await waitFor(`location.pathname === '/login'`);
   const c1a = await ev("location.pathname");
@@ -740,10 +768,38 @@ async function increment1Regression() {
   await sleep(300);
   const c6 = await ev(`${inputByLabel("Password")}.type`);
   rec("C6 history back, password hidden", c6 === "password", c6);
-  const slugs = ["/", "/tutors", "/how-it-works", "/resources", "/become-a-tutor", "/tutors/ana-reyes", "/login", "/signup", "/forgot-password", "/terms", "/privacy", "/dashboard"];
+  const slugs = ["/", "/coaches", "/how-it-works", "/resources", "/become-a-coach", "/coaches/ana-reyes", "/login", "/signup", "/forgot-password", "/terms", "/privacy", "/dashboard", "/home", "/discover"];
   const codes = [];
   for (const s of slugs) codes.push(`${s}:${(await fetch(BASE + s)).status}`);
-  rec("C7 all URLs 200 (Increment 1 routes + /dashboard)", codes.every((c) => c.endsWith(":200")), codes.join(" "));
+  rec("C7 all URLs 200 (public routes incl. /coaches, /coaches/[id], /become-a-coach + /dashboard, /home, /discover)", codes.every((c) => c.endsWith(":200")), codes.join(" "));
+
+  // C7b: the pre-rename public URLs redirect (307) to their Coach equivalents, keeping profile IDs and query strings
+  const moved = [
+    ["/tutors", "/coaches"],
+    ["/tutors/ana-reyes", "/coaches/ana-reyes"],
+    ["/tutors?category=languages", "/coaches?category=languages"],
+    ["/become-a-tutor", "/become-a-coach"],
+  ];
+  const c7b = [];
+  for (const [from, to] of moved) {
+    const r = await fetch(BASE + from, { redirect: "manual" });
+    const loc = r.headers.get("location") || "";
+    const target = loc ? new URL(loc, BASE) : null;
+    const final = target ? (await fetch(target)).status : 0;
+    c7b.push({ from, status: r.status, location: target ? target.pathname + target.search : "", final, ok: r.status === 307 && target?.pathname + target?.search === to && final === 200 });
+  }
+  rec("C7b old URLs /tutors, /tutors/[id], /tutors?category=, /become-a-tutor → 307 to the Coach URL (ID and query kept), target 200", c7b.every((x) => x.ok), c7b);
+
+  // C7c: public pages use Coach terminology and link only to the Coach routes
+  const c7c = [];
+  for (const p of ["/", "/coaches", "/coaches/ana-reyes", "/become-a-coach", "/how-it-works"]) {
+    await go(p, { hydrate: false });
+    await waitFor(`!!document.querySelector('h1')`);
+    c7c.push(await ev(`({ path: location.pathname, title: document.title, tutorWords: (document.body.innerText.match(/\\btutors?\\b/gi) || []).length, coach: /\\bcoach(es)?\\b/i.test(document.body.innerText), oldLinks: [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).filter(h => /^\\/(tutors|become-a-tutor)(\\/|\\?|$)/.test(h)) })`));
+  }
+  rec("C7c public pages: no Tutor/Tutors text, Coach wording present, no links to the old routes", c7c.every((x) => x.tutorWords === 0 && x.coach && x.oldLinks.length === 0 && !/tutor/i.test(x.title)), c7c);
+  const c7d = await ev(`[...document.querySelectorAll('header a[href="/coaches"], header a[href="/become-a-coach"], footer a[href="/coaches"], footer a[href="/become-a-coach"]')].map(a => a.textContent.trim())`);
+  rec("C7d header and footer link Find a Coach → /coaches and Become a Coach → /become-a-coach", ["Find a Coach", "Become a Coach"].every((t) => c7d.filter((x) => x === t).length >= 2), c7d);
 
   // D. Responsive and accessibility (signed-out pages)
   const pages = ["/signup", "/login", "/forgot-password", "/terms", "/privacy"];
@@ -923,10 +979,10 @@ async function registrationAndSessionFlows() {
     `location.pathname !== '/signup'`,
     20_000,
   );
-  await waitFor(dashReady);
+  const f1Home = await landHomeThenDashboard(A);
   const f1 = await dash();
   const regPosts = apiReq("/api/v1/auth/register", f1Since, "POST");
-  rec("F1 valid Sign Up → busy label → /dashboard with entered names, Active, Not verified", dashShows(f1, A) && f1Busy.includes("Creating account…|true") && regPosts.length === 1 && regPosts[0].status === 201, { busy: f1Busy, posts: regPosts.map((r) => r.status), dash: f1 });
+  rec("F1 valid Sign Up → busy label → /home (Welcome, first name) → /dashboard with entered names, Active, Not verified", f1Home && dashShows(f1, A) && f1Busy.includes("Creating account…|true") && regPosts.length === 1 && regPosts[0].status === 201, { busy: f1Busy, posts: regPosts.map((r) => r.status), dash: f1 });
   rec("F2 padded mixed-case email stored and shown lowercased", f1.rows.Email === A.email, f1.rows.Email);
   rec("F6/F7 passphrase with spaces and ñ; names María José / Dela Cruz accepted", regPosts[0]?.status === 201 && f1.rows.Name === "María José Dela Cruz", f1.rows.Name);
   let bodyKeys = [];
@@ -958,23 +1014,23 @@ async function registrationAndSessionFlows() {
   rec("I1b exactly one /me request per dashboard load", meCalls.length === 1, `me requests=${meCalls.length}`);
   rec("H6b /me signed in: 200 with Cache-Control no-store + private", meCalls.at(-1)?.status === 200 && /no-store/.test(meHeaders["cache-control"] || "") && /private/.test(meHeaders["cache-control"] || ""), { status: meCalls.at(-1)?.status, cacheControl: meHeaders["cache-control"] });
 
-  // ----- I3: signed in, /login and /signup go to /dashboard
+  // ----- I3: signed in, /login and /signup go to /home (Increment 4; was /dashboard)
   const i3 = [];
   for (const p of ["/login", "/signup"]) {
     await go(p, { hydrate: false });
-    await waitFor(`location.pathname === '/dashboard'`);
+    await waitFor(`location.pathname === '/home'`);
     i3.push(`${p}→${await ev("location.pathname")}`);
   }
-  rec("I3 signed in: /login and /signup redirect to /dashboard", i3.every((s) => s.endsWith("→/dashboard")), i3);
+  rec("I3 signed in: /login and /signup redirect to /home", i3.every((s) => s.endsWith("→/home")), i3);
 
-  // ----- I4 / US8: public pages stay accessible; the header shows Dashboard + Sign Out
+  // ----- I4 / US8: public pages stay accessible; the header shows My BrightPath (/home) + Sign Out
   const i4 = [];
-  for (const p of ["/", "/tutors"]) {
+  for (const p of ["/", "/coaches"]) {
     await go(p, { hydrate: false });
-    await waitFor(`!!document.querySelector('header a[href="/dashboard"]')`);
-    i4.push(await ev(`({ path: location.pathname, h1: !!document.querySelector('h1'), dashboard: [...document.querySelectorAll('header a[href="/dashboard"]')].filter(a => a.offsetParent).map(a => a.textContent.trim()), signOut: [...document.querySelectorAll('header button')].filter(b => b.offsetParent && b.textContent.trim() === 'Sign Out').length, signIn: [...document.querySelectorAll('header a[href="/login"], header a[href="/signup"]')].filter(a => a.offsetParent).length })`));
+    await waitFor(`!!document.querySelector('header a[href="/home"]')`);
+    i4.push(await ev(`({ path: location.pathname, h1: !!document.querySelector('h1'), dashboard: [...document.querySelectorAll('header a[href="/home"]')].filter(a => a.offsetParent).map(a => a.textContent.trim()), signOut: [...document.querySelectorAll('header button')].filter(b => b.offsetParent && b.textContent.trim() === 'Sign Out').length, signIn: [...document.querySelectorAll('header a[href="/login"], header a[href="/signup"]')].filter(a => a.offsetParent).length })`));
   }
-  rec("I4/US8 signed in at 1440: / and /tutors accessible; header shows Dashboard + Sign Out, no Sign In/Up", i4.every((x) => x.h1 && x.dashboard.join() === "Dashboard" && x.signOut === 1 && x.signIn === 0), i4);
+  rec("I4/US8 signed in at 1440: / and /coaches accessible; header shows My BrightPath + Sign Out, no Sign In/Up", i4.every((x) => x.h1 && x.dashboard.join() === "My BrightPath" && x.signOut === 1 && x.signIn === 0), i4);
   await screenshot("header-signed-in-1440");
 
   // ----- G6: without Remember Me, deleting the session cookie ends the session
@@ -1011,7 +1067,7 @@ async function registrationAndSessionFlows() {
   // ----- G1: correct credentials, mixed-case email, with Remember Me
   const g1 = await signInUI(A, { email: `DEMO.User+${RUN}@example.COM`, remember: true });
   const g1d = await dash();
-  rec("G1 Sign In with mixed-case email + Remember Me → busy label → /dashboard", g1.ok && dashShows(g1d, A) && g1.seen.includes("Signing in…"), { busy: g1.seen, path: g1d.path });
+  rec("G1 Sign In with mixed-case email + Remember Me → busy label → /home → /dashboard", g1.ok && dashShows(g1d, A) && g1.seen.includes("Signing in…"), { busy: g1.seen, path: g1d.path });
   const cRemember = await apiCookies();
   const rem = rememberCookie(cRemember);
   rec(
@@ -1028,13 +1084,32 @@ async function registrationAndSessionFlows() {
   const s1 = sessionCookie(await apiCookies());
   rec("G4 Remember Me: session cookie deleted → still signed in; a new session cookie is issued", dashShows(g4d, A) && !!s1 && s1.value !== s0.value && !g4.some((x) => x.path === "/login"), `final=${g4d.path} newSessionCookie=${!!s1 && s1.value !== s0.value}`);
 
-  // ----- J1: Sign Out from the dashboard
+  // ----- N1 (Increment 4): Dashboard and My Profile through the account menu, from Home; ends on the dashboard
+  await go("/home", { hydrate: false });
+  await waitFor(homeReady);
+  const n1 = {};
+  const n1Menu = await ev(`(async () => { document.querySelector(${JSON.stringify(AVATAR)}).click(); await new Promise(r => setTimeout(r, 150)); const p = document.getElementById(document.querySelector(${JSON.stringify(AVATAR)}).getAttribute('aria-controls')); return p.innerText.replace(/\\s+/g, ' ').trim(); })()`);
+  await accountMenu("Dashboard");
+  n1.dashboard = (await waitFor(dashReady)) && dashShows(await dash(), A);
+  const n1Since = Date.now();
+  await accountMenu("My Profile");
+  n1.profile = await waitFor(`location.pathname === '/dashboard/profile' && !!document.querySelector('#personal-heading') && document.querySelector('main').innerText.includes(${JSON.stringify(A.email)})`, 20_000);
+  n1.profileGet = apiReq("/api/v1/profile", n1Since, "GET").at(-1)?.status;
+  await accountMenu("Dashboard");
+  n1.back = await waitFor(dashReady);
+  rec(
+    "N1 account menu (name, email, Dashboard, My Profile, Account Settings Coming soon, Sign Out): Dashboard and My Profile load real account data",
+    n1Menu.startsWith(`${A.first} ${A.last} ${A.email}`) && /Dashboard My Profile Account Settings.*Coming soon.*Sign Out/.test(n1Menu) && n1.dashboard && n1.profile && n1.profileGet === 200 && n1.back,
+    { menu: n1Menu, ...n1 },
+  );
+
+  // ----- J1: Sign Out from the dashboard (account menu)
   const before = await apiCookies();
   const S1 = sessionCookie(before);
   const R1 = rememberCookie(before);
   const X1 = xsrfCookie(before);
   const j1Since = Date.now();
-  await clickText("header button", "Sign Out");
+  await accountMenu("Sign Out");
   const j1Busy = await observe(`[...document.querySelectorAll('header button')].map(b => b.textContent.trim()).join('|')`, `location.pathname === '/login'`, 20_000);
   await waitFor(`location.pathname === '/login'`);
   await sleep(300);
@@ -1060,7 +1135,7 @@ async function registrationAndSessionFlows() {
   // paint that data again (including a back/forward-cache restore) and must end on /login.
   // History: /dashboard (document, data shown) → / (new document) → header Sign Out (replaces / with /login) → Back.
   await go("/", { hydrate: false });
-  await waitFor(`!!document.querySelector('header a[href="/dashboard"]')`);
+  await waitFor(`!!document.querySelector('header a[href="/home"]')`);
   await clickText("header button", "Sign Out");
   await waitFor(`location.pathname === '/login'`);
   await sleep(300);
@@ -1102,11 +1177,11 @@ async function registrationAndSessionFlows() {
 
   // ----- J4: Sign Out while the backend is unreachable → error, still signed in; retry works
   await block("/api/v1/auth/logout");
-  await clickText("header button", "Sign Out");
+  await accountMenu("Sign Out");
   await waitFor(`[...document.querySelectorAll('header [role=status]')].some(s => s.textContent.includes("couldn't sign you out"))`);
   const j4 = await ev(`({ path: location.pathname, status: [...document.querySelectorAll('header [role=status]')].map(s => s.textContent.trim()).filter(Boolean), data: ${dashReady} })`);
   await unblockAll();
-  await clickText("header button", "Sign Out");
+  await accountMenu("Sign Out");
   const j4ok = await waitFor(`location.pathname === '/login'`);
   rec("J4 Sign Out with backend unreachable: error announced (role=status), still on dashboard; retry signs out", j4.path === "/dashboard" && j4.data && j4.status.join().includes("We couldn't sign you out. Check your connection and try again.") && j4ok, j4);
 
@@ -1121,7 +1196,7 @@ async function registrationAndSessionFlows() {
 
   // ----- J5: Sign Out from the site header (desktop), then from the mobile menu
   await go("/", { hydrate: false });
-  await waitFor(`!!document.querySelector('header a[href="/dashboard"]')`);
+  await waitFor(`!!document.querySelector('header a[href="/home"]')`);
   await clickText("header button", "Sign Out");
   const j5a = await waitFor(`location.pathname === '/login'`);
   await sleep(400);
@@ -1129,7 +1204,7 @@ async function registrationAndSessionFlows() {
   await signInUI(A);
   await viewport(375, 812, true);
   await go("/", { hydrate: false });
-  await waitFor(`!!document.querySelector('header a[href="/dashboard"]')`);
+  await waitFor(`!!document.querySelector('header a[href="/home"]')`);
   await click(`button[aria-controls=mobile-menu]`);
   await waitFor(`!!document.getElementById('mobile-menu')`);
   const menu = await ev(`[...document.querySelectorAll('#mobile-menu a, #mobile-menu button')].map(a => a.textContent.trim()).join('|')`);
@@ -1137,7 +1212,7 @@ async function registrationAndSessionFlows() {
   await clickText("#mobile-menu button", "Sign Out");
   const j5b = await waitFor(`location.pathname === '/login'`);
   await viewport(1440, 900);
-  rec("J5 Sign Out from the site header (desktop) and the mobile menu → /login", j5a && j5aHeader && j5b && menu.includes("Dashboard") && menu.includes("Sign Out") && !menu.includes("Sign In"), { desktop: j5a, mobile: j5b, menu });
+  rec("J5 Sign Out from the site header (desktop) and the mobile menu → /login", j5a && j5aHeader && j5b && menu.includes("My BrightPath") && menu.includes("Sign Out") && !menu.includes("Sign In"), { desktop: j5a, mobile: j5b, menu });
 
   // ----- F3: duplicate email (different letter case) → OD-3 message on the email field
   await go("/signup");
@@ -1166,10 +1241,10 @@ async function registrationAndSessionFlows() {
   await slot("register", 5);
   const f8Since = Date.now();
   await click("form button[type=submit]", 2);
-  await waitFor(dashReady);
+  const f8Home = await landHomeThenDashboard(B);
   await sleep(800);
   const f8Posts = apiReq("/api/v1/auth/register", f8Since, "POST");
-  rec("F8 double-click Create Account → exactly one register POST", f8Posts.length === 1 && f8Posts[0].status === 201 && dashShows(await dash(), B), `posts=${f8Posts.length} status=${f8Posts.map((r) => r.status)}`);
+  rec("F8 double-click Create Account → exactly one register POST → /home", f8Home && f8Posts.length === 1 && f8Posts[0].status === 201 && dashShows(await dash(), B), `posts=${f8Posts.length} status=${f8Posts.map((r) => r.status)}`);
 }
 
 async function dashboardResponsiveAndA11y() {
@@ -1180,11 +1255,17 @@ async function dashboardResponsiveAndA11y() {
     await viewport(w, 900, w < 768);
     await go("/dashboard", { hydrate: false });
     await waitFor(dashReady);
-    const o = await ev(`(() => { const r = (el) => el?.getBoundingClientRect(); const logo = r(document.querySelector('header a[aria-label="BrightPath home"]')); const so = r([...document.querySelectorAll('header button')].find(b => b.textContent.trim() === 'Sign Out')); const cw = document.documentElement.clientWidth; return { sw: document.documentElement.scrollWidth, cw, soInside: !!so && so.right <= cw && so.left >= 0, overlap: !!(logo && so) && logo.right > so.left && logo.bottom > so.top && so.bottom > logo.top }; })()`);
-    if (o.sw > o.cw || !o.soInside || o.overlap) bad.push(`@${w} ${JSON.stringify(o)}`);
+    // Sign Out sits in the account menu: check the avatar in the bar, then the opened menu's Sign Out.
+    const o = await ev(`(() => { const r = (el) => el?.getBoundingClientRect(); const logo = r(document.querySelector('header a[aria-label="BrightPath home"]')); const av = r(document.querySelector(${JSON.stringify(AVATAR)})); const cw = document.documentElement.clientWidth; return { sw: document.documentElement.scrollWidth, cw, avatarInside: !!av && av.right <= cw && av.left >= 0, overlap: !!(logo && av) && logo.right > av.left && logo.bottom > av.top && av.bottom > logo.top }; })()`);
+    await click(AVATAR);
+    await sleep(150);
+    o.menuSignOutInside = await ev(`(() => { const b = [...document.querySelectorAll('header button')].find(b => b.offsetParent && b.textContent.trim() === 'Sign Out'); const r = b?.getBoundingClientRect(); return !!r && r.left >= 0 && r.right <= document.documentElement.clientWidth && r.bottom <= innerHeight; })()`);
+    o.swMenuOpen = await ev(`document.documentElement.scrollWidth`);
+    await key("Escape");
+    if (o.sw > o.cw || o.swMenuOpen > o.cw || !o.avatarInside || !o.menuSignOutInside || o.overlap) bad.push(`@${w} ${JSON.stringify(o)}`);
     await screenshot(`dashboard-${w}${w === 640 ? "-zoom200" : ""}`, { full: true });
   }
-  rec("T116/I8 dashboard: no overflow, Sign Out inside the viewport, no header overlap at 320–1440 and 200% zoom (640)", bad.length === 0, bad.join("; ") || "ok");
+  rec("T116/I8 dashboard: no overflow, avatar and the account menu's Sign Out inside the viewport, no header overlap at 320–1440 and 200% zoom (640)", bad.length === 0, bad.join("; ") || "ok");
 
   await viewport(1440, 900);
   await go("/dashboard", { hydrate: false });
@@ -1192,8 +1273,30 @@ async function dashboardResponsiveAndA11y() {
   const { order, noRing } = await tabOrder();
   const iSkip = order.findIndex((a) => a.includes("Skip to content"));
   const iHome = order.findIndex((a) => a.includes("BrightPath home"));
-  const iOut = order.findIndex((a) => a.includes("Sign Out"));
-  rec("T116/I9 dashboard keyboard order: skip link → home → Sign Out; focus visible on each", iSkip === 0 && iHome > iSkip && iOut > iHome && noRing.length === 0, { order, noRing });
+  const iMenu = order.findIndex((a) => a.includes("Account menu"));
+  // Open the account menu from the keyboard and Tab to Sign Out.
+  await focus(AVATAR);
+  await key("Enter");
+  await sleep(150);
+  const menuOrder = [];
+  let signOutRing = false;
+  for (let i = 0; i < 6; i++) {
+    await key("Tab");
+    const a = await activeLabel();
+    menuOrder.push(a);
+    if (a.includes("Sign Out")) {
+      signOutRing = await ev(focusVisible);
+      break;
+    }
+  }
+  await key("Escape");
+  const escFocus = await activeLabel();
+  const mi = (s) => menuOrder.findIndex((a) => a.includes(s));
+  rec(
+    "T116/I9 dashboard keyboard order: skip link → home → account menu (Enter) → Dashboard → My Profile → Account Settings → Sign Out; focus visible on each; Escape returns focus",
+    iSkip === 0 && iHome > iSkip && iMenu > iHome && noRing.length === 0 && mi("Dashboard") === 0 && mi("My Profile") === 1 && mi("Account Settings") === 2 && mi("Sign Out") === 3 && signOutRing && escFocus.includes("Account menu"),
+    { order, noRing, menuOrder, signOutRing, escFocus },
+  );
   const structure = await ev(`({ h1: document.querySelectorAll('main h1').length, main: document.querySelectorAll('main#main').length, dl: document.querySelectorAll('main dl dt').length, title: document.title, robots: document.querySelector('meta[name=robots]')?.content })`);
   rec("T116 dashboard structure: one h1, main#main, 4 account rows, title, noindex", structure.h1 === 1 && structure.main === 1 && structure.dl === 4 && structure.title === "Dashboard · BrightPath" && /noindex/.test(structure.robots || ""), structure);
 
@@ -1213,7 +1316,7 @@ async function rateLimitAndApiChecks() {
   // Sign B out from the dashboard first.
   await go("/dashboard", { hydrate: false });
   await waitFor(dashReady);
-  await clickText("header button", "Sign Out");
+  await accountMenu("Sign Out");
   await waitFor(`location.pathname === '/login'`);
 
   // ----- G3: six wrong attempts for one email → the 6th is 429 with Retry-After
@@ -1263,7 +1366,7 @@ async function rateLimitAndApiChecks() {
   if (wait > 0) await sleep(wait);
   const g3b = await signInUI(B);
   rec("G3b after the lockout window, the correct password works again", g3b.ok && dashShows(await dash(), B), `waited=${Math.max(0, Math.round(wait / 1000))}s path=${await ev("location.pathname")}`);
-  await clickText("header button", "Sign Out");
+  await accountMenu("Sign Out");
   await waitFor(`location.pathname === '/login'`);
 }
 
@@ -1285,8 +1388,9 @@ async function privacyChecks() {
   rec("K1b the app wrote nothing to the console", consoleApi.length === 0, `console.* calls=${consoleApi.length}`);
   rec("K1c no uncaught page errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | ") || "none");
   const apiUrls = requests.filter((r) => r.url.startsWith(API)).map((r) => new URL(r.url).pathname);
-  const unexpected = [...new Set(apiUrls)].filter((p) => !["/sanctum/csrf-cookie", "/api/v1/auth/me", "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/logout"].includes(p));
-  rec("Browser called only the five documented backend paths", unexpected.length === 0, unexpected.join(", ") || [...new Set(apiUrls)].join(", "));
+  // /api/v1/profile is documented in contracts/profile-api.md (Increment 3); N1 opens My Profile.
+  const unexpected = [...new Set(apiUrls)].filter((p) => !["/sanctum/csrf-cookie", "/api/v1/auth/me", "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/profile"].includes(p));
+  rec("Browser called only the six documented backend paths", unexpected.length === 0, unexpected.join(", ") || [...new Set(apiUrls)].join(", "));
 }
 
 // ---------------------------------------------------------------- run

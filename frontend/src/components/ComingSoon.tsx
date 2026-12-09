@@ -9,7 +9,7 @@ export function ComingSoon({
 }: {
   title: React.ReactNode;
   children: React.ReactNode;
-  /** Replaces the default "Back to Home" / "Find a Tutor" pair when provided. */
+  /** Replaces the default "Back to Home" / "Find a Coach" pair when provided. */
   actions?: React.ReactNode;
 }) {
   return (
@@ -22,7 +22,7 @@ export function ComingSoon({
           {actions ?? (
             <>
               <Link href="/" className="btn btn-primary pr-9">Back to Home</Link>
-              <Link href="/tutors" className="btn btn-secondary ring-1 ring-navy/10">Find a Tutor <Arrow /></Link>
+              <Link href="/coaches" className="btn btn-secondary ring-1 ring-navy/10">Find a Coach <Arrow /></Link>
             </>
           )}
         </div>

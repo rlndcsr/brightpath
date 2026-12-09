@@ -1108,6 +1108,8 @@ Presentation only. No backend, API, validation or authentication changes.
    name; public / and /login unchanged). Profile regression at seven widths: validation, Cancel focus, Save and
    no overflow passed. Lint, type check and build passed. Owner visual review pending.
    Not done: screen-reader pass; placeholders are not shown below md.
+   **Owner personal acceptance (as reported by the owner, 2026-12-09): 16/16 checks passed.** This completes the
+   owner visual review noted above; the screen-reader pass remains open.
 
 ### Still open (never auto-closed)
 
@@ -1139,3 +1141,137 @@ US10 frontend: T152 AuthProvider | T153 AuthField/useAuthForm/validation
 
 MVP = US9 (view) on top of the migration; then US10 (edit). Verify backend first (T151), then the browser journey.
 If time runs short, stop after T151 with the frontend unstarted rather than shipping an unverified form.
+
+---
+
+# Increment 4 Tasks — Application Home and Coach Discovery Foundation
+
+**Input**: spec.md "Increment 4" (FR-096 to FR-103, TR-025 to TR-027), plan.md "Increment 4",
+contracts/ui-routes.md "Increment 4". Frontend only; no backend tasks (FR-103).
+
+## Phase 20: Routes and signed-in destination (US11, D-HOME.1)
+
+- [X] T162 [US11] Add `SIGNED_IN_HOME = "/home"` to `frontend/src/components/auth/guards.tsx` and use it in `RedirectIfAuthenticated`
+- [X] T163 [P] [US11] Use `SIGNED_IN_HOME` for every success and reconciliation redirect in `frontend/src/components/auth/SignInForm.tsx` and `frontend/src/components/auth/SignUpForm.tsx`
+- [X] T164 [P] [US11] Public header signed-in link → `/home` ("My BrightPath") in `frontend/src/components/SiteHeader.tsx` (desktop and mobile menu)
+- [X] T165 [US11] Create `frontend/src/app/(dashboard)/home/page.tsx` and `frontend/src/app/(dashboard)/discover/page.tsx` (metadata, `noindex`)
+
+## Phase 21: Shell navigation (US12, D-HOME.2)
+
+- [X] T166 [US12] Expandable/collapsible sidebar, new nav items and placeholders, mobile link row in `frontend/src/components/dashboard/DashboardShell.tsx`; new icons in `frontend/src/components/dashboard/icons.tsx`
+- [X] T167 [US12] Add Dashboard and Account Settings (inert, Coming soon) to `frontend/src/components/dashboard/AccountMenu.tsx`
+
+## Phase 22: Pages (US11, US12, D-HOME.1, D-HOME.3)
+
+- [X] T168 [US11] Create `frontend/src/components/dashboard/HomeView.tsx` (welcome, banner + Discover CTA, six learning areas, three steps, Become a Coach card)
+- [X] T169 [US12] Create `frontend/src/components/dashboard/DiscoverView.tsx` (heading, disabled controls, honest empty state; no requests)
+
+## Phase 23: Verification (TR-025 to TR-027)
+
+- [X] T170 Update `frontend/scripts/verify-auth.mjs` only where the destination changed (Sign In/Up and I3 → `/home`; header link → `/home`; route inventory adds `/home`, `/discover`; guest redirect for both); no weakened assertions (TR-026)
+- [X] T171 `npm run lint`, `npx tsc --noEmit`, `npm run build` in `frontend/` (TR-025)
+- [X] T172 Headless shell check at 320/375/768/1024/1440 px with stubbed fictional API data, including keyboard order and visible focus (scratchpad, not committed) (TR-027)
+- [X] T173 Re-run `verify-auth.mjs` against a production build and the real backend, or record it as pending (TR-026)
+- [X] T174 `git diff --check`; record Increment 4 results here; do not stage or commit
+
+## Increment 4 Dependencies
+
+T162 → T163/T164 [P]; T165 → T168/T169; T166 → T167; T170 after T163; T171 after all code; T172, T173 after T171; T174 last.
+
+## Increment 4 verification record (2026-12-09)
+
+Branch `001-account-foundation`, starting HEAD `286ff50`, clean tree. Focused `/speckit-analyze`: 0 critical, 0 high;
+C1 (keyboard/focus not explicit in TR-027/T172) corrected before implementation.
+
+| Check | Result |
+|---|---|
+| `npm run lint` | **Passed** |
+| `npx tsc --noEmit` | **Passed** |
+| `npm run build` | **Passed** (lists `/home`, `/discover`) |
+| T172 headless shell check (scratchpad CDP script, stubbed **fictional** API data, user's running `next dev` server) | **Passed 28/28**: Home first name, CTA → `/discover` (click and keyboard), 6 non-interactive areas, 3 steps, Coming soon card; sidebar 232 ↔ 72px, `aria-expanded`, accessible names and focus tooltips when collapsed, main widens 160px, placeholders inert with no requests; account menu items, Escape + focus return, Dashboard and My Profile navigation; Discover controls disabled, honest empty state, no fabricated data, only `GET /auth/me` requested; mobile row; no horizontal overflow on `/home`, `/discover`, `/dashboard`, `/dashboard/profile` at 320/375/768/1024/1440 (and collapsed); keyboard order and visible focus; Sign Out → `/login`; guests → `/login`. Proves UI behaviour only, not backend integration. |
+| T173 `verify-auth.mjs` vs real backend (`php artisan serve`, MySQL) and the user's `next dev` server (port 3000 was in use; production server not run) | **84/87, run incomplete.** Passed against the real backend: I2b (guest `/home`, `/discover` → `/login`), C7 (`/home`, `/discover` 200), F1 (Sign Up → `/home` "Welcome, María José!" → dashboard data), I3 (`/login`, `/signup` → `/home`), I4 (header "My BrightPath" + Sign Out), G1 (Sign In → `/home` → dashboard data). Failed: I1b/H6b (two `/me` requests, the first aborted: React Strict Mode double effects under `next dev`; production builds passed previously, needs a production-build re-run). HARNESS ERROR at J1: the harness clicks a visible header "Sign Out" on `/dashboard`, which moved into the avatar menu in `286ff50` (pre-existing, not caused by this increment); every check after J1 did not run. |
+| `git diff --check` | **Passed** (untracked new files checked separately: no trailing whitespace) |
+
+*Status at the time (superseded by the final regression below):* T173 full real-backend run against a production build
+pending (needed port 3000 free and a harness fix for the pre-existing J1 Sign Out step).
+
+### Increment 4 final regression (2026-12-09, owner-authorized)
+
+The owner approved the Increment 4 implementation decisions and authorized the harness corrections, the production-build
+regression, and stopping the owner's `next dev` server (pid 22360) to free port 3000. Environment: `next build` +
+`next start -H 127.0.0.1 -p 3000`; `php artisan serve` on 127.0.0.1:8000 with the MySQL development database; both
+reached as `localhost`. Fictional `example.com` accounts only; no rows deleted, no reset, no schema change.
+
+**Harness corrections** (`frontend/scripts/verify-auth.mjs`; only steps made outdated by the approved shell and
+Increment 4; no authentication, privacy, session, CSRF, rate-limit or cookie-replay assertion weakened):
+`accountMenu()` helper (opens the avatar menu, then clicks Dashboard / My Profile / Sign Out) used by J1, J4 and the
+rate-limit section's sign-outs; T116/I8 checks the avatar and the opened menu's Sign Out inside the viewport (was a
+visible header Sign Out); T116/I9 keyboard order now skip → logo → account menu, then Enter → Dashboard → My Profile →
+Account Settings → Sign Out with visible focus and Escape focus return; new N1 (menu contents; Dashboard and My Profile
+load real data, `GET /api/v1/profile` 200); I2b adds `/dashboard/profile`; the documented-paths check adds
+`/api/v1/profile` (contracts/profile-api.md); `Escape` added to the key helper. J2 and J5 still use the public site
+header's visible Sign Out (unchanged).
+
+| Check | Result |
+|---|---|
+| `verify-auth.mjs`, production build, real backend (run `mxexwnlxc28e`) | **Passed 112/112** |
+| I1b / H6b in production | **Passed**: exactly one `/me` per dashboard load; `Cache-Control: no-store, private`. The 84/87 run's two `/me` requests (first aborted) did not occur with the same code in production, consistent with React Strict Mode double effects under `next dev`. |
+| Profile journey (quickstart M; scratchpad `profile-journey.mjs` from Increment 3, corrected for the approved layout: name and bio in the summary card, First/Last rows, account-menu navigation, `Workspace` nav label, Sign In → `/home`; tab-order loop stops at the cycle start because placeholders share names) | First run 11/21 (stale assertions); after corrections **20/21**. M12 failed once in the first run (stayed on `/dashboard/profile`, no data shown, API 401; no diagnostics captured) and passed in the next three runs. |
+| **M9 (pre-existing defect, open)** | **Failed.** With First name focused and cleared, mouse-down on Save blurs the field, its error appears and Save moves 27px (top 760 → 787) before mouse-up; the click lands on the form, no `submit` fires, so the other errors and first-invalid focus never appear until a second click. Cause: shared `useAuthForm` blur-touched behaviour (also used by Sign In and Sign Up). Not caused by Increment 4; proposed fix (skip blur-touched when focus moves to the submit button) awaits owner approval. |
+| Contrast incl. nav (profile journey) | **Failed, then fixed:** Increment 4 sidebar placeholder labels measured 3.56:1. Corrected `text-navy/55` → `/70` (sidebar placeholders) and `/60` → `/70` (Account Settings); re-run min 5.65:1 at 1440, 6.58:1 at 375. |
+| After the contrast fix: lint, `tsc --noEmit`, `npm run build` | **Passed** |
+| After the contrast fix: `verify-auth.mjs` (run `mxeyf8p491e7`) | **Passed 112/112** |
+| After the contrast fix: profile journey | **20/21** (M9 only) |
+| After the contrast fix: stubbed shell check (production build) | **Passed 28/28** |
+
+**Not covered by a browser check:** the frontend 409 reconciliation path (Sign In/Up when already signed in elsewhere →
+`/home`); the backend 409 behaviour is covered by PHPUnit (`LoginTest`, `RegistrationAvailabilityTest`,
+`AccountStatusTest`), not re-run because no backend code changed.
+
+*Status at the time (superseded below):* M9 open; owner personal acceptance not yet supplied.
+
+### Increment 4 owner acceptance, M9 correction and final regression (2026-12-09)
+
+**Owner personal acceptance (as reported by the owner): 18/18 passed.** Authentication and Home 5/5; Sidebar and
+navigation 5/5; Discover Coaches 3/3; Account and responsiveness 5/5. Sign Out against the actual backend and mobile
+responsiveness were verified personally by the owner. Recorded as reported; not re-performed by Claude.
+
+**M9 root cause.** Shared `useAuthForm` (Sign In, Sign Up, My Profile): pressing Save blurred the edited field, the
+blur marked it touched, its error rendered above Save and pushed the button down (27px on My Profile, 14px on Sign In
+and Sign Up) before release, so the click ended on the form and no `submit` fired. Mouse and touch were affected; it
+reproduced at scroll 0 (scrolled pages hid it through scroll anchoring).
+
+**M9 fix (owner-approved, narrow).** `frontend/src/components/auth/useAuthForm.ts`: when a field loses focus to this
+form's own submit button (`relatedTarget`, or the `:active` submit button for browsers that don't focus on click), the
+field's message is deferred until that button is clicked, loses focus, or loses the pointer (`click`, `blur`,
+`pointerleave`, `pointercancel` listeners on that button only, removed after the first). No timeouts, no synthetic
+clicks, no global listeners; validation rules, contracts, visuals and security unchanged. `AuthField` and the profile
+`BioField` `onBlur` prop types now pass the focus event. FR-013 still holds: the field is validated, and its message
+waits only until the submit (which validates every field) or until focus or the pointer leaves the button.
+
+| Check | Result |
+|---|---|
+| Focused form checks, before the fix (scratchpad `forms-focused.mjs`, production build, real backend; Sign In, Sign Up, My Profile × mouse, touch, keyboard) | **23/25**: My Profile mouse (shift 27px, 0 submits) and touch failed; Sign In / Sign Up shifted 14px (Sign Up touch lost in a 900px-tall run) |
+| Focused form checks, after the fix (run `mxezusx595d2`) | **Passed 25/25**: one activation submits, all errors, focus on first invalid field, no request for invalid data, shift 1–2px (`.btn:active` 1px press); ordinary blur validation; Tab / Shift+Tab; Enter and Space; focusing Save then leaving it (Tab, Shift+Tab, drag-off) still shows the message; valid submits; `aria-describedby`/`aria-invalid` and focus ring intact |
+| Profile journey, now `frontend/scripts/verify-profile.mjs` (run `mxezu1m2e3b9`) | **Passed 21/21**. M9 is now the lost-click regression: one press/release at scroll 0 → 1 submit, shift 1px, all errors, focus First name, no PATCH. Not run against the pre-fix build; the pre-fix failure was shown by the focused checks above with the same press method |
+| M12 (scratchpad `m12-409.mjs`, 8 repeats per run, two runs) | **16/16 repeats passed** (Sign Out → `/login`; guest `/dashboard/profile` → `/login`, no data; API 401). Not reproduced; see below |
+| 409 reconciliation, real backend | **Passed**: Sign In and Sign Up submitted while another tab signed in → 409 → `/me` 200 → `/home` "Welcome, {first name}!"; no new account on Sign Up |
+| 409 reconciliation, mocked `/me` (CDP request interception) | **Passed 5/5**: confirmed 200 → `/home`; 401 and network failure → stays on `/login` / `/signup` with the session-ended or connection notice, no Home, no account data. (First run of the mocked `/login` cases failed on a harness assertion that matched the Sign In page's own "Welcome back" heading; corrected) |
+| `verify-auth.mjs`, production build, real backend (run `mxezyskpe828`; includes the owner's C7b–C7d Coach-route checks) | **Passed 115/115** |
+| `npm run lint`, `npx tsc --noEmit`, `npm run build` | **Passed** |
+| `git diff --check` | **Passed** (untracked files checked separately) |
+
+**M12 observation (unresolved, intermittent).** One failure in the first profile-journey run (stayed on
+`/dashboard/profile`, no data shown, API 401, no diagnostics captured). Not reproduced in 19 later attempts (3 journey
+runs before diagnostics, 16 instrumented repeats); the 21/21 journey run passed it too. Consistent with the guard's
+error state when the session check fails at the network level (no redirect, no data), but unconfirmed. No data was
+exposed in any run.
+
+**Environment note.** The owner's `next dev` restarted on port 3000 (`::`) during the run; Claude's production server
+listened on `127.0.0.1:3000`. Final runs used Chrome's `--host-resolver-rules=MAP localhost 127.0.0.1` in scratch copies
+of the harnesses (the only difference) so they reached the production build; the backend still saw origin
+`http://localhost:3000`. Fictional `example.com` accounts only; no rows deleted, no reset.
+
+**Still open:** screen-reader pass for `/home`, `/discover` and `/dashboard/profile`; the M12 observation; Feature 001
+items listed under "Still open (never auto-closed)" above (including T103, T121, T020/A18, T034/D4, K5, forced colours,
+SC-006/008/010/016); deferred FR-094/FR-095; CEO/PM review.

@@ -8,13 +8,13 @@ export function SiteFooter() {
         <div>
           <Logo />
           <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-ink">
-            A tutoring marketplace for learners across the Philippines. This is a design prototype; tutors and rates shown are samples.
+            A learning and coaching marketplace for people across the Philippines. This is a design prototype; coaches and rates shown are samples.
           </p>
         </div>
         <nav aria-label="Footer">
           <h2 className="text-sm font-semibold text-navy">Learn</h2>
           <ul className="mt-3 space-y-2 text-[15px] text-ink">
-            <li><Link className="hover:text-navy" href="/tutors">Find a Tutor</Link></li>
+            <li><Link className="hover:text-navy" href="/coaches">Find a Coach</Link></li>
             <li><Link className="hover:text-navy" href="/how-it-works">How It Works</Link></li>
             <li><Link className="hover:text-navy" href="/resources">Resources</Link></li>
           </ul>
@@ -22,7 +22,7 @@ export function SiteFooter() {
         <div>
           <h2 className="text-sm font-semibold text-navy">Teach</h2>
           <ul className="mt-3 space-y-2 text-[15px] text-ink">
-            <li><Link className="hover:text-navy" href="/become-a-tutor">Become a Tutor</Link></li>
+            <li><Link className="hover:text-navy" href="/become-a-coach">Become a Coach</Link></li>
             <li><Link className="hover:text-navy" href="/login">Sign In</Link></li>
             <li><Link className="hover:text-navy" href="/signup">Sign Up</Link></li>
           </ul>

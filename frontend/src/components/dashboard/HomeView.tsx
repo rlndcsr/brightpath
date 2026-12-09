@@ -1,0 +1,139 @@
+"use client";
+
+import Link from "next/link";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { Icon, type IconName } from "./icons";
+
+/**
+ * Signed-in application home (FR-101). Only the first name comes from the account; everything else is fixed,
+ * honest product copy. The learning areas are illustrative, not a taxonomy, and are not interactive: no Coaches,
+ * services, counts or bookings exist yet, and nothing here implies they do.
+ */
+
+const AREAS: { label: string; blurb: string; icon: IconName; tint: string }[] = [
+  { label: "Academics", blurb: "School subjects, test prep and study skills", icon: "academics", tint: "bg-sky-pale text-navy" },
+  { label: "Technology", blurb: "Coding, data and digital tools", icon: "technology", tint: "bg-lavender-soft/60 text-navy" },
+  { label: "Languages", blurb: "Speaking, writing and conversation", icon: "languages", tint: "bg-mint-soft/60 text-navy" },
+  { label: "Creative Skills", blurb: "Art, music, writing and design", icon: "creative", tint: "bg-peach-soft/60 text-navy" },
+  { label: "Career & Business", blurb: "Workplace skills and growing a business", icon: "career", tint: "bg-sun-soft/70 text-navy" },
+  { label: "Gaming & Hobbies", blurb: "Games, crafts and personal interests", icon: "gaming", tint: "bg-sky-pale text-navy" },
+];
+
+const STEPS: { title: string; body: string; icon: IconName }[] = [
+  { title: "Find a Coach", body: "Browse Coaches by what you want to learn.", icon: "search" },
+  { title: "Arrange a learning session", body: "Agree on a time and format that suits you.", icon: "bookings" },
+  { title: "Learn and grow", body: "Build skills session by session.", icon: "grow" },
+];
+
+const card = "rounded-[28px] bg-white ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)]";
+
+export function HomeView() {
+  const { user } = useAuth();
+  if (!user) return null;
+  const firstName = user.profile?.first_name ?? "";
+
+  return (
+    <div className="rise w-full pb-16 pt-6 sm:pt-8">
+      {/* wrap-anywhere: names allow 100 characters, so a long single word must wrap instead of widening the page. */}
+      <h1 className="text-balance font-serif text-[36px] font-medium leading-[1.06] tracking-[-0.025em] text-navy wrap-anywhere sm:text-[44px]">
+        Welcome, <em className="font-semibold">{firstName}</em>!
+      </h1>
+      <p className="mt-2 text-[16px] leading-[1.55] text-ink">Your next learning journey starts here.</p>
+
+      <section
+        aria-labelledby="home-banner-heading"
+        className="relative mt-7 overflow-hidden rounded-[28px] bg-navy px-6 py-8 text-white sm:px-10 sm:py-10"
+      >
+        <BannerArt />
+        <div className="relative max-w-[560px]">
+          <h2 id="home-banner-heading" className="text-balance font-serif text-[28px] font-medium leading-[1.12] tracking-[-0.02em] sm:text-[34px]">
+            Unlock your potential with BrightPath.
+          </h2>
+          <p className="mt-3 text-pretty text-[16px] leading-[1.6] text-white/85">
+            BrightPath is a learning and coaching marketplace designed to help you connect with Coaches, explore your
+            interests and develop new skills.
+          </p>
+          <Link href="/discover" className="btn btn-secondary mt-6 gap-2 focus-visible:outline-sky!">
+            Discover Coaches
+            <Icon name="arrowRight" size={18} className="arrow" />
+          </Link>
+        </div>
+      </section>
+
+      <section aria-labelledby="areas-heading" className="mt-12">
+        <h2 id="areas-heading" className="font-serif text-[26px] font-medium tracking-[-0.015em] text-navy">
+          Explore what you can learn
+        </h2>
+        <p className="mt-1.5 text-[15px] leading-[1.55] text-ink">
+          A few of the areas BrightPath is being built for. Coaches aren&apos;t listed yet.
+        </p>
+        <ul className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {AREAS.map(({ label, blurb, icon, tint }) => (
+            <li key={label} className={`${card} flex items-start gap-4 rounded-2xl p-5`}>
+              <span aria-hidden="true" className={`inline-flex size-11 shrink-0 items-center justify-center rounded-xl ${tint}`}>
+                <Icon name={icon} />
+              </span>
+              <span>
+                <span className="block text-[16px] font-semibold text-navy">{label}</span>
+                <span className="mt-0.5 block text-[14px] leading-snug text-ink">{blurb}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <div className="mt-12 grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <section aria-labelledby="how-heading" className={`${card} p-6 sm:p-8`}>
+          <h2 id="how-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+            How BrightPath works
+          </h2>
+          <ol className="mt-5 grid gap-5 md:grid-cols-3">
+            {STEPS.map(({ title, body, icon }, i) => (
+              <li key={title}>
+                <span aria-hidden="true" className="inline-flex size-10 items-center justify-center rounded-xl bg-sky-pale text-navy">
+                  <Icon name={icon} size={20} />
+                </span>
+                <p className="mt-3 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink">Step {i + 1}</p>
+                <p className="mt-0.5 text-[16px] font-semibold text-navy">{title}</p>
+                <p className="mt-1 text-[14px] leading-snug text-ink">{body}</p>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-6 rounded-2xl bg-canvas px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-navy/8">
+            Coach discovery and booking are still being built. You can&apos;t book or pay for sessions yet.
+          </p>
+        </section>
+
+        <section aria-labelledby="coach-heading" className={`${card} flex flex-col p-6 sm:p-8`}>
+          <span aria-hidden="true" className="inline-flex size-11 items-center justify-center rounded-xl bg-mint-soft/60 text-navy">
+            <Icon name="coach" />
+          </span>
+          <h2 id="coach-heading" className="mt-4 text-balance font-serif text-[24px] font-medium leading-[1.15] tracking-[-0.015em] text-navy">
+            Share your knowledge. Become a Coach.
+          </h2>
+          <p className="mt-2 text-[15px] leading-[1.55] text-ink">Help others learn by sharing your skills, knowledge and experience.</p>
+          <p className="mt-5 self-start rounded-full bg-canvas px-3 py-1 text-[13px] font-semibold text-ink ring-1 ring-navy/10">
+            Coming soon
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** Decorative rings echoing the BrightPath path motif; hidden from assistive technology and on small screens. */
+function BannerArt() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 320 240"
+      fill="none"
+      className="pointer-events-none absolute -right-10 top-1/2 hidden h-[130%] -translate-y-1/2 xl:block"
+    >
+      <circle cx="210" cy="120" r="110" stroke="var(--color-sky)" strokeOpacity="0.22" strokeWidth="2" />
+      <circle cx="210" cy="120" r="74" stroke="var(--color-sky)" strokeOpacity="0.32" strokeWidth="2" />
+      <circle cx="210" cy="120" r="38" fill="var(--color-sun)" fillOpacity="0.9" />
+      <path d="M20 200 C 90 190, 120 140, 172 120" stroke="var(--color-mint-soft)" strokeOpacity="0.7" strokeWidth="3" strokeLinecap="round" strokeDasharray="2 10" />
+    </svg>
+  );
+}

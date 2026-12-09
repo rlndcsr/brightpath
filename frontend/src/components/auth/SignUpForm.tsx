@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ApiError, NetworkError } from "@/lib/api";
 import { AuthField, Checkbox, Divider, NoticeRegion } from "./AuthField";
 import { useAuth } from "./AuthProvider";
+import { SIGNED_IN_HOME } from "./guards";
 import { GoogleButton } from "./GoogleButton";
 import { mapFieldErrors, SESSION_EXPIRED_MESSAGE, tooManyAttemptsMessage } from "./outcomes";
 import { useAuthForm } from "./useAuthForm";
@@ -48,13 +49,13 @@ export function SignUpForm({ labelledBy }: { labelledBy: string }) {
         password: values.password,
         password_confirmation: values.confirmPassword,
       });
-      router.replace("/dashboard");
+      router.replace(SIGNED_IN_HOME);
     } catch (error) {
       if (error instanceof NetworkError) {
         // The account may or may not have been created: check the session instead of resending.
         form.showFormNotice("We couldn't confirm whether your account was created. Checking…");
         const status = await auth.refresh();
-        if (status === "authenticated") router.replace("/dashboard");
+        if (status === "authenticated") router.replace(SIGNED_IN_HOME);
         else form.showFormNotice("We couldn't confirm your account. Try signing in before creating the account again.");
         return;
       }
@@ -62,9 +63,9 @@ export function SignUpForm({ labelledBy }: { labelledBy: string }) {
 
       if (error.status === 422) form.setServerErrors(mapFieldErrors(error.body.errors, FIELD_MAP));
       else if (error.status === 409) {
-        // Already signed in (for example in another tab). Go to the dashboard only once the backend confirms it.
+        // Already signed in (for example in another tab). Go to Home only once the backend confirms it.
         const status = await auth.refresh();
-        if (status === "authenticated") router.replace("/dashboard");
+        if (status === "authenticated") router.replace(SIGNED_IN_HOME);
         else if (status === "error") form.showFormNotice("We couldn't reach BrightPath. Check your connection and try again.");
         else form.showFormNotice("Your session has ended. Please try again.");
       } else if (error.status === 403) form.showFormNotice("Account creation isn't available in this environment.");

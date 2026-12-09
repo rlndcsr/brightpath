@@ -134,7 +134,7 @@ type BioFieldProps = {
   value: string;
   error?: string;
   onChange: (value: string) => void;
-  onBlur: () => void;
+  onBlur: (event: React.FocusEvent<HTMLElement>) => void;
   ref: (el: HTMLElement | null) => void;
 };
 

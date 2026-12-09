@@ -5,8 +5,8 @@ import { Cloud, Eyebrow } from "@/components/Sky";
 import { categories, toneClasses } from "@/data/tutors";
 
 const steps = [
-  { n: "1", title: "Find a tutor", body: "Search by subject, compare rates in pesos and read each tutor's profile." },
-  { n: "2", title: "Send a session request", body: "Pick a time that suits you and tell the tutor what you want to work on." },
+  { n: "1", title: "Find a coach", body: "Search by subject, compare rates in pesos and read each coach's profile." },
+  { n: "2", title: "Send a session request", body: "Pick a time that suits you and tell the coach what you want to work on." },
   { n: "3", title: "Learn together", body: "Meet online or in person, then book the next session when you're ready." },
 ];
 
@@ -21,21 +21,21 @@ export default function Home() {
 
         <div className="relative mx-auto w-full max-w-[1152px] px-6 pt-14 text-center md:pt-[76px]">
           <div className="rise" style={{ "--d": "40ms" } as React.CSSProperties}>
-            <Eyebrow>Tutoring for learners across the Philippines</Eyebrow>
+            <Eyebrow>Coaching for learners across the Philippines</Eyebrow>
           </div>
           <h1 className="rise mx-auto mt-6 font-serif text-[44px] leading-[1.02] tracking-[-0.025em] sm:text-[60px] lg:text-[78px]" style={{ "--d": "80ms" } as React.CSSProperties}>
             <span className="block font-medium text-navy">
               Learn without <em className="font-bold">limits,</em>
             </span>
-            <span className="block font-medium text-muted">with the right tutor.</span>
+            <span className="block font-medium text-muted">with the right coach.</span>
           </h1>
           <p className="rise mx-auto mt-6 max-w-[590px] text-[17px] leading-[1.6] text-ink" style={{ "--d": "300ms" } as React.CSSProperties}>
-            Discover tutors for academics, languages, coding, and more. Learn at your own pace, wherever you are in the Philippines.
+            Discover coaches for academics, languages, coding, and more. Learn at your own pace, wherever you are in the Philippines.
           </p>
           <div className="rise mt-8 flex justify-center" style={{ "--d": "360ms" } as React.CSSProperties}>
             <div className="pill-pair">
-              <Link href="/tutors" className="btn btn-primary pr-9">
-                Find Your Tutor
+              <Link href="/coaches" className="btn btn-primary pr-9">
+                Find Your Coach
               </Link>
               <Link href="/how-it-works" className="btn btn-secondary">
                 How It Works <Arrow />
@@ -63,12 +63,12 @@ export default function Home() {
           <h2 id="categories" className="max-w-xl font-serif text-[34px] leading-[1.1] tracking-[-0.02em] text-navy md:text-[46px]">
             Explore learning <em className="font-semibold">categories</em>
           </h2>
-          <p className="mt-3 max-w-xl text-[17px] text-ink">Start with a subject, then compare tutors, rates and teaching styles.</p>
+          <p className="mt-3 max-w-xl text-[17px] text-ink">Start with a subject, then compare coaches, rates and teaching styles.</p>
           <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {categories.map((c) => (
               <li key={c.id}>
                 <Link
-                  href={`/tutors?category=${c.id}`}
+                  href={`/coaches?category=${c.id}`}
                   className="group flex h-full flex-col rounded-[28px] bg-white p-6 ring-1 ring-navy/8 transition-transform duration-150 hover:-translate-y-0.5"
                 >
                   <span className={`flex size-12 items-center justify-center rounded-full ${toneClasses[c.tone].soft}`} aria-hidden="true">
@@ -77,7 +77,7 @@ export default function Home() {
                   <span className="mt-5 font-serif text-[24px] font-semibold text-navy">{c.label}</span>
                   <span className="mt-2 flex-1 text-[15px] leading-relaxed text-ink">{c.blurb}</span>
                   <span className="mt-5 inline-flex items-center gap-1.5 text-[15px] font-medium text-navy">
-                    Browse tutors <Arrow />
+                    Browse coaches <Arrow />
                   </span>
                 </Link>
               </li>
@@ -110,10 +110,10 @@ export default function Home() {
           <h2 id="cta" className="relative font-serif text-[34px] leading-[1.08] tracking-[-0.02em] text-navy md:text-[52px]">
             Your next lesson is <em className="font-bold">one search</em> away.
           </h2>
-          <p className="relative mx-auto mt-4 max-w-lg text-[17px] text-ink">Browse sample tutors in this prototype, or see how session requests will work.</p>
+          <p className="relative mx-auto mt-4 max-w-lg text-[17px] text-ink">Browse sample coaches in this prototype, or see how session requests will work.</p>
           <div className="relative mt-8 flex justify-center">
             <div className="pill-pair">
-              <Link href="/tutors" className="btn btn-primary pr-9">Find Your Tutor</Link>
+              <Link href="/coaches" className="btn btn-primary pr-9">Find Your Coach</Link>
               <Link href="/how-it-works" className="btn btn-secondary">How It Works <Arrow /></Link>
             </div>
           </div>

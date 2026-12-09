@@ -8,6 +8,9 @@ import { useAuth } from "./AuthProvider";
 // request on its own (FR-071). Redirects use fixed internal paths and router.replace, so Back never
 // returns to a page the user may no longer see.
 
+/** Where a signed-in user lands after Sign In, Sign Up, or visiting an auth page (contracts/ui-routes.md, Increment 4). */
+export const SIGNED_IN_HOME = "/home";
+
 /** Renders children only once the backend has confirmed the session. */
 export function RequireAuth({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
@@ -38,13 +41,13 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
   return <AccountSkeleton />;
 }
 
-/** Sends a confirmed, signed-in user from the Sign In and Sign Up pages to the dashboard. */
+/** Sends a confirmed, signed-in user from the Sign In and Sign Up pages to Home. */
 export function RedirectIfAuthenticated({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (auth.status === "authenticated") router.replace("/dashboard");
+    if (auth.status === "authenticated") router.replace(SIGNED_IN_HOME);
   }, [auth.status, router]);
 
   return <>{children}</>;
