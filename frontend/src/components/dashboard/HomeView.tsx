@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { useCoachWorkspace } from "@/components/coach/CoachWorkspace";
 import { Icon, type IconName } from "./icons";
 
 /**
@@ -10,7 +11,8 @@ import { Icon, type IconName } from "./icons";
  * services, counts or bookings exist yet, and nothing here implies they do.
  */
 
-const AREAS: { label: string; blurb: string; icon: IconName; tint: string }[] = [
+// Also used by the Coach onboarding prototype (components/coach) as its illustrative learning areas.
+export const AREAS: { label: string; blurb: string; icon: IconName; tint: string }[] = [
   { label: "Academics", blurb: "School subjects, test prep and study skills", icon: "academics", tint: "bg-sky-pale text-navy" },
   { label: "Technology", blurb: "Coding, data and digital tools", icon: "technology", tint: "bg-lavender-soft/60 text-navy" },
   { label: "Languages", blurb: "Speaking, writing and conversation", icon: "languages", tint: "bg-mint-soft/60 text-navy" },
@@ -29,6 +31,7 @@ const card = "rounded-[28px] bg-white ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(2
 
 export function HomeView() {
   const { user } = useAuth();
+  const { completed } = useCoachWorkspace();
   if (!user) return null;
   const firstName = user.profile?.first_name ?? "";
 
@@ -112,9 +115,10 @@ export function HomeView() {
             Share your knowledge. Become a Coach.
           </h2>
           <p className="mt-2 text-[15px] leading-[1.55] text-ink">Help others learn by sharing your skills, knowledge and experience.</p>
-          <p className="mt-5 self-start rounded-full bg-canvas px-3 py-1 text-[13px] font-semibold text-ink ring-1 ring-navy/10">
-            Coming soon
-          </p>
+          <Link href={completed ? "/coach/dashboard" : "/coach/onboarding"} className="btn btn-primary mt-6 gap-2 self-start">
+            {completed ? "Go to Coach Dashboard" : "Become a Coach"}
+            <Icon name="arrowRight" size={18} className="arrow" />
+          </Link>
         </section>
       </div>
     </div>

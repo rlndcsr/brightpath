@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { RequireAuth } from "@/components/auth/guards";
+import { CoachWorkspaceProvider, useCoachWorkspace } from "@/components/coach/CoachWorkspace";
 import { Logo } from "@/components/Logo";
 import { AccountMenu } from "./AccountMenu";
 import { Icon, type IconName } from "./icons";
@@ -22,9 +23,24 @@ import { Icon, type IconName } from "./icons";
  */
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
+  // Session-only Coach workspace state (Feature 002 exploratory UI); see components/coach/CoachWorkspace.tsx.
+  return (
+    <CoachWorkspaceProvider userId={auth.user?.id ?? null}>
+      <Shell>{children}</Shell>
+    </CoachWorkspaceProvider>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const auth = useAuth();
   const signedIn = auth.status === "authenticated";
   // In-memory only (FR-099): every full page load starts expanded.
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
+  const pathname = usePathname();
+  const { completed } = useCoachWorkspace();
+  // Presentation-layer workspace mode only: Coach pages after the setup flow show Coach navigation. No role exists.
+  const mode: Mode = completed && pathname.startsWith("/coach") ? "coach" : "learner";
+  const nav = mode === "coach" ? COACH_NAV : learnerNav(completed);
 
   return (
     <div className="flex flex-1 flex-col bg-canvas selection:bg-sky-pale selection:text-navy">
@@ -39,6 +55,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <div className="flex min-w-0 flex-1 justify-center">{signedIn && <SearchPlaceholder />}</div>
           {signedIn && (
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+              <WorkspaceSwitcher mode={mode} completed={completed} className="mr-1 hidden sm:mr-2 sm:inline-flex" />
               <PlaceholderIconButton icon="messages" label="Messages" tipSide="below" />
               <PlaceholderIconButton icon="notifications" label="Notifications" tipSide="below" />
               <span className="ml-1 sm:ml-2">
@@ -50,9 +67,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <div className="flex flex-1">
-        {signedIn && <Sidebar expanded={sidebarExpanded} onToggle={() => setSidebarExpanded((v) => !v)} />}
+        {signedIn && <Sidebar nav={nav} expanded={sidebarExpanded} onToggle={() => setSidebarExpanded((v) => !v)} />}
         <div className="flex min-w-0 flex-1 flex-col">
-          {signedIn && <MobileNav />}
+          {signedIn && <MobileNav nav={nav} switcher={<WorkspaceSwitcher mode={mode} completed={completed} className="inline-flex sm:hidden" />} />}
           <main id="main" className="flex flex-1 flex-col">
             <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 sm:px-6 lg:px-8">
               <RequireAuth>{children}</RequireAuth>
@@ -64,17 +81,71 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-const PRIMARY: { href: string; label: string; icon: IconName }[] = [
-  { href: "/home", label: "Home", icon: "home" },
-  { href: "/discover", label: "Discover Coaches", icon: "discover" },
-];
+type Mode = "learner" | "coach";
+type NavLink = { href: string; label: string; icon: IconName };
+type Nav = { label: string; primary: NavLink[]; upcoming: { label: string; icon: IconName }[] };
 
-const UPCOMING: { label: string; icon: IconName }[] = [
-  { label: "My Bookings", icon: "bookings" },
-  { label: "Messages", icon: "messages" },
-  { label: "Saved Coaches", icon: "saved" },
-  { label: "Become a Coach", icon: "coach" },
-];
+// "Become a Coach" leads to the Coach setup flow (Feature 002 exploratory UI); once completed in this session, the
+// workspace switcher takes over and the item is no longer needed.
+const learnerNav = (completed: boolean): Nav => ({
+  label: "Learner workspace",
+  primary: [
+    { href: "/home", label: "Home", icon: "home" },
+    { href: "/discover", label: "Discover Coaches", icon: "discover" },
+    ...(completed ? [] : [{ href: "/coach/onboarding", label: "Become a Coach", icon: "coach" as const }]),
+  ],
+  upcoming: [
+    { label: "My Bookings", icon: "bookings" },
+    { label: "Messages", icon: "messages" },
+    { label: "Saved Coaches", icon: "saved" },
+  ],
+});
+
+const COACH_NAV: Nav = {
+  label: "Coach workspace",
+  primary: [
+    { href: "/coach/dashboard", label: "Overview", icon: "dashboard" },
+    { href: "/coach/onboarding", label: "My Coach Profile", icon: "coach" },
+  ],
+  upcoming: [
+    { label: "My Services", icon: "services" },
+    { label: "Bookings", icon: "bookings" },
+    { label: "Availability", icon: "clock" },
+    { label: "Messages", icon: "messages" },
+    { label: "Earnings", icon: "wallet" },
+  ],
+};
+
+/**
+ * Learner / Coach segmented switch. Links, not toggles: each option navigates to that workspace's landing page
+ * (Coach goes to setup until the setup flow has been completed in this session). aria-current marks the active one.
+ */
+function WorkspaceSwitcher({ mode, completed, className = "" }: { mode: Mode; completed: boolean; className?: string }) {
+  const options: { key: Mode; label: string; href: string }[] = [
+    { key: "learner", label: "Learner", href: "/home" },
+    { key: "coach", label: "Coach", href: completed ? "/coach/dashboard" : "/coach/onboarding" },
+  ];
+  return (
+    <nav aria-label="Switch workspace" className={`items-center rounded-full bg-canvas p-1 ring-1 ring-navy/10 ${className}`}>
+      {options.map(({ key, label, href }) => {
+        const active = key === mode;
+        return (
+          <Link
+            key={key}
+            href={href}
+            aria-current={active ? "true" : undefined}
+            className={`inline-flex h-8 items-center rounded-full! px-3.5 text-[13px] font-semibold transition-colors duration-150 ${
+              active ? "bg-navy text-white shadow-[0_1px_2px_rgb(27_37_80/0.2)]" : "text-navy/70 hover:bg-white hover:text-navy"
+            }`}
+          >
+            {label}
+            {active && <span className="sr-only"> (current workspace)</span>}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
 const SIDEBAR_ID = "workspace-sidebar";
 
@@ -134,18 +205,18 @@ function SearchPlaceholder() {
 const row = "flex h-11 w-full items-center gap-3 overflow-hidden whitespace-nowrap rounded-xl! px-[13px] text-[15px]";
 
 /** Sidebar (md and up): expanded with labels, or collapsed to icons with tooltips. */
-function Sidebar({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+function Sidebar({ nav, expanded, onToggle }: { nav: Nav; expanded: boolean; onToggle: () => void }) {
   const pathname = usePathname();
   return (
     <nav
       id={SIDEBAR_ID}
-      aria-label="Workspace"
+      aria-label={nav.label}
       className={`sticky top-16 z-20 hidden h-[calc(100svh-4rem)] shrink-0 flex-col border-r border-navy/8 bg-white px-3 py-4 transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex ${
         expanded ? "w-[232px]" : "w-[72px]"
       }`}
     >
       <ul className="flex flex-col gap-1">
-        {PRIMARY.map(({ href, label, icon }) => {
+        {nav.primary.map(({ href, label, icon }) => {
           const current = pathname === href;
           return (
             <li key={href} className="group relative">
@@ -173,7 +244,7 @@ function Sidebar({ expanded, onToggle }: { expanded: boolean; onToggle: () => vo
         </p>
       )}
       <ul aria-label="Coming soon" className="flex flex-col gap-1">
-        {UPCOMING.map(({ label, icon }) => (
+        {nav.upcoming.map(({ label, icon }) => (
           <li key={label} className="group relative">
             <button type="button" aria-disabled="true" className={`${row} cursor-not-allowed font-medium text-navy/70`}>
               <Icon name={icon} className="shrink-0" />
@@ -207,30 +278,36 @@ function Sidebar({ expanded, onToggle }: { expanded: boolean; onToggle: () => vo
   );
 }
 
-/** Below md: the working destinations as a short row. Upcoming items are listed only in the desktop sidebar. */
-function MobileNav() {
+/**
+ * Below md: the working destinations as a short, horizontally scrollable row (upcoming items are listed only in the
+ * desktop sidebar). Below sm, the workspace switcher sits above it because the top bar has no room for it.
+ */
+function MobileNav({ nav, switcher }: { nav: Nav; switcher: React.ReactNode }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Workspace" className="border-b border-navy/8 bg-white md:hidden">
-      <ul className="flex gap-1.5 px-4 py-2 sm:px-6">
-        {PRIMARY.map(({ href, label, icon }) => {
-          const current = pathname === href;
-          return (
-            <li key={href}>
-              <Link
-                href={href}
-                aria-current={current ? "page" : undefined}
-                className={`inline-flex h-10 items-center gap-2 rounded-full! px-3.5 text-[15px] font-semibold transition-colors ${
-                  current ? "bg-sky-pale text-navy" : "text-navy/75 hover:bg-navy/5 hover:text-navy"
-                }`}
-              >
-                <Icon name={icon} size={20} />
-                {label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <div className="border-b border-navy/8 bg-white px-4 py-1.5 sm:px-6 md:hidden">
+      <div className="pt-1.5 sm:hidden">{switcher}</div>
+      <nav aria-label={nav.label} className="-mx-1">
+        <ul className="flex gap-1.5 overflow-x-auto p-1">
+          {nav.primary.map(({ href, label, icon }) => {
+            const current = pathname === href;
+            return (
+              <li key={href} className="shrink-0">
+                <Link
+                  href={href}
+                  aria-current={current ? "page" : undefined}
+                  className={`inline-flex h-10 items-center gap-2 rounded-full! px-3.5 text-[15px] font-semibold transition-colors ${
+                    current ? "bg-sky-pale text-navy" : "text-navy/75 hover:bg-navy/5 hover:text-navy"
+                  }`}
+                >
+                  <Icon name={icon} size={20} />
+                  {label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </div>
   );
 }
