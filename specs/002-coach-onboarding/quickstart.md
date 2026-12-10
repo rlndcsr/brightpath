@@ -1,7 +1,8 @@
 # Quickstart and Validation Guide: Coach Onboarding and Management (Feature 002)
 
 **Status**: a validation guide for after implementation, corrected 2026-12-11 (C-1, B-1 to B-3, M-1, M-10, M-11);
-journeys J2 and J4 aligned with the D-TECH.11 clarification of FR-108 (2026-12-11).
+journeys J2 and J4 aligned with the D-TECH.11 clarification of FR-108 (2026-12-11); the success-criteria evidence map
+(§8.1) and edit-permission revocation in J4 added with the developer's plan acceptance (2026-12-11).
 **Nothing here may be run before the tasks are approved and the infrastructure approvals (TD-15, TD-16) are
 granted.** No scenario below has been executed.
 
@@ -15,8 +16,11 @@ granted.** No scenario below has been executed.
   approval (CLAUDE.md §7).
 - **Data.** Only fictional accounts on reserved domains (`example.com`, `*.test`, `*.example`) and generated test
   images, never personal photos. The repository is under OneDrive sync.
-- **Environment files.** No environment file is edited. Every special setting below is a process-only environment
-  variable or a value forced by a committed PHPUnit configuration.
+- **Environment files.** No environment file is edited by these scenarios. Every special setting below is a
+  process-only environment variable or a value forced by a committed PHPUnit configuration. The only environment-file
+  change in the feature is documentation in `backend/.env.example` (tasks.md T002:
+  `BRIGHTPATH_DEV_COACH_ACTIVATION=false` and an empty `BRIGHTPATH_DEV_COACH_ACCOUNTS=`), made during implementation;
+  `backend/.env` is never edited.
 - **Secrets.** No password, application key or cookie value is printed, logged or committed.
 - **Processes.** Only processes started by the harness or the launcher are ever stopped, and only after their process
   ID and command line are re-verified.
@@ -84,6 +88,17 @@ Remove-Item Env:BRIGHTPATH_TEST_DB_PASSWORD
 ```
 
 The password line works in Windows PowerShell 5.1 and PowerShell 7 and never echoes the value.
+
+**Process-scoped password (AG-1)**:
+
+- The developer runs the password line in a trusted local terminal. The variable exists only in that process and in
+  processes started from it; it is never written to a file, a persistent (user or machine) variable, a log, a report
+  or a commit.
+- An agent session can use it only if that session was itself launched from that terminal. The agent checks only
+  whether the variable is present (for example `Test-Path Env:BRIGHTPATH_TEST_DB_PASSWORD`), never its value.
+- If the variable is not inherited, the developer runs the MySQL suite in that terminal and shares the output. The
+  password is never typed into a prompt to the agent.
+- The variable is removed at the end of the run, as above.
 
 **Isolation (research R16)**: `phpunit.mysql.xml` forces `APP_ENV=testing`, `DB_URL=""`, host, port, database
 `brightpath_test` and username `brightpath_test`, so shell variables and `.env` cannot redirect it. The isolation
@@ -215,13 +230,13 @@ backend/scripts/browser-test-backend.ps1 -Stop
 |---|---|
 | J1 Onboarding | Introduction; step saves; Continue only after a 200; the wizard's Back keeps input; Save and exit; resume on a second browser profile at the saved step (SC-002); discard; a save after discard in another tab returns to the entry state |
 | J2 Unsaved changes (FR-108 as clarified by D-TECH.11; TR-015) | Four categories, each reported separately. **(a) Application-controlled navigation requires confirmation** (asserted): with unsaved changes, each surface in contracts/ui-routes.md §3.1 opens the dialog: logo, sidebar, switcher, account menu, Sign Out, in-page links, My Profile link. Stay, Leave without saving and Save and exit, plus a failed Save and exit. No dialog without changes. **(b) Browser-controlled navigation with documented limits** (recorded, not asserted as a dialog or warning): reload and tab close register `beforeunload`, and whether the browser shows its warning is recorded per browser; browser Back and Forward between application pages are exercised and the outcome recorded (expected: no dialog or warning, unsaved input lost). **(c) Saved information intact** (asserted): after each (b) case, reloading the page shows the last saved draft step and values unchanged. **(d) Security-driven redirects take precedence** (asserted): session expired, account deactivated and Coach state change redirect **without** a dialog and without delay, and after signing in again the unsaved input is not shown anywhere |
-| J3 Activation | A fixture-allowlisted account activates and reaches the Dashboard at 70% (SC-001). A non-allowlisted account sees no enabled Activate, the honest explanation, and working draft functions |
+| J3 Activation | **Increment 2 part**: a fixture-allowlisted account activates and reaches `/coach/dashboard` with the backend-confirmed Active status on the interim dashboard (Coming soon placeholders, no number). A non-allowlisted account sees no enabled Activate, the honest explanation, and working draft functions. **Increment 3 part**: the Dashboard shows 70% completeness, and the saved values match after a reload and on a second browser profile, on the Dashboard and `/coach/profile` (SC-001) |
 | J4 Profile modal (FR-045, FR-108 as clarified by D-TECH.11; TR-016) | Open; Cancel restores; a single Escape and **repeated Escape** with no interaction in between (the editor stays open or re-opens with the confirmation, and no input is lost); **backdrop click** with and without changes; Save with announcement; 422 and conflict (two tabs) paths; focus containment and return. With unsaved edits, the same four categories as J2: **(a)** application-controlled navigation (sidebar, account menu, Sign Out) asks for confirmation; **(b)** reload and browser Back or Forward behaviour recorded, with no dialog or warning required; **(c)** the saved profile is unchanged afterwards; **(d)** a forced redirect or loss of editing permission closes the editor without its confirmation, and the unsaved edits are not shown again |
 | J5 Photo | Preview; client rejection; save; cancel discards the staged upload; replace (the earlier staged photo is superseded); upload in two tabs (the older tab's save gets 409); remove; initials fallback |
 | J6 Entry per state | Every FR-073 row using the fixture accounts: none, draft, active, paused, deactivated, suspended (each underlying status), eligibility lost, account suspended. No lifecycle status shown for none and draft. No confidential text anywhere in the Suspended interface (SC-016) |
 | J7 Lifecycle | Confirm and cancel for every permitted transition; denied transitions not offered; a stale Pause from a second tab shows the status-changed message |
 | J8 Guards | Guests are redirected from protected Coach routes; `/become-a-coach` is public; session expiry; KI-1 regression repeats on Coach routes |
-| J9 Honesty | No `0`, `₱0.00`, rating, badge or completed future milestone on any Coach page (SC-006) |
+| J9 Honesty | No `0`, `₱0.00`, rating, badge or completed future milestone on any Coach page (SC-006). No date-of-birth, age, identity-document or qualification-evidence field or upload (FR-012), and no Terms, consent or legal wording or control (FR-099), on any Coach page |
 | J10 Responsive and keyboard | 320, 375, 768, 1024 and 1440 px with no horizontal overflow; keyboard-only onboarding, modal and dialogs (SC-009) |
 
 **Then**: run the Feature 001 harnesses (`verify-auth.mjs`, `verify-profile.mjs`) with the same base and API URLs
@@ -249,3 +264,29 @@ Report every TR and SC as **passed**, **failed**, **deferred** or **untested**, 
 - The concurrency criteria stay **untested** until the worker scenarios have run with overlap evidence.
 - Directory-safety cases that the environment cannot create (for example a junction) are reported as **untested**.
 - Browser-dependent behaviour (`beforeunload`, history navigation) is reported as observed, per browser.
+
+### 8.1 Success-criteria evidence map (developer-approved 2026-12-11)
+
+Each success criterion is reported from the evidence below, and only from evidence that has actually been produced.
+Every status starts as **untested**; none is demonstrated by this guide. A criterion with several evidence sources is
+**passed** only when every listed source has passed; otherwise it is reported as failed, deferred or untested, naming
+the missing source.
+
+| SC | Direct evidence (this guide) | Supporting TRs | Pass condition |
+|---|---|---|---|
+| SC-001 | Increment 2: §5 J1 (draft values after reload and on a second browser profile) and J3 Increment 2 part (activation to the interim Dashboard). Increment 3: §5 J3 Increment 3 part (70% and saved values on the Dashboard and `/coach/profile` after a reload and on a second browser profile) | TR-004, TR-008, TR-015 | A fixture-allowlisted account completes the four steps, activates, reaches the Dashboard, and 100% of saved values match after a reload and on a second browser profile. Passed only when both parts have passed |
+| SC-002 | §5 J1 (resume at each saved step on a second browser profile); §2 draft scenarios | TR-003, TR-015 | For a draft saved at each of steps 1 to 4, resume shows the saved step and 100% of saved values |
+| SC-003 | §2 activation scenarios (repeat 409); §3 "10 concurrent activations" and "Activation against discard" with overlap evidence | TR-004, TR-013 | 0 duplicate profiles on SQLite **and** on `brightpath_test`; the MySQL part counts only with the recorded overlap timings |
+| SC-004 | §2 development activation matrix and lifecycle scenarios (eligibility for Resume and Reactivate) | TR-008, TR-011, TR-031 | Activation, Resume and Reactivate denied in 100% of the tested non-permitted conditions; production activation succeeds in 0 tests |
+| SC-005 | §2 completeness scenarios (70 / 73 / 100; each component present and absent); §5 J9 and J4 (value changes only after a confirmed save) | TR-010 | The displayed value equals the weight-table sum for 100% of tested combinations, ranges 70 to 100, and changes only after a 200 |
+| SC-006 | §5 J9 (no `0`, `₱0.00`, rating, badge or completed future milestone); §2 dashboard and verification responses | TR-010, TR-021 | 0 pages or responses with a fabricated status, badge, rating, count, milestone or figure |
+| SC-007 | §2 ownership (two users on all 16 routes), protected keys, capability matrix, route and command inventory | TR-006, TR-008, TR-012, TR-027, TR-028 | 0 successful cross-account accesses, protected-field changes or self-assigned verification, lifecycle, restriction or administrative changes |
+| SC-008 | §4 validation (GPS EXIF removed) and lifecycle and prune matrices; §3 photo concurrency scenarios | TR-009, TR-029 | 100% of tested GPS images stored without location metadata; 0 orphan files after the replace, remove, discard, failed-save and failed-storage scenarios |
+| SC-009 | §5 J10 (five widths; keyboard-only onboarding, modal, photo and lifecycle confirmations); §7 manual checks | TR-020, TR-024 | Keyboard-only completion with visible focus and no horizontal overflow at 320, 375, 768, 1024 and 1440 px |
+| SC-010 | §2 FR-079 matrix by direct request; §5 J6 (entry per state) and J7 (lifecycle) | TR-018, TR-027, TR-012 | 100% of matrix cells and FR-073 entries match; voluntary actions never change a Suspended Coach's status |
+| SC-011 | §2 full Feature 001 PHPUnit suite; §5 "Then" (Feature 001 harnesses) and J8 (KI-1 repeats on Coach routes) | TR-022, TR-023 | Feature 001 suites pass with no weakened assertion; any KI-1 recurrence is reported |
+| SC-012 | This section: the closure report listing every FR, SPR, TR and SC with a status and its evidence | TR-025, TR-026 | Every requirement has a status; no unreported skipped check |
+| SC-013 | §7 developer acceptance of each increment | TR-024 | A recorded developer acceptance for each of Increments 1 to 5 |
+| SC-014 | §2 eligibility loss and restoration scenarios (flag off, designation removed, non-local environment) | TR-011 | Status and saved information unchanged in 100% of tested cases; 0 automatic resumptions, reactivations or restriction liftings |
+| SC-015 | §2 stale-request and invariant scenarios (logic only); §3 every concurrency scenario with overlap evidence | TR-004, TR-007, TR-009, TR-011, TR-012, TR-013 | 0 occurrences of every listed integrity failure. Passed only after §3 has run with overlap evidence; SQLite results never count as MySQL concurrency evidence |
+| SC-016 | §2 restriction confidentiality (every response, including errors and denials); §5 J6 (Suspended interface) | TR-012, TR-029 | 0 Suspended-facing responses or pages containing any confidential restriction or audit detail |

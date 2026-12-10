@@ -8,7 +8,8 @@
 inferences I-1 to I-6, the review corrections CR-1, BL-1 to BL-3 and M-1 to M-12, and the derived additions DA-1 to
 DA-3. The developer accepted the final capability matrix and the completed specification on 2026-12-10. Clarified
 2026-12-11 by the developer-approved D-TECH.11 (browser-controlled navigation limits, FR-108 and FR-045). Technical
-plan awaiting final acceptance; not yet tasked. No functional implementation exists.
+plan accepted by the developer on 2026-12-11 (`1493d1d`); tasks generated; the mandatory `/speckit-analyze` is pending.
+No functional implementation exists.
 
 **Input**: Developer brief "Feature 002 — Coach Onboarding and Management" (2026-12-10), with approved product decisions
 D4.1 to D4.8 (Section 4), approved Feature 002 requirements D-COACH.1 to D-COACH.8, approved implementation increments
@@ -295,8 +296,8 @@ The increments set development priorities. Exact task dependencies and boundarie
 | Increment | Scope | Primary user stories | Primary requirements |
 |---|---|---|---|
 | 1 — Backend and Data Foundation | Persistent Coach data and relationships, validation, authorization, lifecycle and verification foundations, eligibility gating, backend tests | Foundations for all stories | FR-001 to FR-025, FR-079 to FR-099, FR-102 to FR-107, FR-109, SPR-001 to SPR-012, TR-001 to TR-013, TR-027 to TR-031 |
-| 2 — Functional Coach Onboarding | Persistent drafts, activation, integration with the existing four-step UI | US1, US2 | FR-026 to FR-042, FR-108, FR-109 (draft and activation operations), FR-100 and FR-101 (onboarding and entry points) |
-| 3 — Coach Workspace and Profile Management | Persistent Coach Dashboard, profile editing modal, professional photo, completeness, readiness checklist | US3, US4, US5, US6 | FR-043 to FR-078, FR-109 (profile and photo operations), FR-100 and FR-101 (workspace, Dashboard and navigation) |
+| 2 — Functional Coach Onboarding | Persistent drafts, activation, integration with the existing four-step UI; backend-confirmed Coach entry with interim workspace and status views that show only confirmed status and honest Coming soon placeholders | US1, US2; US3 (partial) | FR-026 to FR-042, FR-108, FR-109 (draft and activation operations), FR-071 to FR-076 (partial: backend-confirmed entry and interim views), FR-100 and FR-101 (onboarding and entry points) |
+| 3 — Coach Workspace and Profile Management | Persistent Coach Dashboard, profile editing modal, professional photo, completeness, readiness checklist; completion of the Coach workspace entry | US3 (remainder), US4, US5, US6 | FR-043 to FR-078, FR-109 (profile and photo operations), FR-100 and FR-101 (workspace, Dashboard and navigation) |
 | 4 — Coach Lifecycle and Restrictions | Lifecycle interfaces, permitted transitions, restriction enforcement, restricted and eligibility-lost workspace experiences | US7, US8, US9 | FR-079 to FR-092, FR-102 to FR-105 (interfaces), FR-109 (lifecycle operations) |
 | 5 — Verification, Acceptance and Closure | Automated tests, browser verification, Feature 001 regression, responsive and accessibility verification, developer acceptance, specification reconciliation | All | TR-014 to TR-026, SC-001 to SC-016, final FR-100 and FR-101 reconciliation |
 

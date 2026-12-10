@@ -46,6 +46,29 @@ the entry for the state. Otherwise it redirects with `forceNavigate()` (§3.1) a
 An Active or Paused Coach with eligibility may open `/coach/profile` directly. That is where editing and lifecycle
 controls live.
 
+### 2.1 Interim delivery (Increments 2 and 3)
+
+US3 is delivered partially in Increment 2 and completed in Increments 3 and 4 (spec "Delivery increments"). The
+interim behaviour below never grants a capability the backend has not confirmed and never routes to a page that does
+not yet exist:
+
+- **Increment 2 (`/coach/profile` does not exist yet)**:
+  - `none` and `draft` enter `/coach/onboarding` as in §2.
+  - `active` and `paused` reach an interim `/coach/dashboard` built only from `CoachStatusProvider`. It shows the
+    read-only name and the backend-confirmed Active or Paused status. Completeness, the checklist, verification and
+    the four metrics show honest "Coming soon" placeholders, with no number, no badge and no `GET /dashboard` call
+    (FR-077; SC-006).
+  - `deactivated`, `suspended` and `ineligible` are **not redirected**. `CoachGate` renders an interim status panel
+    in place. It shows only the status and the generic explanation (for `suspended`, only the FR-090 allowlist), and
+    a link to `/home`. It offers no edit, photo, lifecycle, Dashboard or onboarding action.
+  - The prototype's in-memory Coach workspace is removed only after every consumer has been migrated to
+    `CoachStatusProvider`.
+- **Increment 3**: `/coach/profile` exists. `CoachGate` redirects `deactivated`, `suspended` and `ineligible` there
+  as in §2. The interim status panel is reused on that page. The interim dashboard is replaced by the real Dashboard
+  (`GET /dashboard`).
+- **Increment 4**: the status panel is completed (Reactivate, the Ineligible Pause and Deactivate actions, and the
+  suspended capability list), giving the full §2 table.
+
 **Loading and error states**:
 
 - Loading: a skeleton.
@@ -175,8 +198,9 @@ workspace" message shown without a backend save are removed.
   - 422: keep the modal open, show field errors and keep the input;
   - 409 (stale revision): "Your profile was changed elsewhere", keep the input, **Load latest version**;
   - 409 (photo): "This photo can't be used. Upload it again." Keep the other input and clear the photo selection;
-  - 403: close the editing state, refresh `GET /coach`, and say the change couldn't be saved, with no restriction
-    details (US4 scenario 11).
+  - 403: close the editor without the unsaved-changes confirmation, discard the unsaved input, refresh `GET /coach`,
+    and say the change couldn't be saved, with no restriction details (US4 scenario 11; §6.1, "Edit permission
+    revoked").
 - **Read-only modes** (`deactivated`, `suspended`, `ineligible`): no Edit button; the photo is still shown.
 
 ### 6.1 Native dialog safeguards (FR-045, FR-051; M-9)
@@ -196,9 +220,11 @@ activation since the dialog opened or since the last cancel, so a repeated Escap
 | Focus | `showModal()` moves focus inside and makes the page inert; Tab and Shift+Tab stay within the dialog (browsers may let focus reach their own interface, which is native behaviour). On the final close, focus returns to the Edit button (FR-051) |
 | Keyboard | Every control is reachable and operable by keyboard; Enter does not submit from multi-line fields |
 | Navigation while open | The editor registers as dirty with the `NavigationBlocker` (§3.1) |
+| Edit permission revoked (developer-approved 2026-12-11; FR-108 security precedence, FR-079) | Triggered only by an authoritative backend signal: a 403 on Save, or a refreshed `GET /coach` whose `capabilities.edit_profile` is false (for example after a restriction, loss of eligibility or deactivation in another session). The editor and any open confirmation close **without** the unsaved-changes confirmation, the unsaved input is discarded and is not retained or shown again, and the dirty registration is cleared. Saved backend information is unchanged. The page then shows the read-only mode for the refreshed state, with no restriction details. A client-side guess never triggers this |
 
 Browser verification (quickstart J4) covers a single Escape, repeated Escape with no interaction in between, a
-backdrop click with and without changes, focus containment and return, and announcements.
+backdrop click with and without changes, focus containment and return, announcements, and edit-permission
+revocation.
 
 ### 6.2 Professional photo (in the modal and in onboarding step 1; B-1)
 

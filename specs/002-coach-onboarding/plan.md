@@ -8,9 +8,12 @@ TR-001 to TR-031, SC-001 to SC-016), the constitution v1.2.0, `CLAUDE.md`, the F
 at `29ba064`, the earlier backend assessment and reconciliation (inputs only), and the technical plan review of
 2026-12-11.
 
-**Status**: **technical decisions approved (D-TECH.1 to D-TECH.10, 2026-12-11); corrections applied; the D-TECH.11
-specification clarification (FR-108 browser-controlled navigation) applied; awaiting final developer acceptance of
-the corrected plan.**
+**Status**: **accepted by the developer (2026-12-11; committed in `1493d1d`)**: technical decisions D-TECH.1 to
+D-TECH.10 approved, corrections applied, the D-TECH.11 specification clarification (FR-108 browser-controlled
+navigation) applied. Two details approved with the acceptance are recorded in the artifacts: edit-permission
+revocation closes the profile editor without confirmation (ui-routes §6.1), and the success-criteria evidence map
+(quickstart §8.1). Tasks are generated in [tasks.md](tasks.md); the mandatory `/speckit-analyze` follows before any
+implementation.
 
 - This plan authorizes no implementation, database or account creation, dependency installation, migration,
   environment change, worktree, branch or process launch.
@@ -212,7 +215,7 @@ specs/002-coach-onboarding/
 ├── contracts/
 │   ├── coach-api.md        # Phase 1: REST contract
 │   └── ui-routes.md        # Phase 1: UI routes and behaviour
-└── tasks.md                # Phase 2 (/speckit-tasks); not created here
+└── tasks.md                # Phase 2 (/speckit-tasks)
 ```
 
 ### Source code (planned; *new* unless marked *modified*)
@@ -261,6 +264,8 @@ backend/
 │   └── Providers/AppServiceProvider.php         # modified: Coach rate limiters
 ├── bootstrap/app.php                            # modified: redacted QueryException report callback (TD-10)
 ├── config/brightpath.php                        # modified: dev_coach_activation, dev_coach_accounts
+├── .env.example                                 # modified (documentation only): BRIGHTPATH_DEV_COACH_ACTIVATION=false,
+│                                                #   empty BRIGHTPATH_DEV_COACH_ACCOUNTS=; backend/.env never edited
 ├── config/filesystems.php                       # modified: coach_photos disk (no serve, no url); local.serve=false (TD-9)
 ├── routes/api.php                               # modified: the Coach group
 ├── database/migrations/                         # 5 additive migrations (data-model §8)
@@ -370,6 +375,8 @@ Feature 001 conventions are reused: the middleware chain, `#[Fillable]`/`#[Hidde
   - `dev_coach_accounts => env('BRIGHTPATH_DEV_COACH_ACCOUNTS', '')`.
 
   The committed defaults are disabled and empty, and `phpunit.xml` and `phpunit.mysql.xml` force both off.
+  `backend/.env.example` documents both keys with the same disabled and empty values (following the Feature 001
+  `BRIGHTPATH_DEV_REGISTRATION` precedent); `backend/.env` is never edited.
 - **All four conditions are required** (R7): the exact `local` environment, the flag on, an active authenticated
   account, and an allowlisted email on a reserved fictional domain. The domain list is in code.
 - **The production path** is a separate explicit rule that is never satisfied. It is independent of
@@ -701,8 +708,8 @@ Each needs separate, explicit developer authorization when its task is reached:
 | Increment | Technical scope | Depends on | Exit evidence |
 |---|---|---|---|
 | **1 — Backend and data foundation** | Migrations, models, enums, factories; `CoachRules`, `CoachText`, `PortfolioLink`, catalogs; `CoachEligibility` and configuration; `CoachAccess` and the matrix; `AccountLock`; **all domain actions** and `CoachRestrictionService`; the photo validator, inspector, sanitizer, store and directory, plus the prune command; completeness and checklist; `GET /coach` with its endpoint security set; limiters; shared security changes (TD-9, TD-10) with their regression tests; `phpunit.xml`; inventory tests; the MySQL suite, guard and worker harness | Acceptance of this plan, tasks and analyze; TD-15 infrastructure authorized | Domain-level TR-001 to TR-012, TR-027 (state level), TR-028 to TR-031 pass on SQLite. **Before acceptance**: TR-013 on `brightpath_test`: schema, constraints, collation, migration against existing data, rollback, lock tests, and the domain-level worker scenarios (activation, draft, photo, lifecycle, restriction). If child processes are blocked, the concurrency part is reported untested and acceptance needs the developer's decision on the fallback |
-| **2 — Functional Coach onboarding** | Draft, activation and photo staging endpoints, each with the endpoint security set; frontend API layer, `CoachStatusProvider`, `CoachGate`, onboarding integration, `NavigationBlocker` on every surface, the dialog family, Become a Coach entry points (supersession rows 1 to 3). **Browser-test infrastructure (TD-16) available** | Increment 1 | Endpoint TR-003, TR-004, TR-006, TR-007, TR-009 (draft path), TR-027, TR-029, TR-030 for these routes; worker scenarios re-run; browser J1, J2, J3, J5 (onboarding), J6 (`none`, `draft`), J8 |
-| **3 — Coach workspace and profile management** | Profile and dashboard endpoints and the profile photo path, each with the endpoint security set; `/coach/profile`, the modal editor (M-9 safeguards), `PhotoField`, Dashboard integration (Coming soon metrics, verification panel) | Increment 2 | Endpoint TR-006, TR-007, TR-009 (profile path), TR-010, TR-027, TR-029, TR-030 for these routes; profile worker scenarios re-run; browser J4, J5, J6 (`active`, `paused`), J9, J10 for these pages |
+| **2 — Functional Coach onboarding** | Draft, activation and photo staging endpoints, each with the endpoint security set; frontend API layer, `CoachStatusProvider`, `CoachGate`, onboarding integration, `NavigationBlocker` on every surface, the dialog family, Become a Coach entry points (supersession rows 1 to 3); US3 partial: the interim backend-confirmed Dashboard (Coming soon placeholders, no figures) and the interim in-place status panel for `deactivated`, `suspended` and `ineligible` (ui-routes §2.1); `CoachWorkspace.tsx` removed after its last consumer is migrated. **Browser-test infrastructure (TD-16) available** | Increment 1 | Endpoint TR-003, TR-004, TR-006, TR-007, TR-009 (draft path), TR-027, TR-029, TR-030 for these routes; worker scenarios re-run; browser J1, J2, J3 (Increment 2 part: activation to the interim Dashboard), J5 (onboarding), J6 (`none`, `draft` and the interim status view), J8 |
+| **3 — Coach workspace and profile management** | Profile and dashboard endpoints and the profile photo path, each with the endpoint security set; `/coach/profile`, the modal editor (M-9 safeguards), `PhotoField`, Dashboard integration (Coming soon metrics, verification panel) | Increment 2 | Endpoint TR-006, TR-007, TR-009 (profile path), TR-010, TR-027, TR-029, TR-030 for these routes; profile worker scenarios re-run; browser J3 (Increment 3 part: 70% and SC-001 values after reload and on a second browser profile), J4, J5, J6 (`active`, `paused`), J9, J10 for these pages |
 | **4 — Coach lifecycle and restrictions** | Participation endpoints with the endpoint security set; `LifecyclePanel`, confirmations; restricted, limited and eligibility-lost interfaces; confidentiality at the HTTP level | Increment 3 | Endpoint TR-011, TR-012, TR-027 complete, TR-029, TR-030; lifecycle and restriction worker scenarios re-run; browser J6 (all states), J7 |
 | **5 — Verification, acceptance and closure** | Full MySQL suite and worker scenarios; full harness runs; Feature 001 regression; KI-1 repeats; manual checks; requirement reconciliation (FR-100, FR-101); closure report | Increments 1 to 4 | SC-001 to SC-016 reported as passed, failed, deferred or untested; developer acceptance (SC-013) |
 
@@ -730,7 +737,8 @@ browser = journeys from Increment 2; Increment 5 consolidates every row):
 | TR-030 | `GET /coach` | Grown with each route | — |
 | FR-001 to FR-025, FR-079 to FR-099, FR-102 to FR-107, FR-109, SPR-001 to SPR-012 | Foundations | Interfaces in 2 to 4 | — |
 | FR-026 to FR-042, FR-108 | — | 2 | J1 to J3 |
-| FR-043 to FR-078 | — | 3 | J4, J5, J9 |
+| FR-071 to FR-076 (partial: backend-confirmed entry, interim views) | — | 2 (`GET /coach`) | J3 (2), J6 (2), J8 |
+| FR-043 to FR-078 | — | 3 | J3 (3), J4, J5, J9 |
 | FR-079 to FR-092, FR-102 to FR-105 (interfaces) | — | 4 | J6, J7 |
 | FR-100, FR-101 | — | 2 (onboarding, entry points), 3 (workspace) | 5 (final reconciliation) |
 
@@ -748,13 +756,13 @@ file below has exactly one owner at a time, and changes to it are made sequentia
 
 | Area | Shared files | Boundary |
 |---|---|---|
-| Backend bootstrap and configuration | `bootstrap/app.php`, `config/brightpath.php`, `config/filesystems.php`, `app/Providers/AppServiceProvider.php`, `phpunit.xml`, `phpunit.mysql.xml` | Changed in Increment 1 only |
+| Backend bootstrap and configuration | `bootstrap/app.php`, `config/brightpath.php`, `config/filesystems.php`, `app/Providers/AppServiceProvider.php`, `phpunit.xml`, `phpunit.mysql.xml`, `.env.example` (documentation only) | Changed in Increment 1 only |
 | Backend models and schema | `app/Models/User.php`, `database/migrations/` | Increment 1 only; migrations written sequentially by one owner |
 | Backend routes and middleware | `routes/api.php`, `routes/web.php` (no change planned), `app/Http/Middleware/*` (no change planned) | One owner per increment for `routes/api.php`; middleware unchanged |
 | Backend shared tests | `tests/Feature/Auth/RouteInventoryTest.php`, `tests/Concerns/*`, `tests/TestCase.php` | One owner; extended, never loosened |
 | Frontend API and authentication | `src/lib/api.ts`, `src/components/auth/AuthProvider.tsx`, `src/components/auth/guards.tsx` | One owner; `api.ts` gains multipart and `coachApi` in Increment 2 |
 | Frontend shell and navigation | `src/components/dashboard/DashboardShell.tsx`, `AccountMenu.tsx`, `SignOutButton.tsx`, `HomeView.tsx`, `src/components/navigation/*`, `src/components/ui/Dialog.tsx` | One owner; navigation protection lands in Increment 2 as one change |
-| Frontend Coach module | `src/components/coach/data.ts`, `CoachWorkspace.tsx` (replaced), `BecomeCoachActions.tsx`, `CoachStatusProvider.tsx`, `CoachGate.tsx` | One owner per increment |
+| Frontend Coach module | `src/components/coach/data.ts`, `CoachWorkspace.tsx` (removed in Increment 2 after its last consumer is migrated), `BecomeCoachActions.tsx`, `CoachStatusProvider.tsx`, `CoachGate.tsx`, `StatusPanel.tsx` (interim in Increment 2, completed in Increment 4) | One owner per increment |
 | Frontend configuration | `next.config.ts`, `frontend/.gitignore` | Only with the option (c) approval |
 
 Realistic parallelism after Increment 1, if authorized: frontend work for an increment against its accepted contract
