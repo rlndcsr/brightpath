@@ -6,8 +6,9 @@
 
 **Status**: Draft, clarified and corrected 2026-12-10. The developer approved OD-1 to OD-4, the UD-6 language catalog,
 inferences I-1 to I-6, the review corrections CR-1, BL-1 to BL-3 and M-1 to M-12, and the derived additions DA-1 to
-DA-3. The developer accepted the final capability matrix and the completed specification on 2026-12-10. Not yet
-planned or tasked. No functional implementation exists.
+DA-3. The developer accepted the final capability matrix and the completed specification on 2026-12-10. Clarified
+2026-12-11 by the developer-approved D-TECH.11 (browser-controlled navigation limits, FR-108 and FR-045). Technical
+plan awaiting final acceptance; not yet tasked. No functional implementation exists.
 
 **Input**: Developer brief "Feature 002 — Coach Onboarding and Management" (2026-12-10), with approved product decisions
 D4.1 to D4.8 (Section 4), approved Feature 002 requirements D-COACH.1 to D-COACH.8, approved implementation increments
@@ -162,7 +163,8 @@ No product decision was reopened.
 - Q: What happens on browser-controlled navigation with unsaved changes (M-3)? → A: The three-choice dialog applies to
   in-app navigation only. On reload, tab closure and other browser-controlled navigation, the native browser warning is
   used where supported, with no guarantee of delivery. Saved information is always intact. Applied in FR-108, FR-045,
-  US1, US4, TR-015 and TR-016.
+  US1, US4, TR-015 and TR-016. *Refined on 2026-12-11 by D-TECH.11 (below)*: browser Back and Forward between
+  application pages may proceed without any dialog or warning.
 - Remaining minor corrections:
   - complete capability matrix, including non-Coach states (M-4, FR-079);
   - increment coverage (M-5);
@@ -192,6 +194,27 @@ No product decision was reopened.
   Account-level restriction and administrative restriction precedence are unchanged. Applied in FR-079 and TR-027.
 - The developer accepted the final capability matrix, the completed specification, all clarification decisions and
   corrections, and the derived additions DA-1 to DA-3.
+
+### Session 2026-12-11 — technical planning clarification (D-TECH.11)
+
+During final technical plan verification, the developer approved Option A of D-TECH.11: document the limits of
+browser-controlled navigation. No other requirement changed, and no requirement ID was added or renumbered.
+
+- Q: What protects unsaved changes when navigation is controlled by the browser rather than by BrightPath
+  (D-TECH.11)? → A: **Best-effort protection with documented limits.**
+  - *Application-controlled navigation* keeps the approved confirmation and the explicit Save and Cancel behaviour. It
+    covers the sidebar, the dashboard shell, the workspace switcher, the account menu, application links, navigation
+    the application performs in response to a user action, Sign Out, and dismissal of the profile editor.
+  - *Browser-controlled navigation* covers Back, Forward, reload, tab or window closure and address bar entry. It
+    receives appropriate, supported best-effort protection. No custom dialog or native browser warning is guaranteed:
+    Back and Forward between application pages may proceed without either, and unsaved input may be lost. Previously
+    saved backend information always remains intact. Browser history is not manipulated solely to guarantee
+    interception.
+  - *Security precedence*: mandatory authentication and authorization redirects (for example session expiry, an
+    account that is no longer active, revoked access or a restriction) are never blocked by unsaved-changes
+    protection. Unsaved input is not retained or shown again after them.
+  - Applied in FR-108, FR-045, US1, US4, Edge Cases, the Sign Out note under Feature 001 Contract Supersession, TR-015
+    and TR-016.
 
 ## Governance Exception EX-002.1 — Existing Feature Branch and Pre-Specification UI Checkpoint
 
@@ -331,15 +354,20 @@ No Coach capability is granted at any point.
    elsewhere, keeps its unsaved input, and can reload the saved version.
 10. **Given** any draft, **When** another account tries to read, change or discard it, **Then** the attempt is denied
     without revealing whether the draft exists.
-11. **Given** unsaved changes on the current step, **When** the user tries to leave onboarding by navigating within
-    the application, **Then** a confirmation dialog offers three choices:
+11. **Given** unsaved changes on the current step, **When** the user tries to leave onboarding through
+    application-controlled navigation (for example the sidebar, the workspace switcher, the account menu, an
+    application link or Sign Out), **Then** a confirmation dialog offers three choices:
     - cancel and keep editing;
     - leave and discard only the unsaved changes, with previously saved draft information intact;
     - Save and exit.
 
     **Given** no unsaved changes, **When** the user leaves, **Then** no dialog appears. **Given** unsaved changes,
     **When** the user reloads or closes the tab, **Then** the browser's native warning is requested where the browser
-    supports it. No custom dialog is promised, and saved draft information is intact either way.
+    supports it. **When** the user uses the browser's Back or Forward between application pages, **Then** navigation
+    may proceed without any dialog or warning. No custom dialog is promised for browser-controlled navigation, unsaved
+    input may be lost, and saved draft information is intact either way. **Given** unsaved changes, **When** the
+    session expires or access is revoked, **Then** the required redirect happens without the dialog, the unsaved input
+    is not kept, and saved draft information is intact (FR-108).
 12. **Given** step 1, **When** a language outside the 16-language catalog, a custom free-text language or a duplicate
     language is submitted (including directly to the backend), **Then** it is rejected.
 13. **Given** step 3, **When** the user enters two links that are exact duplicates after normalization, **Then** the
@@ -488,10 +516,11 @@ failed-save, conflicting-save and invalid-input paths.
    focus into the modal, and makes the background non-interactive.
 2. **Given** unsaved edits, **When** the user selects Cancel, presses Escape or dismisses the modal, **Then** they are
    asked to confirm discarding the changes. If they confirm, the saved information is unchanged. **Given** unsaved
-   edits, **When** the user starts in-app navigation away from the editor, **Then** the same unsaved-changes dialog
-   applies (FR-108). **When** the user reloads, closes the tab or navigates through browser-controlled actions,
-   **Then** a native browser warning is requested where the browser supports it. Its delivery and wording are not
-   guaranteed, and no three-choice dialog is promised.
+   edits, **When** the user starts application-controlled navigation away from the editor, **Then** the same
+   unsaved-changes dialog applies (FR-108). **When** the user reloads or closes the tab, **Then** a native browser
+   warning is requested where the browser supports it; browser Back and Forward between application pages may proceed
+   without any warning. Delivery and wording are not guaranteed, no three-choice dialog is promised for
+   browser-controlled navigation, and the saved profile is unchanged (FR-108).
 3. **Given** valid edits, **When** the user selects Save, **Then** a submitting state is shown and repeated
    activation is ignored. On success the modal closes, success feedback is announced, and the profile view and
    Dashboard (including completeness) show the saved values.
@@ -782,15 +811,17 @@ a Coach's participation status. Tests for this are security-critical.
   actually committed (FR-109).
 - **Restriction during a voluntary action**: A restriction that takes effect while a voluntary action is in progress
   prevails. The voluntary action does not commit afterwards and cannot be used to bypass the restriction (FR-109).
-- **Browser-controlled navigation with unsaved input**: Reload, tab close, the browser back button outside in-app
-  routing, or address bar navigation can show only the browser's own warning, where supported. Delivery is not
-  guaranteed, and unsaved in-browser input may be lost; saved draft and profile information is not (FR-108).
+- **Browser-controlled navigation with unsaved input**: Back, Forward, reload, tab or window closure and address bar
+  entry are controlled by the browser. Protection is best effort: the browser's own warning is requested where
+  supported (reload, closure, leaving the application), but no dialog or warning is guaranteed, and browser Back and
+  Forward between application pages may proceed without either. Unsaved in-browser input may be lost; saved draft and
+  profile information is not (FR-108, clarified 2026-12-11).
 - **Probing for restriction details**: A Suspended Coach who requests workspace data, profile, status, audit or
   restriction information directly, or who triggers error responses, never receives the internal reason, reason
   category, actor details or any other confidential restriction information (FR-090).
 - **Session expiry**: Saving in the modal or onboarding after the session expires fails without data loss on the
-  server; the user is asked to sign in again. Unsaved in-browser input may be lost after sign-in. Saved draft and
-  profile information is never lost.
+  server; the user is asked to sign in again. Unsaved-changes protection never blocks that redirect, and unsaved
+  in-browser input is not kept or shown again after it (FR-108). Saved draft and profile information is never lost.
 - **Suspended account**: A Feature 001 account suspended while signed in loses access on its next backend request,
   whatever the Coach status.
 - **Multiple tabs**: Two tabs editing the same profile are protected by FR-035. Lifecycle changes in one tab are
@@ -808,7 +839,8 @@ a Coach's participation status. Tests for this are security-critical.
 Requirement IDs in this document are Feature 002 IDs. Feature 001 requirements are cited as "F001 FR-xxx". IDs added
 during clarification on 2026-12-10 are placed in their thematic groups and marked "added 2026-12-10": FR-102 to FR-108,
 SPR-012, TR-027, TR-028 and SC-014. IDs added during the final corrections on 2026-12-10 are marked "added in final
-corrections": FR-109, TR-029 to TR-031, SC-015 and SC-016. No earlier ID was removed or renumbered.
+corrections": FR-109, TR-029 to TR-031, SC-015 and SC-016. No earlier ID was removed or renumbered. FR-045 and FR-108
+were clarified on 2026-12-11 (D-TECH.11) without adding, removing or renumbering any ID.
 
 ### Functional Requirements
 
@@ -987,8 +1019,9 @@ corrections": FR-109, TR-029 to TR-031, SC-015 and SC-016. No earlier ID was rem
 - **FR-036**: The interface MUST show accurate loading, saving, saved and failure states. It MUST NOT show "saved"
   unless the backend has confirmed the save.
 - **FR-037**: No draft expiry or automatic deletion may be implemented until a retention period is approved (UD-7).
-- **FR-108** *(added 2026-12-10, OD-4a)*: When the user tries to leave onboarding with unsaved changes, a confirmation
-  dialog MUST appear with three choices:
+- **FR-108** *(added 2026-12-10, OD-4a; corrected 2026-12-10, M-3; clarified 2026-12-11, D-TECH.11)*: When the user
+  tries to leave onboarding with unsaved changes through application-controlled navigation, a confirmation dialog MUST
+  appear with three choices:
   - cancel the navigation and continue editing;
   - confirm leaving, which discards only the unsaved changes and leaves previously saved draft information intact;
   - Save and exit.
@@ -997,11 +1030,25 @@ corrections": FR-109, TR-029 to TR-031, SC-015 and SC-016. No earlier ID was rem
   presented as successful. No dialog may appear when there are no unsaved changes. FR-029 (Continue) and FR-030 (Back)
   are unchanged.
 
-  The three-choice dialog applies to in-app navigation (navigation controlled by BrightPath's interface). For
-  browser-controlled navigation (reload, tab or window close, address bar entry, or browser history outside in-app
-  routing), the interface MUST request the browser's native leave warning where the browser supports it while unsaved
-  changes exist. The specification does not promise a three-choice dialog, custom wording, or guaranteed delivery for
-  browser-controlled navigation (corrected 2026-12-10, M-3).
+  *Application-controlled navigation* (also called in-app navigation) is navigation started through BrightPath's
+  interface: the sidebar, the dashboard shell, the workspace switcher, the account menu, application links,
+  navigation the application performs in response to a user action, and Sign Out. All of it is subject to the
+  confirmation above. Dismissal of the profile editor follows FR-045.
+
+  *Browser-controlled navigation* is navigation started through the browser itself: Back, Forward, reload, tab or
+  window closure, and address bar entry. For browser-controlled navigation, the application MUST use appropriate,
+  supported best-effort unsaved-changes protection. Where the browser supports it, this includes requesting the
+  browser's native leave warning on reload, tab or window closure, and navigation away from the application while
+  unsaved changes exist. A custom confirmation dialog or native browser warning is not guaranteed: browser Back and
+  Forward between application pages MAY proceed without any dialog or warning, and unsaved input may then be lost.
+  Previously saved backend information MUST remain intact. Browser history MUST NOT be manipulated solely to
+  guarantee interception.
+
+  *Security precedence*: unsaved-changes protection MUST NOT block or delay mandatory authentication or authorization
+  redirects, such as those for session expiry (FR-078), an account that is no longer active (FR-004), an
+  administrative restriction or another change in permitted Coach capabilities (FR-079). These redirects show no
+  unsaved-changes dialog. The unsaved input is discarded and MUST NOT be retained or shown again after the redirect.
+  Previously saved backend information remains intact.
 - **FR-109** *(added in final corrections, BL-1)*: Every state-changing Coach operation MUST be safe under concurrent
   and stale requests. This covers:
   - draft creation, update and discard;
@@ -1059,9 +1106,9 @@ corrections": FR-109, TR-029 to TR-031, SC-015 and SC-016. No earlier ID was rem
 - **FR-044**: Editing MUST use a modal or popup overlay that opens with the current saved information. A full-screen
   presentation on small screens is acceptable.
 - **FR-045**: The editor MUST hold unsaved form state separately from saved information and offer explicit Save and
-  Cancel. Cancel MUST leave saved information unchanged. Dismissal or in-app navigation away with unsaved changes MUST
-  ask for confirmation. For browser-controlled navigation, the native leave warning rule in FR-108 applies, with the
-  same limits.
+  Cancel. Cancel MUST leave saved information unchanged. Dismissal or application-controlled navigation away with
+  unsaved changes MUST ask for confirmation. Browser-controlled navigation and mandatory authentication or
+  authorization redirects follow FR-108, with the same limits and precedence (clarified 2026-12-11, D-TECH.11).
 - **FR-046**: Saved required information MUST remain valid after editing (FR-015). Optional information MAY be
   cleared.
 - **FR-047**: The editor MUST provide accessible validation feedback, loading and submitting states, success feedback
@@ -1527,16 +1574,23 @@ NOT be weakened, removed or bypassed. Failed tests are investigated, not weakene
 - **TR-014**: ESLint, TypeScript type check and production build MUST pass.
 - **TR-015**: Real-browser journeys against the real backend with fictional accounts:
   - onboarding with step saves, Save and exit, resume on a second browser, and discard;
-  - the unsaved-changes dialog on in-app navigation away from onboarding: cancel, leave, Save and exit, failed Save
-    and exit, and no dialog without changes;
-  - browser-controlled navigation (reload or tab close) with unsaved changes: a native leave warning is requested
-    where the browser supports it. Its appearance is recorded per tested browser, not asserted as guaranteed (M-3);
+  - application-controlled navigation away from onboarding with unsaved changes, from each surface listed in FR-108
+    (including Sign Out): the dialog with cancel, leave, Save and exit, and failed Save and exit; no dialog without
+    changes;
+  - browser-controlled navigation with unsaved changes, with documented limits (D-TECH.11): on reload or tab close a
+    native leave warning is requested where the browser supports it, and its appearance is recorded per tested
+    browser, not asserted as guaranteed (M-3); browser Back and Forward between application pages are exercised and
+    their actual behaviour is recorded, with no dialog or warning required;
+  - previously saved draft information is intact after every browser-controlled navigation;
+  - mandatory authentication and authorization redirects (session expiry, an account no longer active, a change in
+    permitted Coach capabilities) proceed without the unsaved-changes dialog, and the unsaved input is not shown
+    again;
   - activation under approved local conditions, and the denial messaging with no enabled Activate action when
     activation is unavailable (FR-013);
   - reload restoration on every protected Coach page the user is authorized to view (FR-074).
-- **TR-016**: The profile editing modal: open, Save, Cancel, unsaved-change confirmation on dismissal and in-app
-  navigation, the native warning rule for browser-controlled navigation (FR-045, FR-108), validation, failed save,
-  conflicting save, and focus management.
+- **TR-016**: The profile editing modal: open, Save, Cancel, unsaved-change confirmation on dismissal and
+  application-controlled navigation, browser-controlled navigation with its documented limits and security-driven
+  redirects (FR-045, FR-108, D-TECH.11), validation, failed save, conflicting save, and focus management.
 - **TR-017**: Photo management: preview, client-side rejection, save, cancel, replace, remove, initials fallback.
 - **TR-018**: Workspace switching and entry for each row of FR-073, including Suspended and eligibility-lost Coaches.
   Lifecycle controls with confirmations. Restricted, limited and eligibility-lost interfaces, including the absence of
@@ -1794,7 +1848,9 @@ Feature 001 files are not modified (FR-101). The following Feature 001 entries a
 | spec F001 FR-045 (M-7) | No Coach profile records may be introduced, and no profile photo may be collected | Only to the extent needed for Feature 002: Coach onboarding draft and Coach profile records (FR-026, FR-039), and an optional professional photo for those records (FR-053 to FR-063). The rest of F001 FR-045 still applies: no learner profile records; no role or permission records; no date of birth, mobile number or location; and personal account photo management remains deferred and out of scope (F001 FR-094) |
 
 Everything else in Feature 001 is unchanged, including `/home` as the default destination (F001 FR-097), Sign Out
-behaviour, `/discover`, the account menu and the 307 redirects. Harness assertions for superseded entries may be
+behaviour, `/discover`, the account menu and the 307 redirects. The only addition is FR-108's unsaved-changes
+confirmation, which appears before Sign Out or an account-menu navigation only while Coach input is unsaved
+(D-TECH.11); without unsaved changes these behave exactly as in Feature 001. Harness assertions for superseded entries may be
 updated without weakening (TR-022).
 
 ## Pre-release Checklist (Feature 002)
@@ -1851,7 +1907,7 @@ These items block public release; they are not required for development integrat
 | BL-3 Security testing coverage | SPR-004, SPR-006 to SPR-009 | TR-029, TR-030, TR-031 |
 | M-1 Durable activation basis | FR-085, FR-104 | TR-011 |
 | M-2 Isolated browser-test backend | Dependencies | TR-018 |
-| M-3 Browser-controlled navigation | FR-045, FR-108; US1, US4 | TR-015, TR-016 |
+| M-3 Browser-controlled navigation (refined by D-TECH.11) | FR-045, FR-108; US1, US4 | TR-015, TR-016 |
 | M-4 Complete capability matrix | FR-079 | TR-027, SC-010 |
 | M-5 Increment coverage | Increments | SC-013 |
 | M-6 Production-equivalent database verification | Dependencies | TR-013, SC-003 |
@@ -1865,3 +1921,4 @@ These items block public release; they are not required for development integrat
 | DA-2 Activation basis in FR-085 and FR-104 | FR-085, FR-104 | TR-011 |
 | DA-3 Ordered, first-match workspace entry | FR-073 | TR-018, TR-027 |
 | Final capability matrix decision (Dashboard-only views) | FR-079, FR-102 | TR-027, SC-010 |
+| D-TECH.11 Browser-controlled navigation limits (2026-12-11) | FR-045, FR-108; US1, US4; Edge Cases; Feature 001 Contract Supersession (Sign Out note) | TR-015, TR-016 |

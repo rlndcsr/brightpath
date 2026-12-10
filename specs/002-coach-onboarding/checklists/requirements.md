@@ -122,4 +122,32 @@
   - **Kept for planning**: concurrency and consistency mechanisms (FR-109), the activation basis representation
     (FR-085), photo response protections (TR-029), rate-limit values (SPR-008), the setup of the isolated MySQL test
     database and browser-test backend, and the items listed in iteration 3.
-- **Next step**: developer review of the corrected specification, then `/speckit-plan` only after explicit approval.
+- **Next step (iteration 4, superseded)**: developer review of the corrected specification, then `/speckit-plan` only
+  after explicit approval.
+- **Iteration 5 (2026-12-11, D-TECH.11 clarification during final technical plan verification)**: the developer
+  approved Option A, which documents the limits of browser-controlled navigation. It is recorded under the spec's
+  Clarifications ("Session 2026-12-11") and in Decision Traceability.
+  - **Changed**: FR-108 now defines application-controlled navigation (with its surfaces, including Sign Out) and
+    browser-controlled navigation (Back, Forward, reload, tab or window closure, address bar entry), states that
+    best-effort protection guarantees neither a dialog nor a native warning, and adds security precedence for
+    mandatory authentication and authorization redirects. Also updated for consistency: FR-045, US1 scenario 11, US4
+    scenario 2, the "Browser-controlled navigation" and "Session expiry" edge cases, TR-015, TR-016, the Sign Out note
+    under Feature 001 Contract Supersession, the M-3 clarification (marked as refined), the status line and the
+    requirements ID note.
+  - **Not weakened**: the three-choice dialog for application-controlled navigation, explicit Save and Cancel, the
+    native warning request on reload and closure where supported, and the guarantee that saved backend information
+    stays intact are all kept. The only change of obligation is explicit: browser Back and Forward between application
+    pages MAY proceed without a dialog or warning. Before this clarification no requirement named them (a wording gap,
+    not a removed guarantee).
+  - **Result: 16/16 items pass**, re-evaluated individually against the clarified specification.
+    - *Testable and unambiguous*: each kind of navigation now has a stated behaviour, and TR-015 records the browser
+      outcomes rather than asserting browser-dependent ones.
+    - *No implementation details*: the clarification names no framework or mechanism. "Browser history MUST NOT be
+      manipulated solely to guarantee interception" is an approved behavioural constraint (D-TECH.11), named on
+      purpose.
+    - *Edge cases and scenarios*: covered by the updated edge cases and US1 and US4 scenarios.
+  - **Mechanical checks**: FR-001 to FR-109, SPR-001 to SPR-012, TR-001 to TR-031 and SC-001 to SC-016 are each defined
+    once, with no gaps and no dangling references. No ID was added, removed or renumbered. 9 user stories with 100
+    acceptance scenarios and 27 edge cases, all unchanged in number. No `[NEEDS CLARIFICATION]` markers.
+- **Next step**: final developer acceptance of the technical plan, then `/speckit-tasks` and the mandatory
+  `/speckit-analyze`, each only after explicit approval.
