@@ -162,7 +162,57 @@ follows the focused review of the B1 to B5 and M1 to M9 correction cycle (dispos
 
 ## Increment 2 — Functional Coach onboarding
 
-All TR and SC evidence for this increment: **untested** (not started).
+Evidence below was **executed** by the implementation lead (2026-12-20) unless marked otherwise. **Status (2026-12-20)**:
+Increment 2 is **closed**: all 21 tasks (T047 to T067) are checked. The owner-run MySQL suite (T053) passed, and the
+project owner **accepted Increment 2**, including its documented limitations and deviations (SC-013, owner's
+statement, 2026-12-20).
+
+### AG-2 browser-test environment (T065)
+
+| Check | Result |
+|---|---|
+| Database and account | `brightpath_browser_test` on `127.0.0.1:3306`, account `brightpath_browser_test` (`caching_sha2_password`), created by the owner. Credential files `backend/storage/app/browser-test/{app-key,db-password}` are git-ignored and were never displayed |
+| Guarded preflight (`BrowserTestPreflightSeeder`) | passed: env `local`, `BRIGHTPATH_BROWSER_TEST`, config not cached, MySQL driver, live `DATABASE()` and `CURRENT_USER()` = `brightpath_browser_test`, `partial_revokes` OFF, `SHOW GRANTS` limited to USAGE plus the escaped `brightpath\_browser\_test` database, browser-test photo root. The first attempt failed closed (`mysql_native_password` plugin not loaded), and nothing was changed. The owner re-created the account |
+| `-Reset` | passed: `migrate:fresh` (13 migrations) and `CoachStateFixtureSeeder` (8 fictional accounts on `@browser-test.example`) on `brightpath_browser_test` only. `brightpath_dev` was not accessed |
+| `-Build` | passed: `next build` into `.next-browser-test` with `NEXT_PUBLIC_API_URL=http://127.0.0.1:8001`, 24 routes |
+| `-Start` / `-Stop` | passed: backend `127.0.0.1:8001` and frontend `127.0.0.1:3001` started with process-only variables. PIDs and command lines were recorded, then re-verified before stopping. Ports 8001 and 3001 were confirmed free afterwards |
+| `BrowserTestFixtureGuardTest` | passed: 7 tests, 24 assertions |
+
+### Checks
+
+| Evidence | Status | Notes |
+|---|---|---|
+| `composer test` (SQLite `:memory:`, isolation preflight passed) | passed | Final code: **1,108 tests, 1,105 passed, 3 skipped (the Increment 1 symlink cases), 8,300 assertions, exit 0** |
+| `vendor/bin/pint --test`, `composer validate`, `composer audit` | passed | Exit 0. The audit reports no advisories |
+| `npm run lint`, `npx tsc --noEmit` | passed | Exit 0. Lint required ignoring `.next-browser-test/**` (build output) |
+| `npm run build` (TR-014) | passed | Standard `.next` build, 24 routes, exit 0. No dev server was running on port 3000 |
+| `git diff --check` | passed | Exit 0 |
+| Route inventory, CSRF, no-store, rate limits, ownership, restriction confidentiality, capability matrix for draft, photo and activation routes | passed | Inside `composer test` (extended `RouteInventoryTest`, `CoachCsrfTest`, `CoachNoStoreTest`, `CoachRateLimitTest`, `CoachOwnershipTest`, `RestrictionConfidentialityTest`, `CapabilityMatrixTest`) |
+| Activation (`CoachActivationTest`, `DevelopmentActivationTest`) | passed | Covers success body, single event, draft removal, photo attachment, 403, 404, 409 and 422 paths, and atomic rollback on an injected failure. Development exception covers all four conditions, other environments, flag off, non-allowlisted and real-looking domains |
+| `verify-coach.mjs` J1, J2, J3 (Increment 2 part), J5, J6, J8 against 127.0.0.1:3001/8001 (TR-015, TR-017 to TR-019, TR-023) | passed | **53 PASS, 3 INFO, 1 NOT RUN**, 281 s (run 2). Run 1 had 51/53: J6e and J8e failed on harness defects (row reading; missing wait), which were corrected in the harness only |
+| J2b browser-controlled navigation (INFO, recorded per browser) | recorded | Chrome for Testing: reload and tab close raised `beforeunload`. Back and Forward showed no dialog and the unsaved input was lost. Recorded, not asserted (T066 category b) |
+| J2d account deactivated mid-session | **untested** | Feature 001 has no deactivation action to trigger it |
+| Feature 001 `verify-auth.mjs` on the same instances (TR-022) | passed | **115/115**. Change: `GET /api/v1/coach` allowed and excluded from H3 and H3c (supersession rows 2, 3, 5) |
+| Feature 001 `verify-profile.mjs` on the same instances (TR-022) | passed | **21/21** after two harness corrections: M2 counts only `nav [aria-current="page"]` (the workspace switcher uses `aria-current="true"`, supersession row 5), and `navSample` takes a final sample after its loop (race with `forceNavigate`). No product assertion was weakened |
+| Playwright MCP responsive pass (320, 375, 768, 1024, 1440 px) | passed | Onboarding wizard (`bt.notlisted`), interim Coach dashboard (`bt.ready`, Active) and interim status view (`bt.deactivated`). `scrollWidth` equal to the viewport width at every width. The only element past the edge was a decorative `aria-hidden` SVG clipped by `overflow:hidden`. Console: only the expected guest `401` on `/api/v1/auth/me`. Browser closed afterwards |
+| Focused security review (security-reviewer subagent) | passed | No material findings. Not reviewed: production `php.ini` upload limits and cross-site resource policy (deployment matters) |
+| T053 MySQL suite with Increment 2 changes (TR-013) | passed (owner-run) | PHPUnit 12.5.45, PHP 8.3.30, `phpunit.mysql.xml`: `OK (79 tests, 887 assertions)`, 03:34.364, 62.00 MB. Run by the project owner from a trusted terminal (AG-1). The test count is unchanged from Increment 1; assertions are 887 against 886. Reported by the owner, not re-executed by the agent |
+| SC-013 developer acceptance of Increment 2 | passed | The project owner accepted Increment 2 on 2026-12-20, including its documented limitations and deviations (owner's statement) |
+
+### Corrections made during Increment 2 verification
+
+- A `413` response returned the PHP message and no `no-store` header. `bootstrap/app.php` now returns
+  `{"message":"Content Too Large"}` with `Cache-Control: no-store, private` for every error response below 500, and for
+  the generic 500.
+- Process deviation: T052 (activation endpoint) was written before T051's tests, not test-first. The tests were added
+  immediately after and cover the same scope (recorded under T052 in tasks.md).
+
+### Limitations
+
+- The browser-test database holds post-harness state. Run `-Reset` before the next harness run.
+- `verify-auth.mjs` has the same `navSample` sampling pattern that was corrected in `verify-profile.mjs`. It passed
+  and was left unchanged.
+- At 768 px the header search placeholder is truncated next to the "Coming soon" badge (Feature 001 header, cosmetic).
 
 ## Increment 3 — Coach workspace and profile management
 

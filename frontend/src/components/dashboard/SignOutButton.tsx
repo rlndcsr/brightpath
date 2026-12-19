@@ -1,12 +1,16 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { useNavigation } from "@/components/navigation/NavigationBlocker";
 
 /**
  * Ends the session on the server, then leaves for /login (FR-061). If the outcome is unknown
  * (network failure or server error), the user stays signed in on screen and can try again (FR-080).
+ *
+ * Feature 002 (FR-108; contracts/ui-routes.md §3.1): the whole sign-out runs through `guardedNavigate()`. Without
+ * unsaved changes it starts at once, exactly as before. With unsaved changes the dialog asks first: Leave without
+ * saving signs out at once; Save and exit signs out only after a confirmed save.
  */
 export function SignOutButton({
   className = "btn btn-secondary",
@@ -21,7 +25,7 @@ export function SignOutButton({
   onSignedOut?: () => void;
 }) {
   const auth = useAuth();
-  const router = useRouter();
+  const { guardedNavigate, forceNavigate } = useNavigation();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const pending = useRef(false);
@@ -34,7 +38,7 @@ export function SignOutButton({
     try {
       await auth.logout();
       onSignedOut?.();
-      router.replace("/login");
+      forceNavigate("/login");
     } catch {
       setFailed(true);
     } finally {
@@ -45,7 +49,14 @@ export function SignOutButton({
 
   return (
     <span className={`relative inline-flex flex-col items-stretch ${wrapperClassName}`}>
-      <button type="button" onClick={signOut} aria-disabled={busy || undefined} className={`${className} aria-disabled:cursor-progress`}>
+      <button
+        type="button"
+        onClick={() => {
+          if (!pending.current) guardedNavigate(signOut);
+        }}
+        aria-disabled={busy || undefined}
+        className={`${className} aria-disabled:cursor-progress`}
+      >
         {busy ? "Signing out…" : "Sign Out"}
       </button>
       <span role="status" className={failed ? statusClassName : "sr-only"}>

@@ -32,10 +32,7 @@ final class DiscardOnboardingDraft
      */
     public function handle(User $user, array $input): void
     {
-        $envelope = CoachInput::envelope($input, [
-            'draft_id' => ['required', 'string'],
-            'revision' => ['required', 'integer', 'min:1'],
-        ]);
+        $envelope = CoachInput::draftTokens($input);
 
         DB::transaction(function () use ($user, $envelope) {
             $locked = LockedCoach::acquire($user);

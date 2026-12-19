@@ -12,7 +12,9 @@ use App\Models\CoachProfile;
 use App\Models\User;
 use App\Models\UserProfile;
 use Database\Factories\CoachOnboardingDraftFactory;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use InvalidArgumentException;
 use Tests\Support\CoachImageFixtures;
 
@@ -181,6 +183,30 @@ trait InteractsWithCoach
         return $photo;
     }
 
+    /**
+     * A photo row in the given state with a real fictional JPEG file in the testing-kind root, written directly (test
+     * setup for states in which the store correctly refuses an upload). The file is removed after the test.
+     */
+    protected function makePhotoWithFile(User $owner, CoachPhotoState $state = CoachPhotoState::Staged): CoachPhoto
+    {
+        $this->pinTestingPhotoDirectory();
+        $directory = $this->app->make(CoachPhotoDirectory::class);
+        $directory->assertSafe();
+
+        $bytes = CoachImageFixtures::jpegBaseline();
+        $photo = CoachPhoto::factory()->for($owner)->state(['state' => $state, 'size_bytes' => strlen($bytes)])->create();
+
+        $file = $directory->path($photo->path);
+        file_put_contents($file, $bytes);
+        $this->beforeApplicationDestroyed(function () use ($file) {
+            if (is_file($file)) {
+                @unlink($file);
+            }
+        });
+
+        return $photo;
+    }
+
     protected function photoFile(CoachPhoto $photo): string
     {
         return $this->app->make(CoachPhotoDirectory::class)->path($photo->path);
@@ -211,5 +237,72 @@ trait InteractsWithCoach
     protected function completeDraftData(array $overrides = []): array
     {
         return array_merge(CoachOnboardingDraftFactory::completeData(), $overrides);
+    }
+
+    /**
+     * The current draft's tokens (draft_id, revision) for the account, merged with the given input.
+     *
+     * @return array<string, mixed>
+     */
+    protected function draftTokens(User $user, array $input = []): array
+    {
+        $draft = CoachOnboardingDraft::query()->where('user_id', $user->getKey())->first();
+        $this->assertNotNull($draft, 'The account has no draft.');
+
+        return array_merge(['draft_id' => $draft->public_id, 'revision' => $draft->revision], $input);
+    }
+
+    /**
+     * POST /api/v1/coach/photos as the SPA does (multipart, the session cookies, the CSRF header). Needs
+     * InteractsWithAuthApi in the test class. Every file the upload stores in the testing-kind root is removed after
+     * the test; nothing else in the directory is touched.
+     *
+     * @param  string|UploadedFile|null  $file  image bytes (sent as photo.jpg), a prepared file, or none
+     * @param  array<string, mixed>  $fields  extra multipart fields
+     */
+    protected function uploadPhoto(string|UploadedFile|null $file, array $fields = [], bool $withCsrf = true, string $field = 'photo', array $headers = []): TestResponse
+    {
+        $this->pinTestingPhotoDirectory();
+
+        if ($withCsrf && ! isset($this->jar['XSRF-TOKEN'])) {
+            $this->api('GET', '/sanctum/csrf-cookie');
+        }
+
+        $this->freshRequestState();
+        $this->defaultCookies = $this->jar;
+        $this->defaultHeaders = [];
+
+        $data = $fields;
+        if ($file !== null) {
+            $data[$field] = is_string($file) ? UploadedFile::fake()->createWithContent('photo.jpg', $file) : $file;
+        }
+
+        $csrf = $withCsrf && isset($this->jar['XSRF-TOKEN']) ? ['X-CSRF-TOKEN' => $this->jar['XSRF-TOKEN']] : [];
+
+        $response = $this->withCredentials()
+            ->withHeaders(array_merge([
+                'Origin' => self::FRONTEND_ORIGIN,
+                'Referer' => self::FRONTEND_ORIGIN.'/',
+                'Accept' => 'application/json',
+                'X-Requested-With' => 'XMLHttpRequest',
+            ], $csrf, $headers))
+            ->post('/api/v1/coach/photos', $data);
+
+        $this->absorbCookies($response);
+
+        $publicId = $response->getStatusCode() === 201 ? $response->json('data.photo.id') : null;
+        if (is_string($publicId)) {
+            $photo = CoachPhoto::query()->where('public_id', $publicId)->first();
+            if ($photo !== null) {
+                $file = $this->photoFile($photo);
+                $this->beforeApplicationDestroyed(function () use ($file) {
+                    if (is_file($file)) {
+                        @unlink($file);
+                    }
+                });
+            }
+        }
+
+        return $response;
     }
 }

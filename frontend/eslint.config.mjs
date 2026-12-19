@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Isolated browser-test build output (Feature 002 AG-2, option (c)).
+    ".next-browser-test/**",
   ]),
 ]);
 

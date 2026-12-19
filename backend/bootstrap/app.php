@@ -100,11 +100,18 @@ return Application::configure(basePath: dirname(__DIR__))
                 return null;
             }
 
+            // Errors raised before the route middleware (e.g. the global post-size check's 413) never reach
+            // PreventResponseCaching, so the bodies built here carry the no-store headers themselves (Feature 002
+            // contracts §0.2: every response, including errors).
+            $noStore = ['Cache-Control' => 'no-store, private', 'Pragma' => 'no-cache'];
+
             if ($e instanceof HttpExceptionInterface && $e->getStatusCode() < 500) {
                 $status = $e->getStatusCode();
-                $headers = $e->getHeaders();
+                $headers = array_merge($e->getHeaders(), $noStore);
 
                 $message = match ($status) {
+                    // Feature 002 contracts §0.4: an oversized body answers the framework status text.
+                    413 => Response::$statusTexts[413],
                     419 => 'Your session expired. Please try again.',
                     429 => 'Too many requests. Try again in '.($headers['Retry-After'] ?? 60).' seconds.',
                     default => $e->getMessage() !== '' ? $e->getMessage() : (Response::$statusTexts[$status] ?? 'Request failed.'),
@@ -113,6 +120,6 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json(['message' => $message], $status, $headers);
             }
 
-            return response()->json(['message' => 'Something went wrong. Please try again.'], 500);
+            return response()->json(['message' => 'Something went wrong. Please try again.'], 500, $noStore);
         });
     })->create();

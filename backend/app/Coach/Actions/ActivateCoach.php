@@ -48,10 +48,7 @@ final class ActivateCoach
      */
     public function handle(User $user, array $input): CoachProfile
     {
-        $envelope = CoachInput::envelope($input, [
-            'draft_id' => ['required', 'string'],
-            'revision' => ['required', 'integer', 'min:1'],
-        ]);
+        $envelope = CoachInput::draftTokens($input);
 
         try {
             return DB::transaction(function () use ($user, $envelope) {

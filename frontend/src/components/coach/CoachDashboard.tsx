@@ -1,58 +1,59 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { Icon, type IconName } from "@/components/dashboard/icons";
+import type { CoachStatus } from "@/lib/api";
 import { initials } from "@/lib/initials";
-import { profileProgress, useCoachWorkspace } from "./CoachWorkspace";
+import { CoachGate } from "./CoachGate";
+import { useOneTimeNotice } from "./CoachStatusProvider";
 
 /**
- * Coach workspace overview — UI-only exploratory implementation (Feature 002, pre-specification). Reads the
- * session-only Coach setup draft; everything else is an honest empty state. No services, sessions, requests or
- * earnings exist, so every count is zero and every action for an unbuilt module is inert and labelled "coming soon".
- * Opening this page before completing setup in the current session leads to the setup flow instead.
+ * Interim Coach Dashboard (Increment 2; contracts/ui-routes.md §2.1; FR-077, OD-4c, SC-006). Built only from the
+ * backend-confirmed `GET /api/v1/coach` state that `CoachGate` passes in, plus the confirmed account name.
+ *
+ * Profile completeness, the readiness checklist, verification and the four metrics are honest "Coming soon"
+ * placeholders: no number, no 0 or ₱0.00, no percentage, no badge and no completed milestone. It calls no
+ * `GET /dashboard`; the real Dashboard replaces this view in Increment 3. Unbuilt actions are inert and labelled.
  */
 
 const card = "rounded-[28px] bg-white ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)]";
-const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
 
-const METRICS: { label: string; value: string; note: string; icon: IconName; tint: string }[] = [
-  { label: "Active Services", value: "0", note: "No services yet", icon: "services", tint: "bg-sky-pale" },
-  { label: "Upcoming Sessions", value: "0", note: "Nothing scheduled", icon: "bookings", tint: "bg-mint-soft/60" },
-  { label: "Booking Requests", value: "0", note: "No new requests", icon: "inbox", tint: "bg-lavender-soft/60" },
-  { label: "Total Earnings", value: peso.format(0), note: "No earnings yet", icon: "wallet", tint: "bg-sun-soft/70" },
+const METRICS: { label: string; icon: IconName; tint: string }[] = [
+  { label: "Active Services", icon: "services", tint: "bg-sky-pale" },
+  { label: "Upcoming Sessions", icon: "bookings", tint: "bg-mint-soft/60" },
+  { label: "Booking Requests", icon: "inbox", tint: "bg-lavender-soft/60" },
+  { label: "Total Earnings", icon: "wallet", tint: "bg-sun-soft/70" },
 ];
 
-export function CoachDashboard() {
+const STATUS_LABEL: Record<string, string> = { active: "Active", paused: "Paused" };
+
+/** `/coach/dashboard`: the gate admits Active and Paused only (contracts/ui-routes.md §2). */
+export function CoachDashboardPage() {
+  return <CoachGate page="dashboard">{(coach) => <CoachDashboard coach={coach} />}</CoachGate>;
+}
+
+export function CoachDashboard({ coach }: { coach: CoachStatus }) {
   const { user } = useAuth();
-  const { draft, completed } = useCoachWorkspace();
-  const router = useRouter();
+  // The activation confirmation is taken once and shown on this page only.
+  const { message, announced } = useOneTimeNotice("dashboard");
 
-  useEffect(() => {
-    if (!completed) router.replace("/coach/onboarding");
-  }, [completed, router]);
-
-  if (!user || !completed) return null;
+  if (!user) return null;
   const firstName = user.profile?.first_name ?? "";
   const lastName = user.profile?.last_name ?? "";
-  const progress = profileProgress(draft);
-
-  const checklist: { title: string; body: string; done: boolean }[] = [
-    {
-      title: "Complete your professional profile",
-      body: progress.percent === 100 ? "Your profile details are all filled in." : `${progress.percent}% filled in. ${progress.missing[0]} to strengthen it.`,
-      done: true,
-    },
-    { title: "Create your first coaching service", body: "Describe what you offer, who it's for and how sessions work.", done: false },
-    { title: "Set your availability", body: "Choose the days and times you're open to coaching sessions.", done: false },
-    { title: "Prepare to connect with learners", body: "Get ready to respond to booking requests and messages.", done: false },
-  ];
-  const doneCount = checklist.filter((c) => c.done).length;
+  const status = STATUS_LABEL[coach.state] ?? "";
+  const paused = coach.state === "paused";
 
   return (
     <div className="rise w-full pb-16 pt-6 sm:pt-8">
+      <div role="status" className={announced ? "mb-6" : undefined}>
+        {announced && (
+          <p className="flex items-start gap-2.5 rounded-2xl bg-mint/15 px-4 py-3 text-[14px] font-medium leading-snug text-navy ring-1 ring-mint/50">
+            <Icon name="check" size={18} className="mt-px shrink-0" />
+            {message}
+          </p>
+        )}
+      </div>
+
       <section aria-labelledby="coach-welcome" className="relative overflow-hidden rounded-[28px] bg-navy px-6 py-8 text-white sm:px-10 sm:py-10">
         <BannerArt />
         <div className="relative max-w-[600px]">
@@ -63,7 +64,11 @@ export function CoachDashboard() {
           >
             Welcome, <em className="font-semibold">{firstName}</em>
           </h1>
-          <p className="mt-3 text-pretty text-[16px] leading-[1.6] text-white/85">
+          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/12 px-3 py-1 text-[14px] font-semibold text-white">
+            <span aria-hidden="true" className={`size-2 rounded-full ${paused ? "bg-sun" : "bg-mint"}`} />
+            Coach status: {status}
+          </p>
+          <p className="mt-4 text-pretty text-[16px] leading-[1.6] text-white/85">
             Build your coaching presence on BrightPath. Share what you offer, keep your profile up to date and get ready to
             connect with learners.
           </p>
@@ -72,15 +77,20 @@ export function CoachDashboard() {
               <Icon name="plus" size={18} />
               Create a Service
             </SoonButton>
-            <Link href="/coach/onboarding" className="btn gap-2 text-white ring-1 ring-white/35 hover:bg-white/10 focus-visible:outline-sky!">
-              View Coach Profile
-            </Link>
+            <SoonButton className="btn gap-2 text-white ring-1 ring-white/35 focus-visible:outline-sky!">View Coach Profile</SoonButton>
           </div>
         </div>
       </section>
 
+      {paused && (
+        <p className="mt-6 flex items-start gap-2.5 rounded-2xl bg-sun-soft/60 px-4 py-3 text-[15px] font-medium leading-snug text-navy ring-1 ring-sun/60">
+          <Icon name="info" size={18} className="mt-px shrink-0" />
+          Your Coach participation is paused.
+        </p>
+      )}
+
       <section aria-label="Overview" className={`${card} mt-6 grid grid-cols-2 lg:grid-cols-4`}>
-        {METRICS.map(({ label, value, note, icon, tint }, i) => (
+        {METRICS.map(({ label, icon, tint }, i) => (
           <div
             key={label}
             className={`p-5 sm:p-6 ${i % 2 === 1 ? "border-l border-navy/8" : ""} ${i >= 2 ? "border-t border-navy/8 lg:border-t-0" : ""} ${i === 2 ? "lg:border-l" : ""}`}
@@ -91,112 +101,52 @@ export function CoachDashboard() {
               </span>
               <h2 className="text-[14px] font-semibold leading-tight text-ink">{label}</h2>
             </div>
-            <p className="mt-3 font-serif text-[30px] font-medium leading-none tracking-[-0.02em] text-navy tabular-nums sm:text-[34px]">{value}</p>
-            <p className="mt-1.5 text-[13px] text-ink">{note}</p>
+            <p className="mt-3 font-serif text-[24px] font-medium leading-none tracking-[-0.02em] text-navy sm:text-[26px]">Coming soon</p>
           </div>
         ))}
       </section>
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section aria-labelledby="checklist-heading" className={`${card} p-6 sm:p-8`}>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="checklist-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
-              Getting started
-            </h2>
-            <p className="text-[14px] font-medium text-ink">
-              {doneCount} of {checklist.length} done
-            </p>
-          </div>
-          <div aria-hidden="true" className="mt-3 h-1.5 overflow-hidden rounded-full bg-navy/8">
-            <div className="h-full rounded-full bg-mint" style={{ width: `${(doneCount / checklist.length) * 100}%` }} />
-          </div>
-          <ol className="mt-5 grid">
-            {checklist.map(({ title, body, done }, i) => (
-              <li key={title} className={`flex gap-4 py-4 ${i > 0 ? "border-t border-navy/8" : ""}`}>
-                <span
-                  aria-hidden="true"
-                  className={`mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold ${
-                    done ? "bg-mint text-white" : "text-ink ring-1 ring-navy/20"
-                  }`}
-                >
-                  {done ? <Icon name="check" size={16} /> : i + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[15px] font-semibold text-navy">
-                    {title}
-                    <span className="sr-only">{done ? " (done)" : " (to do)"}</span>
-                  </p>
-                  <p className="mt-0.5 text-[14px] leading-snug text-ink">{body}</p>
-                </div>
-                {i === 0 && (
-                  <Link href="/coach/onboarding" className="shrink-0 self-center rounded-full! px-3 py-1.5 text-[14px] font-semibold text-navy hover:bg-navy/5">
-                    Edit<span className="sr-only"> professional profile</span>
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ol>
+          <h2 id="checklist-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+            Getting started
+          </h2>
+          <ComingSoonNote icon="check">Your readiness checklist will appear here.</ComingSoonNote>
         </section>
 
         <section aria-labelledby="profile-heading" className={`${card} p-6 sm:p-8`}>
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="profile-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
-              Your Coach profile
-            </h2>
-          </div>
+          <h2 id="profile-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+            Your Coach profile
+          </h2>
           <div className="mt-5 flex items-center gap-4">
-            <span className="inline-flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-pale text-[20px] font-semibold text-navy">
-              {draft.photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={draft.photoUrl} alt="" className="size-full object-cover" />
-              ) : (
-                <span aria-hidden="true">{initials(firstName, lastName)}</span>
-              )}
+            <span
+              aria-hidden="true"
+              className="inline-flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-pale text-[20px] font-semibold text-navy"
+            >
+              {initials(firstName, lastName) || <Icon name="profile" />}
             </span>
             <div className="min-w-0">
               <p className="text-[17px] font-semibold text-navy wrap-anywhere">
                 {firstName} {lastName}
               </p>
-              <p className="mt-0.5 text-[14px] leading-snug text-ink wrap-anywhere">{draft.headline}</p>
+              <p className="mt-0.5 text-[14px] leading-snug text-ink">Coach status: {status}</p>
             </div>
           </div>
-
-          {draft.skills.length > 0 && (
-            <ul aria-label="Subjects and skills" className="mt-5 flex flex-wrap gap-1.5">
-              {draft.skills.slice(0, 5).map((s) => (
-                <li key={s} className="rounded-full px-3 py-1 text-[13px] font-medium text-navy ring-1 ring-navy/15">
-                  {s}
-                </li>
-              ))}
-              {draft.skills.length > 5 && <li className="px-1 py-1 text-[13px] font-medium text-ink">+{draft.skills.length - 5} more</li>}
-            </ul>
-          )}
-
-          <div className="mt-6">
-            <div className="flex items-baseline justify-between text-[14px]">
-              <span id="profile-progress-label" className="font-semibold text-navy">
-                Profile setup
-              </span>
-              <span className="font-medium tabular-nums text-ink">{progress.percent}%</span>
-            </div>
-            <div
-              role="progressbar"
-              aria-labelledby="profile-progress-label"
-              aria-valuenow={progress.percent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="mt-2 h-1.5 overflow-hidden rounded-full bg-navy/8"
-            >
-              <div className="h-full rounded-full bg-navy" style={{ width: `${progress.percent}%` }} />
-            </div>
-            {progress.missing.length > 0 && <p className="mt-2 text-[13px] leading-snug text-ink">Next: {progress.missing[0].toLowerCase()}.</p>}
-          </div>
-
-          <Link href="/coach/onboarding" className="btn btn-secondary mt-6 w-full ring-1 ring-navy/10">
-            View or edit Coach Profile
-          </Link>
+          <dl className="mt-6 grid gap-1 border-t border-navy/8 pt-4">
+            <dt className="text-[14px] font-semibold text-navy">Profile completeness</dt>
+            <dd className="text-[14px] text-ink">Coming soon</dd>
+          </dl>
         </section>
       </div>
+
+      <section aria-labelledby="verification-heading" className={`${card} mt-6 p-6 sm:p-8`}>
+        <h2 id="verification-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+          Verification
+        </h2>
+        <ComingSoonNote icon="lock">
+          Verification isn&apos;t available yet, so nothing on your Coach profile is verified. Only you can see this.
+        </ComingSoonNote>
+      </section>
 
       <div className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         <Panel id="sessions" title="Upcoming sessions" icon="bookings" action={<SoonButton className={panelAction}>View Bookings</SoonButton>}>
@@ -220,6 +170,20 @@ export function CoachDashboard() {
             Describe what you offer so learners understand how you can help them.
           </Empty>
         </Panel>
+      </div>
+    </div>
+  );
+}
+
+function ComingSoonNote({ icon, children }: { icon: IconName; children: React.ReactNode }) {
+  return (
+    <div className="mt-4 flex items-start gap-3 rounded-2xl bg-canvas px-4 py-4 ring-1 ring-navy/8">
+      <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-navy/70 ring-1 ring-navy/8">
+        <Icon name={icon} size={18} />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[15px] font-semibold text-navy">Coming soon</p>
+        <p className="mt-0.5 text-[14px] leading-snug text-ink">{children}</p>
       </div>
     </div>
   );

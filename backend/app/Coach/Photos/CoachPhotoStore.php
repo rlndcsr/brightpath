@@ -34,6 +34,9 @@ final class CoachPhotoStore
     /** Bounded retries of the purge transaction after a deadlock or lock-wait timeout (see purgePhoto()). */
     private const PURGE_ATTEMPTS = 3;
 
+    /** An uppercase ULID, the only photo identifier a client ever sees. */
+    private const PUBLIC_ID_PATTERN = '/^[0-9A-HJKMNP-TV-Z]{26}$/';
+
     public function __construct(
         private readonly CoachAccess $access,
         private readonly CoachPhotoDirectory $directory,
@@ -178,6 +181,88 @@ final class CoachPhotoStore
             // Only after confirmed deletion or confirmed absence: delete the row (R10 step 6).
             $fresh->delete();
         }, self::PURGE_ATTEMPTS);
+    }
+
+    // ─── Owner-only lookup, retrieval and cancellation (contracts §5.2, §5.3) ─
+
+    /**
+     * The account's own photo with this public ID in one of the given states, by an owner-scoped query (no model
+     * binding, findOrFail() or firstOrFail(); research R19, M-5). Malformed IDs never reach the database. The exact
+     * comparison also guards against case-insensitive collations.
+     *
+     * @param  list<CoachPhotoState>  $states
+     */
+    public function findOwned(User $user, string $publicId, array $states): ?CoachPhoto
+    {
+        if (preg_match(self::PUBLIC_ID_PATTERN, $publicId) !== 1) {
+            return null;
+        }
+
+        $photo = CoachPhoto::query()
+            ->where('user_id', $user->getKey())
+            ->where('public_id', $publicId)
+            ->whereIn('state', array_map(fn (CoachPhotoState $state) => $state->value, $states))
+            ->first();
+
+        return $photo !== null && $photo->public_id === $publicId && in_array($photo->state, $states, true) ? $photo : null;
+    }
+
+    /**
+     * The stored bytes of a photo, read through the directory's file-level checks. A missing or unsafe file gives
+     * null (the route answers the generic 404) and is logged with the public ID only.
+     */
+    public function contents(CoachPhoto $photo): ?string
+    {
+        try {
+            $bytes = $this->directory->readFile((string) $photo->path);
+        } catch (\Throwable) {
+            $bytes = null;
+        }
+
+        if ($bytes === null) {
+            Log::warning('Coach photo file missing.', ['photo' => $photo->public_id]);
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * Cancel a staged upload (contracts §5.3), in one transaction in the fixed lock order: the account, the profile
+     * or draft (the capability re-checked from those locked rows, 403), then the photo. Only the account's own staged
+     * photo is discarded; an attached photo gives 409 (a draft or profile save with photo_id null removes it), and
+     * anything else 404. The file is purged after commit.
+     *
+     * @throws CoachException
+     */
+    public function discardStaged(User $user, string $publicId): void
+    {
+        DB::transaction(function () use ($user, $publicId): void {
+            $lockedUser = AccountLock::forUpdate($user);
+            $this->requirePhotoCapability($this->resolveStanding($lockedUser));
+
+            $photo = preg_match(self::PUBLIC_ID_PATTERN, $publicId) === 1
+                ? CoachPhoto::query()
+                    ->where('user_id', $lockedUser->getKey())
+                    ->where('public_id', $publicId)
+                    ->lockForUpdate()
+                    ->first()
+                : null;
+
+            if ($photo === null || $photo->public_id !== $publicId
+                || ! in_array($photo->state, [CoachPhotoState::Staged, CoachPhotoState::Attached], true)) {
+                throw CoachException::photoNotFound();
+            }
+
+            if ($photo->state === CoachPhotoState::Attached) {
+                throw CoachException::photoUnusable();
+            }
+
+            $photo->state = CoachPhotoState::Discarded;
+            $photo->state_changed_at = now();
+            $photo->save();
+
+            $this->purgeAfterCommit($photo);
+        });
     }
 
     // ─── Reserve ──────────────────────────────────────────────────────────────
@@ -372,7 +457,14 @@ final class CoachPhotoStore
         return $this->access->stateFor($lockedUser, $profile, $draft);
     }
 
-    private function requirePhotoCapability(CoachStanding $standing): void
+    /**
+     * Photo management (contracts §5.1, §5.3): ManageDraftPhoto (draft) or ManageProfilePhoto (Active or Paused with
+     * eligibility). Every other state gets the generic 403, never a cause. Public for the unlocked fast path of the
+     * upload and discard routes; reserve, finalize and discardStaged() repeat it from the locked rows.
+     *
+     * @throws CoachException
+     */
+    public function requirePhotoCapability(CoachStanding $standing): void
     {
         $draftDenial = $this->access->denial($standing, CoachCapability::ManageDraftPhoto);
         $profileDenial = $this->access->denial($standing, CoachCapability::ManageProfilePhoto);

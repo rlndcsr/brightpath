@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { useNavigation } from "@/components/navigation/NavigationBlocker";
 import { useAuth } from "./AuthProvider";
 
 // Client-side route guards. They are a user-experience layer only: the backend refuses every protected
@@ -11,14 +12,18 @@ import { useAuth } from "./AuthProvider";
 /** Where a signed-in user lands after Sign In, Sign Up, or visiting an auth page (contracts/ui-routes.md, Increment 4). */
 export const SIGNED_IN_HOME = "/home";
 
-/** Renders children only once the backend has confirmed the session. */
+/**
+ * Renders children only once the backend has confirmed the session. The redirect to Sign In is a forced one
+ * (Feature 002 FR-108, security precedence): `forceNavigate()` is never blocked or delayed by unsaved changes, shows
+ * no dialog, and the unsaved input is discarded with the unmounted page.
+ */
 export function RequireAuth({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
-  const router = useRouter();
+  const { forceNavigate } = useNavigation();
 
   useEffect(() => {
-    if (auth.status === "unauthenticated") router.replace("/login");
-  }, [auth.status, router]);
+    if (auth.status === "unauthenticated") forceNavigate("/login");
+  }, [auth.status, forceNavigate]);
 
   if (auth.status === "authenticated") return <>{children}</>;
 

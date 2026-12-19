@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { FieldError } from "@/components/auth/AuthField";
 import { Icon } from "@/components/dashboard/icons";
+import { countCodePoints, normalizeSkill } from "@/lib/coach/text";
 
-// Form primitives for the Coach onboarding prototype. They mirror the visual language of AuthField and the
-// My Profile bio field (navy borders, 2px focus border, rounded pills) so the flow reads as part of BrightPath.
-// Inputs carry no `name` attribute: nothing here is ever submitted.
+// Form primitives for Coach onboarding. They mirror the visual language of AuthField and the My Profile bio field
+// (navy borders, 2px focus border, rounded pills) so the flow reads as part of BrightPath. Inputs carry no `name`
+// attribute: values are sent as JSON by the page, never by a native form submission. Counters count code points
+// after NFC normalization and trimming, as the backend does (research R11).
 
 const inputBase =
   "w-full border bg-white text-[15px] text-navy caret-navy outline-transparent! transition-[border-color,box-shadow] duration-150 placeholder:text-ink/80";
@@ -39,7 +41,7 @@ export function TextField({ id, label, value, onChange, hint, error, placeholder
     "aria-invalid": error ? true : undefined,
     "aria-describedby": describedBy,
   } as const;
-  const length = value.trim().length;
+  const length = countCodePoints(value, multiline);
 
   return (
     <div>
@@ -127,27 +129,35 @@ export function ChoiceGroup({
   );
 }
 
-/** Free-text tag entry: type a skill and press Enter or Add. Duplicates (case-insensitive) are ignored. */
+/**
+ * Free-text tag entry: type a skill and press Enter or Add. `onAdd` returns an error message when the skill can't be
+ * added (length, duplicate or limit, FR-018); the typed text is then kept and the error is shown with the field.
+ */
 export function TagInput({
   id,
   label,
+  hint,
   onAdd,
   disabled,
   maxLength,
 }: {
   id: string;
   label: string;
-  onAdd: (value: string) => void;
+  hint?: string;
+  onAdd: (value: string) => string | null;
   disabled?: boolean;
   maxLength: number;
 }) {
   const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const add = () => {
-    const v = value.trim().replace(/\s+/g, " ");
+    const v = normalizeSkill(value);
     if (!v) return;
-    onAdd(v);
-    setValue("");
+    const problem = onAdd(v);
+    setError(problem);
+    if (!problem) setValue("");
   };
+  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
 
   return (
     <div>
@@ -161,21 +171,32 @@ export function TagInput({
           value={value}
           maxLength={maxLength}
           disabled={disabled}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
           placeholder={disabled ? "Skill limit reached" : "e.g. Algebra, Calligraphy, Excel"}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
               add();
             }
           }}
-          className={`${inputBase} ${inputOk} h-12 min-w-0 flex-1 rounded-full! px-5 disabled:cursor-not-allowed disabled:opacity-60`}
+          className={`${inputBase} ${error ? inputBad : inputOk} h-12 min-w-0 flex-1 rounded-full! px-5 disabled:cursor-not-allowed disabled:opacity-60`}
         />
         <button type="button" onClick={add} disabled={disabled} className="btn btn-secondary shrink-0 ring-1 ring-navy/15 disabled:opacity-55">
           <Icon name="plus" size={18} />
           Add
         </button>
       </div>
+      {hint && (
+        <p id={`${id}-hint`} className="mt-2 text-[13px] leading-snug text-ink">
+          {hint}
+        </p>
+      )}
+      <FieldError id={`${id}-error`} message={error ?? undefined} />
     </div>
   );
 }

@@ -1,17 +1,21 @@
 "use client";
 
-import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { useCoachWorkspace } from "@/components/coach/CoachWorkspace";
+import { useCoachStatus, useOneTimeNotice } from "@/components/coach/CoachStatusProvider";
+import { GuardedLink } from "@/components/navigation/NavigationBlocker";
 import { Icon, type IconName } from "./icons";
 
 /**
  * Signed-in application home (FR-101). Only the first name comes from the account; everything else is fixed,
- * honest product copy. The learning areas are illustrative, not a taxonomy, and are not interactive: no Coaches,
- * services, counts or bookings exist yet, and nothing here implies they do.
+ * honest product copy. The learning areas are illustrative here and not interactive: no Coaches, services, counts
+ * or bookings exist yet, and nothing here implies they do.
+ *
+ * Feature 002 (supersession row 3; contracts/ui-routes.md §3): the Become a Coach card follows the backend-confirmed
+ * Coach state: "Become a Coach" for `none`, "Continue Coach setup" for `draft`, "Go to Coach workspace" otherwise.
  */
 
-// Also used by the Coach onboarding prototype (components/coach) as its illustrative learning areas.
+// Also used by Coach onboarding (components/coach) for the learning-area icons and descriptions; the supported
+// values themselves come from lib/coach/catalog.ts (FR-017).
 export const AREAS: { label: string; blurb: string; icon: IconName; tint: string }[] = [
   { label: "Academics", blurb: "School subjects, test prep and study skills", icon: "academics", tint: "bg-sky-pale text-navy" },
   { label: "Technology", blurb: "Coding, data and digital tools", icon: "technology", tint: "bg-lavender-soft/60 text-navy" },
@@ -31,12 +35,21 @@ const card = "rounded-[28px] bg-white ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(2
 
 export function HomeView() {
   const { user } = useAuth();
-  const { completed } = useCoachWorkspace();
+  // "Draft saved." after a confirmed Save and exit from Coach onboarding (FR-036), shown once, from memory only.
+  const { message, announced } = useOneTimeNotice("home");
   if (!user) return null;
   const firstName = user.profile?.first_name ?? "";
 
   return (
     <div className="rise w-full pb-16 pt-6 sm:pt-8">
+      <div role="status" className={announced ? "mb-6" : undefined}>
+        {announced && (
+          <p className="flex items-start gap-2.5 rounded-2xl bg-mint/15 px-4 py-3 text-[14px] font-medium leading-snug text-navy ring-1 ring-mint/50">
+            <Icon name="check" size={18} className="mt-px shrink-0" />
+            {message}
+          </p>
+        )}
+      </div>
       {/* wrap-anywhere: names allow 100 characters, so a long single word must wrap instead of widening the page. */}
       <h1 className="text-balance font-serif text-[36px] font-medium leading-[1.06] tracking-[-0.025em] text-navy wrap-anywhere sm:text-[44px]">
         Welcome, <em className="font-semibold">{firstName}</em>!
@@ -56,10 +69,10 @@ export function HomeView() {
             BrightPath is a learning and coaching marketplace designed to help you connect with Coaches, explore your
             interests and develop new skills.
           </p>
-          <Link href="/discover" className="btn btn-secondary mt-6 gap-2 focus-visible:outline-sky!">
+          <GuardedLink href="/discover" className="btn btn-secondary mt-6 gap-2 focus-visible:outline-sky!">
             Discover Coaches
             <Icon name="arrowRight" size={18} className="arrow" />
-          </Link>
+          </GuardedLink>
         </div>
       </section>
 
@@ -115,13 +128,42 @@ export function HomeView() {
             Share your knowledge. Become a Coach.
           </h2>
           <p className="mt-2 text-[15px] leading-[1.55] text-ink">Help others learn by sharing your skills, knowledge and experience.</p>
-          <Link href={completed ? "/coach/dashboard" : "/coach/onboarding"} className="btn btn-primary mt-6 gap-2 self-start">
-            {completed ? "Go to Coach Dashboard" : "Become a Coach"}
-            <Icon name="arrowRight" size={18} className="arrow" />
-          </Link>
+          <CoachEntryAction />
         </section>
       </div>
     </div>
+  );
+}
+
+/**
+ * The card's action for the backend-confirmed Coach state. While the state is loading, a neutral placeholder holds
+ * its place; if it can't be loaded, the action leads to the Coach workspace, where `CoachGate` offers a retry.
+ */
+function CoachEntryAction() {
+  const { phase, coach } = useCoachStatus();
+  const className = "btn btn-primary mt-6 gap-2 self-start";
+
+  if (phase === "loading") {
+    return (
+      <span aria-busy="true" className="mt-6 inline-flex h-11 w-48 animate-pulse rounded-full bg-navy/8 motion-reduce:animate-none">
+        <span className="sr-only">Loading your Coach options…</span>
+      </span>
+    );
+  }
+
+  const state = phase === "ready" ? coach?.state : undefined;
+  const [href, label] =
+    state === "none"
+      ? ["/coach/onboarding", "Become a Coach"]
+      : state === "draft"
+        ? ["/coach/onboarding", "Continue Coach setup"]
+        : ["/coach/dashboard", "Go to Coach workspace"];
+
+  return (
+    <GuardedLink href={href} className={className}>
+      {label}
+      <Icon name="arrowRight" size={18} className="arrow" />
+    </GuardedLink>
   );
 }
 

@@ -2,6 +2,8 @@
 
 namespace App\Coach;
 
+use App\Coach\Support\CoachRules;
+use App\Models\CoachOnboardingDraft;
 use App\Models\CoachProfile;
 
 /**
@@ -71,6 +73,41 @@ final class CoachProfileCompleteness
         $suggestions = array_column($incomplete, 'key');
 
         return compact('percent', 'components', 'suggestions');
+    }
+
+    /**
+     * Draft progress (FR-070; research R13; contracts §2.1): the same weights over the SAVED draft. A component counts
+     * only when its saved value is present and passes the strict rule for its key (FR-065: no partial credit); the
+     * photo counts when the draft has an attached photo. Labelled as draft progress, never profile completeness.
+     */
+    public function draftProgress(CoachOnboardingDraft $draft): int
+    {
+        $data = array_merge(
+            CoachOnboardingDraft::emptyData(),
+            array_intersect_key((array) $draft->data, array_flip(CoachRules::KEYS)),
+        );
+
+        $percent = 0;
+        foreach (self::COMPONENTS as ['key' => $key, 'weight' => $weight]) {
+            $complete = $key === 'photo'
+                ? $draft->photo_id !== null
+                : self::present($data[$key]) && CoachRules::passesStrict($data, [$key]);
+
+            if ($complete) {
+                $percent += $weight;
+            }
+        }
+
+        return $percent;
+    }
+
+    private static function present(mixed $value): bool
+    {
+        return match (true) {
+            is_string($value) => trim($value) !== '',
+            is_array($value) => $value !== [],
+            default => $value !== null,
+        };
     }
 
     /**

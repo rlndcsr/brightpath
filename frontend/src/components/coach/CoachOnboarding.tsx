@@ -1,205 +1,585 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { SESSION_EXPIRED_MESSAGE, tooManyAttemptsMessage } from "@/components/auth/outcomes";
 import { AREAS } from "@/components/dashboard/HomeView";
 import { Icon, type IconName } from "@/components/dashboard/icons";
+import { GuardedLink, useNavigation, useUnsavedChanges } from "@/components/navigation/NavigationBlocker";
+import { ConfirmDialog } from "@/components/ui/Dialog";
+import {
+  ApiError,
+  COACH_MESSAGES,
+  coachApi,
+  coachConflict,
+  NetworkError,
+  type AccountName,
+  type CoachStatus,
+  type DraftTokens,
+  type DraftUpdate,
+  type OnboardingDraftData,
+  type PhotoRef,
+} from "@/lib/api";
+import { LANGUAGES, LEARNING_AREAS, languageLabel, learningAreaLabel, SUGGESTED_SKILLS } from "@/lib/coach/catalog";
+import { skillKey } from "@/lib/coach/text";
 import { initials } from "@/lib/initials";
+import { CoachGate, CoachSkeleton } from "./CoachGate";
 import { CoachPreviewCard } from "./CoachPreviewCard";
-import { useCoachWorkspace } from "./CoachWorkspace";
-import { LANGUAGES, LIMITS, SUGGESTED_SKILLS, validateStep, type Draft, type StepErrors } from "./data";
+import { useCoachStatus } from "./CoachStatusProvider";
+import {
+  EMPTY_FORM,
+  errorTarget,
+  fromFields,
+  inputCeiling,
+  LIMITS,
+  mapServerErrors,
+  sameForm,
+  sentLinkIndexes,
+  skillError,
+  stepOf,
+  toFields,
+  validateDraft,
+  validateStep,
+  type DraftForm,
+  type ErrorKey,
+  type FieldErrors,
+} from "./data";
 import { ChoiceGroup, Chip, TagInput, TextField } from "./fields";
+import { discardStagedPhoto, PhotoField, useObjectUrls, useSavedPhotoUrl, type PhotoValue } from "./PhotoField";
 
 /**
- * Coach setup flow — UI-only exploratory implementation (Feature 002, before specification; approved by the
- * developer for stakeholder demos on 2026-12-09/10). The draft lives in the session-only CoachWorkspace context:
- * nothing is sent to the backend or written to browser storage, no file is uploaded, and completing setup grants no
- * role or capability. Once completed in this session, the page opens on the review step and acts as "My Coach
- * Profile". Steps, fields, limits and copy are proposals for stakeholder feedback, not approved business requirements.
+ * Coach onboarding (Feature 002, US1 and US2; contracts/ui-routes.md §4; FR-026 to FR-042, FR-100, FR-108).
+ *
+ * - The draft lives on the backend. This page holds only the values being edited, in memory (never Web Storage).
+ * - Introduction: "Get started" creates the draft. A draft resumes at the backend's `resume_step`.
+ * - Continue saves with `advance: true` and moves on only after a 200; on 422 the user stays, with errors focused
+ *   and announced. The wizard's Back keeps the values without a request. Save and exit says "saved" only after a 200.
+ * - Unsaved changes are registered with the NavigationBlocker, so every application-controlled navigation asks first.
+ * - 409 stale keeps the input and offers "Load latest version"; 404 (draft gone) re-reads the Coach state and follows
+ *   CoachGate; other 403 and 409 responses re-read it too (contracts §0.4).
+ * - Review shows every section with Edit, and Activate only when the backend says activation is available (FR-013).
+ *
+ * The prototype's fake completion, in-memory "completed" flag and unsaved welcome message are gone.
  */
 
 const STEPS: { title: string; short: string; intro: string }[] = [
-  {
-    title: "Professional profile",
-    short: "Profile",
-    intro: "Introduce yourself the way you'd like learners to see you.",
-  },
+  { title: "Professional profile", short: "Profile", intro: "Introduce yourself the way you'd like learners to see you." },
   {
     title: "Expertise and skills",
     short: "Expertise",
     intro: "Choose the areas you'd like to coach in and the subjects and skills you can share.",
   },
-  {
-    title: "Experience and qualifications",
-    short: "Experience",
-    intro: "Optional details that help learners understand your background.",
-  },
-  {
-    title: "Review and preview",
-    short: "Review",
-    intro: "Check your details and see how your Coach profile could look to learners.",
-  },
+  { title: "Experience and qualifications", short: "Experience", intro: "Optional details that help learners understand your background." },
+  { title: "Review and preview", short: "Review", intro: "Check your details and see how your Coach profile could look to learners." },
 ];
 
-/** Where focus goes when a step's validation fails, by error key. */
-const ERROR_TARGET: Record<keyof StepErrors, string> = {
-  photo: "co-photo",
-  headline: "co-headline",
-  bio: "co-bio",
-  languages: "co-languages",
-  categories: "co-categories",
-  skills: "co-skills",
-  links: "co-link-0",
+/** Error keys in on-screen order, for focus and the summary. */
+const ERROR_ORDER: ErrorKey[] = [
+  "photo",
+  "headline",
+  "introduction",
+  "languages",
+  "learningAreas",
+  "skills",
+  "experience",
+  "education",
+  "certifications",
+  "links",
+  "link0",
+  "link1",
+  "link2",
+];
+
+const ACTIVATION_UNAVAILABLE = "Coach activation isn't available yet. Your draft is saved and you can keep editing it.";
+
+type Action = "start" | "save" | "activate" | "discard";
+
+const OFFLINE: Record<Action, string> = {
+  start: "We couldn't start your Coach setup. Check your connection and try again.",
+  save: "We couldn't confirm whether your draft was saved. Your entries are still here; check your connection and try again.",
+  activate: "We couldn't confirm whether your Coach profile was activated. Check your connection and try again.",
+  discard: "We couldn't confirm whether your draft was discarded. Check your connection and try again.",
+};
+
+const FAILED: Record<Action, string> = {
+  start: "Something went wrong, and your Coach setup wasn't started. Please try again.",
+  save: "Something went wrong, and your draft wasn't saved. Please try again.",
+  activate: "Something went wrong, and your Coach profile wasn't activated. Please try again.",
+  discard: "Something went wrong, and your draft wasn't discarded. Please try again.",
 };
 
 const card = "rounded-[28px] bg-white ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)]";
 
-export function CoachOnboarding() {
+/** `/coach/onboarding`: the gate admits `none` and `draft` only. Keyed by account, so nothing carries across accounts. */
+export function CoachOnboardingPage() {
   const { user } = useAuth();
-  const router = useRouter();
-  const workspace = useCoachWorkspace();
-  const { draft, completed } = workspace;
-  // After setup, this page is "My Coach Profile": it opens on the review step with every step reachable.
-  const editing = completed;
-  const [phase, setPhase] = useState<"intro" | "steps" | "done">(completed ? "steps" : "intro");
-  const [step, setStep] = useState(completed ? STEPS.length - 1 : 0);
-  const [reached, setReached] = useState(completed ? STEPS.length - 1 : 0);
-  const [errors, setErrors] = useState<StepErrors>({});
-  // The summary appears after a blocked Continue and counts the errors still shown, so it shrinks as fields are
-  // corrected (each edit clears that field's error) and disappears when none remain.
-  const [summary, setSummary] = useState(false);
-  const remaining = Object.keys(errors).length;
-  const status = summary && remaining > 0 ? `${remaining === 1 ? "One item needs" : `${remaining} items need`} attention before you continue.` : "";
+  return <CoachGate page="onboarding">{(coach) => <CoachOnboarding key={user?.id ?? "signed-out"} coach={coach} />}</CoachGate>;
+}
+
+type Phase = "loading" | "intro" | "steps" | "error";
+type Busy = null | "start" | "continue" | "save" | "discard" | "activate" | "load";
+type SummaryKind = "continue" | "save" | "activate";
+type Notice = { text: string; tone: "success" | "error" };
+
+const withError = (prev: FieldErrors, key: ErrorKey, message: string | null): FieldErrors => {
+  const next = { ...prev };
+  if (message) next[key] = message;
+  else delete next[key];
+  return next;
+};
+
+export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
+  const auth = useAuth();
+  const coachStatus = useCoachStatus();
+  const { forceNavigate } = useNavigation();
+  const urls = useObjectUrls();
+
+  const [phase, setPhase] = useState<Phase>(coach.state === "draft" ? "loading" : "intro");
+  const [accountName, setAccountName] = useState<AccountName | null>(null);
+  const [progress, setProgress] = useState<number | undefined>(undefined);
+  const [savedPhoto, setSavedPhoto] = useState<PhotoRef | null>(null);
+  const [saved, setSaved] = useState<DraftForm>(EMPTY_FORM);
+  const [values, setValues] = useState<DraftForm>(EMPTY_FORM);
+  const [photo, setPhoto] = useState<PhotoValue>({ kind: "none" });
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [step, setStep] = useState(1);
+  const [reached, setReached] = useState(1);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [summary, setSummary] = useState<SummaryKind | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [busy, setBusy] = useState<Busy>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [introNotice, setIntroNotice] = useState("");
+  const [introError, setIntroError] = useState("");
+
+  const draftTokens = useRef<DraftTokens | null>(null);
+  const busyRef = useRef<Busy>(null);
+  const sequence = useRef(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const navigated = useRef(false);
+  const pendingFocus = useRef<string | null>(null);
+  const resumeOnMount = useRef(coach.state === "draft");
 
-  // After moving between screens, put keyboard and screen-reader focus on the new heading.
+  const savedUrl = useSavedPhotoUrl(savedPhoto?.id ?? null, urls);
+  const photoUrl = photo.kind === "staged" ? photo.preview : photo.kind === "saved" ? savedUrl : null;
+  const photoChanged = photo.kind === "staged" || (photo.kind === "none" && savedPhoto !== null);
+  const dirty = phase === "steps" && (photoChanged || !sameForm(values, saved));
+  const activationAvailable = coach.activation?.available === true;
+
+  useUnsavedChanges(dirty, { save: () => submit("save"), discard: resetToSaved });
+
+  // After moving between screens, focus goes to the new heading; after failed validation, to the first error.
   useEffect(() => {
-    if (navigated.current) headingRef.current?.focus();
-  }, [phase, step]);
+    if (pendingFocus.current) {
+      const target = document.getElementById(pendingFocus.current);
+      pendingFocus.current = null;
+      target?.focus();
+    } else if (navigated.current) {
+      navigated.current = false;
+      headingRef.current?.focus();
+    }
+  });
 
-  if (!user) return null;
-  const firstName = user.profile?.first_name ?? "";
-  const lastName = user.profile?.last_name ?? "";
+  function setBusyState(next: Busy) {
+    busyRef.current = next;
+    setBusy(next);
+  }
 
-  function clearErrors(keys: string[]) {
+  // ---- draft state -------------------------------------------------------------------------------------------
+
+  /** Takes a draft response. `sent` (after a save) keeps any input typed while the request was in flight. */
+  function applyDraft(data: OnboardingDraftData, mode: "resume" | "latest" | "saved", sent?: DraftForm) {
+    const d = data.draft;
+    draftTokens.current = { draft_id: d.draft_id, revision: d.revision };
+    setAccountName(data.account_name);
+    setProgress(d.progress);
+    setSavedPhoto(d.photo);
+    const form = fromFields(d.fields);
+    setSaved(form);
+    if (mode === "saved" && sent) setValues((current) => (sameForm(current, sent) ? form : current));
+    else setValues(form);
+    if (photo.kind === "staged") {
+      // After a save the staged photo is attached (or retired by the backend); otherwise it is discarded here.
+      if (mode !== "saved") discardStagedPhoto(photo.photo.id);
+      urls.revoke(photo.preview);
+    }
+    setPhoto(d.photo ? { kind: "saved", photo: d.photo } : { kind: "none" });
+    if (mode === "resume") {
+      setStep(d.resume_step);
+      setReached(d.resume_step);
+    } else if (mode === "latest") {
+      setStep((s) => Math.min(s, d.resume_step));
+      setReached(d.resume_step);
+    }
+    setErrors({});
+    setSummary(null);
+    setConflict(false);
+    setPhase("steps");
+  }
+
+  /** Back to the last saved values: Leave without saving (FR-108) discards only the unsaved changes. */
+  function resetToSaved() {
+    if (photo.kind === "staged") {
+      discardStagedPhoto(photo.photo.id);
+      urls.revoke(photo.preview);
+    }
+    setValues(saved);
+    setPhoto(savedPhoto ? { kind: "saved", photo: savedPhoto } : { kind: "none" });
+    setErrors({});
+    setSummary(null);
+  }
+
+  /** The introduction state (no draft), with an optional message. In-memory input is dropped, never saved. */
+  function toIntro(message: string) {
+    if (photo.kind === "staged") urls.revoke(photo.preview);
+    draftTokens.current = null;
+    setSaved(EMPTY_FORM);
+    setValues(EMPTY_FORM);
+    setPhoto({ kind: "none" });
+    setSavedPhoto(null);
+    setProgress(undefined);
+    setErrors({});
+    setSummary(null);
+    setConflict(false);
+    setNotice(null);
+    setStep(1);
+    setReached(1);
+    setIntroNotice(message);
+    navigated.current = true;
+    setPhase("intro");
+  }
+
+  /** Session or account check after a 401 or 403 (contracts §0.4). False when the Feature 001 handling takes over. */
+  async function stillAllowed(): Promise<boolean> {
+    const status = await auth.refresh();
+    if (status !== "authenticated") return false;
+    void coachStatus.refresh();
+    return true;
+  }
+
+  /** The draft was discarded or activated elsewhere (404): follow the backend-confirmed state (CoachGate). */
+  async function draftGone(message: string) {
+    const next = await coachStatus.refresh();
+    if (!next || next.state === "none" || next.state === "draft") toIntro(message);
+  }
+
+  async function load(mode: "resume" | "latest") {
+    const id = ++sequence.current;
+    if (mode === "latest") setBusyState("load");
+    try {
+      const { data } = await coachApi.getDraft();
+      if (id !== sequence.current) return;
+      if (mode === "latest") navigated.current = true;
+      applyDraft(data, mode);
+      if (mode === "latest") setNotice({ text: "The latest saved version of your draft is loaded.", tone: "success" });
+    } catch (error) {
+      if (id !== sequence.current) return;
+      if (error instanceof ApiError) {
+        if (error.status === 404) return void draftGone("");
+        if (error.status === 409) return void coachStatus.refresh();
+        if ((error.status === 401 || error.status === 403) && !(await stillAllowed())) return;
+      }
+      if (mode === "resume") setPhase("error");
+      else setNotice({ text: "We couldn't load the latest version. Check your connection and try again.", tone: "error" });
+    } finally {
+      if (mode === "latest") setBusyState(null);
+    }
+  }
+  const loadRef = useRef(load);
+  useEffect(() => {
+    loadRef.current = load;
+  });
+
+  // A saved draft resumes once, on arrival (FR-032).
+  useEffect(() => {
+    if (resumeOnMount.current) void loadRef.current("resume");
+  }, []);
+
+  // ---- editing -----------------------------------------------------------------------------------------------
+
+  function update(patch: Partial<DraftForm>) {
+    setValues((v) => ({ ...v, ...patch }));
+    setNotice((n) => (n?.tone === "success" ? null : n));
     setErrors((prev) => {
       const next = { ...prev };
-      for (const key of keys) delete next[(key === "photoUrl" ? "photo" : key) as keyof StepErrors];
+      for (const key of Object.keys(patch)) {
+        if (key === "links") for (const k of Object.keys(next)) if (k === "links" || k.startsWith("link")) delete next[k as ErrorKey];
+        delete next[key as ErrorKey];
+      }
       return next;
     });
   }
 
-  function update(patch: Partial<Draft>) {
-    workspace.update(patch);
-    clearErrors(Object.keys(patch));
+  function setFieldError(key: ErrorKey, message: string | null) {
+    setErrors((prev) => withError(prev, key, message));
   }
 
-  function setPhoto(url: string | null) {
-    workspace.setPhoto(url);
-    clearErrors(["photo"]);
-  }
-
-  function showErrors(at: number, found: StepErrors) {
-    navigated.current = false;
-    setStep(at);
+  /** Shows errors on the earliest step that has one, focuses its first field and summarizes them (ui-routes §8). */
+  function showErrors(found: FieldErrors, kind: SummaryKind) {
+    const keys = [...ERROR_ORDER.filter((k) => found[k]), ...(Object.keys(found) as ErrorKey[]).filter((k) => !ERROR_ORDER.includes(k))];
+    if (keys.length === 0) return;
+    const target = Math.min(...keys.map(stepOf));
+    const first = keys.find((k) => stepOf(k) === target) ?? keys[0];
+    pendingFocus.current = errorTarget(first);
+    setStep(target);
     setErrors(found);
-    setSummary(true);
-    const keys = Object.keys(found) as (keyof StepErrors)[];
-    requestAnimationFrame(() => document.getElementById(ERROR_TARGET[keys[0]])?.focus());
+    setSummary(kind);
   }
 
-  /** Moves to a step. Moving forward checks every step in between, so nothing is skipped. */
   function goTo(target: number) {
-    for (let s = step; s < target; s++) {
-      const found = validateStep(s, draft);
-      if (Object.keys(found).length > 0) return showErrors(s, found);
-    }
+    if (target === step || target < 1 || target > STEPS.length) return;
+    // Forward only to steps already reached and only without unsaved changes: Review always shows saved values.
+    if (target > step && (dirty || target > reached)) return;
     navigated.current = true;
     setErrors({});
-    setSummary(false);
+    setSummary(null);
     setStep(target);
-    setReached((r) => Math.max(r, target));
   }
 
-  function start() {
-    navigated.current = true;
-    setPhase("steps");
+  // ---- requests ----------------------------------------------------------------------------------------------
+
+  async function handleFailure(error: unknown, linkIndexes: number[], action: Action, kind: SummaryKind = "save") {
+    if (error instanceof NetworkError) {
+      if (action === "activate") void coachStatus.refresh();
+      setNotice({ text: OFFLINE[action], tone: "error" });
+      return;
+    }
+    if (!(error instanceof ApiError)) {
+      setNotice({ text: FAILED[action], tone: "error" });
+      return;
+    }
+    switch (error.status) {
+      case 422: {
+        const { fields, other } = mapServerErrors(error.body.errors, linkIndexes);
+        const hasFields = Object.keys(fields).length > 0;
+        if (hasFields) showErrors(fields, action === "activate" ? "activate" : kind);
+        if (other.length > 0 || !hasFields) {
+          setNotice({ text: other.join(" ") || error.body.message || "Some details couldn't be saved. Please check them and try again.", tone: "error" });
+        }
+        return;
+      }
+      case 409: {
+        void coachStatus.refresh();
+        const kind = coachConflict(error);
+        if (kind === "stale") return setConflict(true);
+        if (kind === "profile_exists") return; // CoachGate takes the Coach to the Dashboard.
+        if (kind === "photo") {
+          if (photo.kind === "staged") urls.revoke(photo.preview);
+          setPhoto(savedPhoto ? { kind: "saved", photo: savedPhoto } : { kind: "none" });
+          return showErrors({ photo: COACH_MESSAGES.photoUnusable }, "save");
+        }
+        setNotice({ text: error.body.message ?? FAILED[action], tone: "error" });
+        return;
+      }
+      case 404:
+        return void draftGone(
+          action === "discard" ? "This draft was already discarded." : "This draft was discarded in another tab or device, so your changes weren't saved.",
+        );
+      case 401:
+      case 403:
+        if (!(await stillAllowed())) return;
+        setNotice({ text: error.status === 403 ? (error.body.message ?? COACH_MESSAGES.capabilityDenied) : FAILED[action], tone: "error" });
+        return;
+      case 419:
+        setNotice({ text: SESSION_EXPIRED_MESSAGE, tone: "error" });
+        return;
+      case 429:
+        setNotice({ text: error.body.message ?? tooManyAttemptsMessage(error), tone: "error" });
+        return;
+      default:
+        setNotice({ text: FAILED[action], tone: "error" });
+    }
   }
 
-  function finish() {
-    if (editing) return router.push("/coach/dashboard");
-    workspace.complete();
-    navigated.current = true;
-    setPhase("done");
+  async function start() {
+    if (busyRef.current) return;
+    setBusyState("start");
+    setIntroError("");
+    setIntroNotice("");
+    try {
+      const { data } = await coachApi.startDraft();
+      navigated.current = true;
+      applyDraft(data, "resume");
+      void coachStatus.refresh();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        void coachStatus.refresh();
+        // A draft already exists (another tab or device): resume it. A profile: CoachGate redirects.
+        if (coachConflict(error) === "draft_exists") {
+          navigated.current = true;
+          await load("resume");
+        }
+        return;
+      }
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403) && !(await stillAllowed())) return;
+      if (error instanceof NetworkError) setIntroError(OFFLINE.start);
+      else if (error instanceof ApiError && (error.status === 403 || error.status === 429)) setIntroError(error.body.message ?? FAILED.start);
+      else if (error instanceof ApiError && error.status === 419) setIntroError(SESSION_EXPIRED_MESSAGE);
+      else setIntroError(FAILED.start);
+    } finally {
+      setBusyState(null);
+    }
   }
 
-  if (phase === "intro") return <Intro headingRef={headingRef} onStart={start} />;
+  /** Continue (`advance: true`, strict rules for this step) or a plain save (draft rules). True only after a 200. */
+  async function submit(kind: "continue" | "save"): Promise<boolean> {
+    const tokens = draftTokens.current;
+    if (busyRef.current || !tokens) return false;
+    if (photoBusy) {
+      setNotice({ text: "Wait for your photo to finish uploading, then try again.", tone: "error" });
+      return false;
+    }
+    const found = kind === "continue" && step <= 3 ? { ...validateDraft(values), ...validateStep(step, values, true) } : validateDraft(values);
+    if (Object.keys(found).length > 0) {
+      showErrors(found, kind);
+      return false;
+    }
 
-  if (phase === "done") {
+    const sent = values;
+    const linkIndexes = sentLinkIndexes(sent);
+    const body: DraftUpdate = { ...tokens, step, advance: kind === "continue", fields: toFields(sent) };
+    if (photo.kind === "staged") body.photo_id = photo.photo.id;
+    else if (photo.kind === "none" && savedPhoto) body.photo_id = null;
+
+    setBusyState(kind);
+    setNotice(null);
+    setConflict(false);
+    try {
+      const { message, data } = await coachApi.saveDraft(body);
+      applyDraft(data, "saved", sent);
+      if (kind === "continue") {
+        const next = data.draft.current_step;
+        navigated.current = true;
+        setStep(next);
+        setReached((r) => Math.max(r, next));
+      }
+      // "Saved" only after the backend confirmed it (FR-036).
+      setNotice({ text: message || "Draft saved.", tone: "success" });
+      return true;
+    } catch (error) {
+      await handleFailure(error, linkIndexes, "save", kind);
+      return false;
+    } finally {
+      setBusyState(null);
+    }
+  }
+
+  async function saveAndExit() {
+    if (!(await submit("save"))) return;
+    // Confirmed by a 200: Home announces it once (FR-036). Held in memory by CoachStatusProvider only.
+    coachStatus.flash({ page: "home", text: "Draft saved." });
+    forceNavigate("/home");
+  }
+
+  async function confirmDiscard() {
+    const tokens = draftTokens.current;
+    if (!tokens || busyRef.current) return;
+    setBusyState("discard");
+    try {
+      const { message } = await coachApi.discardDraft(tokens);
+      setDiscardOpen(false);
+      toIntro(message || "Draft discarded.");
+      void coachStatus.refresh();
+    } catch (error) {
+      setDiscardOpen(false);
+      await handleFailure(error, [], "discard");
+    } finally {
+      setBusyState(null);
+    }
+  }
+
+  /** Activation from Review (FR-038 to FR-042). Enabled only when the backend says it is available (FR-013). */
+  async function activate() {
+    if (!activationAvailable || busyRef.current) return;
+    if (dirty && !(await submit("save"))) return;
+    const tokens = draftTokens.current;
+    if (!tokens) return;
+    setBusyState("activate");
+    setNotice(null);
+    try {
+      const { message, data } = await coachApi.activate(tokens);
+      // The new Active state makes CoachGate go to /coach/dashboard (no dialog: nothing is unsaved).
+      coachStatus.apply(data, message || "Your Coach profile is set up.");
+    } catch (error) {
+      await handleFailure(error, sentLinkIndexes(values), "activate");
+    } finally {
+      setBusyState(null);
+    }
+  }
+
+  // ---- render ------------------------------------------------------------------------------------------------
+
+  if (phase === "loading") return <CoachSkeleton />;
+
+  if (phase === "error") {
     return (
-      <div className="rise grid w-full items-start gap-6 pb-16 pt-6 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
-        <section aria-labelledby="done-heading" className={`${card} p-6 sm:p-10`}>
-          <span aria-hidden="true" className="inline-flex size-14 items-center justify-center rounded-2xl bg-mint-soft/70 text-navy">
-            <Icon name="check" size={28} />
-          </span>
-          <h1
-            id="done-heading"
-            ref={headingRef}
-            tabIndex={-1}
-            className="mt-5 text-balance font-serif text-[32px] font-medium leading-[1.1] tracking-[-0.02em] text-navy sm:text-[40px]"
-          >
-            Welcome to your Coach workspace, <em className="font-semibold wrap-anywhere">{firstName}</em>
-          </h1>
-          <p className="mt-3 max-w-[560px] text-[16px] leading-[1.6] text-ink">
-            Your Coach setup is complete. Your dashboard walks you through what comes next, from creating your first
-            service to setting your availability.
+      <div className="mx-auto w-full max-w-[560px] px-5 py-16 text-center">
+        <div className={`${card} p-8`}>
+          <p role="alert" className="text-[16px] leading-[1.55] text-navy">
+            We couldn&apos;t load your Coach setup draft. Check your connection and try again.
           </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <Link href="/coach/dashboard" className="btn btn-primary gap-2">
-              Go to Coach Dashboard
-              <Icon name="arrowRight" size={18} className="arrow" />
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                navigated.current = true;
-                setPhase("steps");
-              }}
-              className="btn btn-secondary ring-1 ring-navy/10"
-            >
-              Review my profile
-            </button>
-          </div>
-        </section>
-        <CoachPreviewCard draft={draft} firstName={firstName} lastName={lastName} />
+          <button
+            type="button"
+            onClick={() => {
+              setPhase("loading");
+              void load("resume");
+            }}
+            className="btn btn-primary mt-6"
+          >
+            Try again
+          </button>
+        </div>
       </div>
     );
   }
 
-  const meta = STEPS[step];
-  const review = step === STEPS.length - 1;
+  if (phase === "intro") {
+    return <Intro headingRef={headingRef} onStart={() => void start()} starting={busy === "start"} notice={introNotice} error={introError} />;
+  }
+
+  const firstName = accountName?.first_name ?? auth.user?.profile?.first_name ?? "";
+  const lastName = accountName?.last_name ?? auth.user?.profile?.last_name ?? "";
+  const meta = STEPS[step - 1];
+  const review = step === STEPS.length;
+  const remaining = (Object.keys(errors) as ErrorKey[]).filter((k) => errors[k]);
+  const summaryText =
+    summary && remaining.length > 0
+      ? `${remaining.length === 1 ? "One item needs" : `${remaining.length} items need`} attention before you ${summary}.`
+      : "";
+  const working = busy !== null;
 
   return (
     <div className="w-full pb-16 pt-6 sm:pt-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink">{editing ? "My Coach Profile" : "Become a Coach"}</p>
+          <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink">Become a Coach</p>
           <p className="mt-1 text-[15px] text-ink">
-            Step {step + 1} of {STEPS.length} · <span className="font-semibold text-navy">{meta.title}</span>
+            Step {step} of {STEPS.length} · <span className="font-semibold text-navy">{meta.title}</span>
           </p>
+          {progress !== undefined && <p className="mt-1 text-[13px] text-ink">Draft progress: {progress}%</p>}
         </div>
-        <Link
-          href={editing ? "/coach/dashboard" : "/home"}
-          className="rounded-full! px-3 py-2 text-[14px] font-semibold text-navy/75 hover:bg-navy/5 hover:text-navy"
-        >
-          {editing ? "Back to Overview" : "Exit setup"}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => !working && setDiscardOpen(true)}
+            aria-disabled={working || undefined}
+            className="rounded-full! px-3 py-2 text-[14px] font-semibold text-navy/75 hover:bg-navy/5 hover:text-navy aria-disabled:cursor-not-allowed"
+          >
+            Discard draft
+          </button>
+          <button
+            type="button"
+            onClick={() => void saveAndExit()}
+            aria-disabled={working || undefined}
+            className="btn btn-secondary ring-1 ring-navy/10 aria-disabled:cursor-progress aria-disabled:opacity-80"
+          >
+            {busy === "save" ? "Saving…" : "Save and exit"}
+          </button>
+        </div>
       </div>
 
-      <Stepper step={step} reached={reached} onSelect={goTo} />
+      <Stepper step={step} canSelect={(i) => i !== step && (i < step || (i <= reached && !dirty))} onSelect={goTo} />
 
       <div className={`mt-6 grid items-start gap-6 ${review ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]"}`}>
         <section aria-labelledby="step-heading" className={`${card} p-5 sm:p-8`}>
@@ -216,47 +596,117 @@ export function CoachOnboarding() {
           <form
             noValidate
             aria-labelledby="step-heading"
+            aria-busy={working || undefined}
             onSubmit={(e) => {
               e.preventDefault();
-              if (review) finish();
-              else goTo(step + 1);
+              if (review) void activate();
+              else void submit("continue");
             }}
             className="mt-7"
           >
-            {step === 0 && (
-              <ProfileStep draft={draft} errors={errors} update={update} setPhoto={setPhoto} firstName={firstName} lastName={lastName} onPhotoError={(m) => setErrors((e) => ({ ...e, photo: m }))} />
+            {step === 1 && (
+              <ProfileStep values={values} errors={errors} update={update} firstName={firstName} lastName={lastName}>
+                <PhotoField
+                  value={photo}
+                  saved={savedPhoto}
+                  savedUrl={savedUrl}
+                  urls={urls}
+                  onChange={(next) => {
+                    setPhoto(next);
+                    setNotice((n) => (n?.tone === "success" ? null : n));
+                  }}
+                  error={errors.photo}
+                  onError={(message) => setFieldError("photo", message)}
+                  onBusyChange={setPhotoBusy}
+                  onAccessProblem={() => void stillAllowed()}
+                  initials={initials(firstName, lastName)}
+                />
+              </ProfileStep>
             )}
-            {step === 1 && <ExpertiseStep draft={draft} errors={errors} update={update} />}
-            {step === 2 && <ExperienceStep draft={draft} errors={errors} update={update} />}
-            {step === 3 && <ReviewStep draft={draft} onEdit={goTo} />}
+            {step === 2 && <ExpertiseStep values={values} errors={errors} update={update} setFieldError={setFieldError} />}
+            {step === 3 && <ExperienceStep values={values} errors={errors} update={update} />}
+            {step === 4 && <ReviewStep values={values} hasPhoto={photo.kind !== "none"} onEdit={goTo} />}
 
-            <div role="status" className={status ? "mt-6" : undefined}>
-              {status && (
-                <p className="flex items-start gap-2.5 rounded-2xl bg-sky-pale/70 px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-sky/60">
-                  <Icon name="info" size={18} className="mt-px shrink-0" />
-                  {status}
+            <div role="status" className={summaryText || conflict || notice ? "mt-6 grid gap-3" : undefined}>
+              {summaryText && (
+                <div className="rounded-2xl bg-sky-pale/70 px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-sky/60">
+                  <p className="flex items-start gap-2.5 font-medium">
+                    <Icon name="info" size={18} className="mt-px shrink-0" />
+                    {summaryText}
+                  </p>
+                  <ul className="mt-2 grid list-disc gap-1 pl-10">
+                    {remaining.map((k) => (
+                      <li key={k}>{errors[k]}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {conflict && (
+                <div className="rounded-2xl bg-white px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-error/40">
+                  <p className="font-semibold text-error">This draft was changed in another tab or device.</p>
+                  <p className="mt-1">Your entries are still here. Loading the latest version replaces the changes you haven&apos;t saved.</p>
+                  <button
+                    type="button"
+                    onClick={() => !working && void load("latest")}
+                    aria-disabled={working || undefined}
+                    className="btn btn-secondary mt-3 ring-1 ring-navy/15 aria-disabled:cursor-progress"
+                  >
+                    {busy === "load" ? "Loading…" : "Load latest version"}
+                  </button>
+                </div>
+              )}
+              {notice && (
+                <p
+                  className={`flex items-start gap-2.5 rounded-2xl px-4 py-3 text-[14px] font-medium leading-snug text-navy ring-1 ${
+                    notice.tone === "success" ? "bg-mint/15 ring-mint/50" : "bg-white ring-error/40"
+                  }`}
+                >
+                  <Icon name={notice.tone === "success" ? "check" : "info"} size={18} className="mt-px shrink-0" />
+                  {notice.text}
                 </p>
               )}
             </div>
 
+            {review && (
+              <div className="mt-6 grid gap-3">
+                <p className="text-[14px] leading-snug text-ink">
+                  Activating sets up your private Coach profile from your saved draft. It isn&apos;t published, and it
+                  doesn&apos;t verify your identity or qualifications.
+                </p>
+                {!activationAvailable && (
+                  <p id="co-activate-note" className="flex items-start gap-2.5 rounded-2xl bg-canvas px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-navy/8">
+                    <Icon name="info" size={18} className="mt-px shrink-0" />
+                    {ACTIVATION_UNAVAILABLE}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="mt-8 flex flex-col-reverse gap-3 border-t border-navy/8 pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <button
-                type="button"
-                onClick={() => {
-                  if (step === 0) {
-                    navigated.current = true;
-                    setPhase("intro");
-                  } else goTo(step - 1);
-                }}
-                className="btn btn-secondary ring-1 ring-navy/10"
-              >
-                <Icon name="chevronLeft" size={18} />
-                {step === 0 ? "Introduction" : "Back"}
-              </button>
-              <button type="submit" className="btn btn-primary">
-                {review ? (editing ? "Done" : "Complete setup") : `Continue to ${STEPS[step + 1].short}`}
-                <Icon name={review ? "check" : "arrowRight"} size={18} className={review ? undefined : "arrow"} />
-              </button>
+              {step > 1 ? (
+                <button type="button" onClick={() => goTo(step - 1)} className="btn btn-secondary ring-1 ring-navy/10">
+                  <Icon name="chevronLeft" size={18} />
+                  Back
+                </button>
+              ) : (
+                <span aria-hidden="true" />
+              )}
+              {review ? (
+                <button
+                  type="submit"
+                  aria-disabled={!activationAvailable || working || undefined}
+                  aria-describedby={!activationAvailable ? "co-activate-note" : undefined}
+                  className={`btn btn-primary ${activationAvailable ? "aria-disabled:cursor-progress aria-disabled:opacity-80" : "cursor-not-allowed opacity-55"}`}
+                >
+                  {busy === "activate" ? "Activating…" : "Activate Coach profile"}
+                  <Icon name="check" size={18} />
+                </button>
+              ) : (
+                <button type="submit" aria-disabled={working || undefined} className="btn btn-primary aria-disabled:cursor-progress aria-disabled:opacity-80">
+                  {busy === "continue" ? "Saving…" : `Continue to ${STEPS[step].short}`}
+                  <Icon name="arrowRight" size={18} className="arrow" />
+                </button>
+              )}
             </div>
           </form>
         </section>
@@ -265,10 +715,25 @@ export function CoachOnboarding() {
           <p className="mb-3 flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink">
             {review ? "Your Coach profile preview" : "Live preview"}
           </p>
-          <CoachPreviewCard draft={draft} firstName={firstName} lastName={lastName} compact={!review} />
-          <p className="mt-3 text-[13px] leading-snug text-ink">How your Coach profile could appear to learners.</p>
+          <CoachPreviewCard form={values} photoUrl={photoUrl} firstName={firstName} lastName={lastName} compact={!review} />
+          <p className="mt-3 text-[13px] leading-snug text-ink">How your Coach profile could appear to learners. It isn&apos;t published.</p>
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={discardOpen}
+        title="Discard your draft?"
+        description={
+          <p>This deletes your saved Coach setup draft and any photo added to it. You can start again later, but this can&apos;t be undone.</p>
+        }
+        cancelLabel="Keep draft"
+        confirmLabel="Discard draft"
+        busy={busy === "discard"}
+        busyLabel="Discarding…"
+        destructive
+        onCancel={() => setDiscardOpen(false)}
+        onConfirm={() => void confirmDiscard()}
+      />
     </div>
   );
 }
@@ -297,9 +762,41 @@ const VALUES: { title: string; body: string; icon: IconName; tint: string }[] = 
   },
 ];
 
-function Intro({ headingRef, onStart }: { headingRef: React.RefObject<HTMLHeadingElement | null>; onStart: () => void }) {
+function Intro({
+  headingRef,
+  onStart,
+  starting,
+  notice,
+  error,
+}: {
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  onStart: () => void;
+  starting: boolean;
+  notice: string;
+  error: string;
+}) {
+  const startButton = (className: string) => (
+    <button type="button" onClick={onStart} aria-disabled={starting || undefined} className={`${className} aria-disabled:cursor-progress aria-disabled:opacity-80`}>
+      {starting ? "Starting…" : "Get started"}
+      <Icon name="arrowRight" size={18} className="arrow" />
+    </button>
+  );
+
   return (
     <div className="rise w-full pb-16 pt-6 sm:pt-8">
+      <div role="status" className={notice || error ? "mb-6" : undefined}>
+        {(notice || error) && (
+          <p
+            className={`flex items-start gap-2.5 rounded-2xl px-4 py-3 text-[14px] font-medium leading-snug text-navy ring-1 ${
+              error ? "bg-white ring-error/40" : "bg-sky-pale/70 ring-sky/60"
+            }`}
+          >
+            <Icon name="info" size={18} className="mt-px shrink-0" />
+            {error || notice}
+          </p>
+        )}
+      </div>
+
       <section aria-labelledby="intro-heading" className="relative overflow-hidden rounded-[28px] bg-navy px-6 py-9 text-white sm:px-10 sm:py-12">
         <IntroArt />
         <div className="relative max-w-[600px]">
@@ -320,11 +817,8 @@ function Intro({ headingRef, onStart }: { headingRef: React.RefObject<HTMLHeadin
             hobbies. Set up a coaching profile that shows learners who you are and how you can help.
           </p>
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
-            <button type="button" onClick={onStart} className="btn btn-secondary gap-2 self-start focus-visible:outline-sky!">
-              Get started
-              <Icon name="arrowRight" size={18} className="arrow" />
-            </button>
-            <p className="text-[14px] text-white/75">Four short steps · review everything before you finish</p>
+            {startButton("btn btn-secondary gap-2 self-start focus-visible:outline-sky!")}
+            <p className="text-[14px] text-white/75">Four short steps · your draft is saved as you go</p>
           </div>
         </div>
       </section>
@@ -359,11 +853,8 @@ function Intro({ headingRef, onStart }: { headingRef: React.RefObject<HTMLHeadin
           ))}
         </ol>
         <div className="mt-7 flex flex-col gap-4 border-t border-navy/8 pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[14px] leading-snug text-ink">You can go back and edit any step before you finish.</p>
-          <button type="button" onClick={onStart} className="btn btn-primary gap-2 self-start sm:self-auto">
-            Get started
-            <Icon name="arrowRight" size={18} className="arrow" />
-          </button>
+          <p className="text-[14px] leading-snug text-ink">You can save and exit at any step, and review everything before you activate.</p>
+          {startButton("btn btn-primary gap-2 self-start sm:self-auto")}
         </div>
       </section>
     </div>
@@ -383,38 +874,38 @@ function IntroArt() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Progress
+// Progress (steps, not saved progress; "Draft progress" above comes from the backend)
 
-function Stepper({ step, reached, onSelect }: { step: number; reached: number; onSelect: (i: number) => void }) {
+function Stepper({ step, canSelect, onSelect }: { step: number; canSelect: (i: number) => boolean; onSelect: (i: number) => void }) {
   return (
-    <nav aria-label="Onboarding progress" className="mt-5">
+    <nav aria-label="Onboarding steps" className="mt-5">
       <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-navy/8 sm:hidden">
-        <div className="h-full rounded-full bg-navy transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
+        <div className="h-full rounded-full bg-navy transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(step / STEPS.length) * 100}%` }} />
       </div>
       <ol className="hidden gap-2 sm:grid sm:grid-cols-4">
-        {STEPS.map(({ title }, i) => {
+        {STEPS.map(({ title }, index) => {
+          const i = index + 1;
           const current = i === step;
-          const done = i < step || (i <= reached && i !== step);
-          const reachable = i <= reached && !current;
+          const before = i < step;
           const content = (
             <>
               <span
                 aria-hidden="true"
                 className={`inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold transition-colors ${
-                  current ? "bg-navy text-white" : done ? "bg-mint-soft text-navy" : "bg-white text-ink ring-1 ring-navy/20"
+                  current ? "bg-navy text-white" : before ? "bg-mint-soft text-navy" : "bg-white text-ink ring-1 ring-navy/20"
                 }`}
               >
-                {done ? <Icon name="check" size={16} /> : i + 1}
+                {i}
               </span>
               <span className={`min-w-0 text-left text-[14px] leading-tight ${current ? "font-semibold text-navy" : "font-medium text-ink"}`}>
                 {title}
-                <span className="sr-only">{current ? " (current step)" : done ? " (visited)" : " (not started)"}</span>
+                <span className="sr-only">{current ? " (current step)" : ""}</span>
               </span>
             </>
           );
           return (
-            <li key={title} className={`relative rounded-2xl border-t-[3px] pt-3 ${current ? "border-navy" : done ? "border-mint" : "border-navy/10"}`}>
-              {reachable ? (
+            <li key={title} className={`relative rounded-2xl border-t-[3px] pt-3 ${current ? "border-navy" : before ? "border-mint" : "border-navy/10"}`}>
+              {canSelect(i) ? (
                 <button type="button" onClick={() => onSelect(i)} className="flex w-full items-center gap-2.5 rounded-xl! py-1 pr-2 hover:bg-navy/5">
                   {content}
                 </button>
@@ -434,17 +925,16 @@ function Stepper({ step, reached, onSelect }: { step: number; reached: number; o
 // ---------------------------------------------------------------------------------------------------------------
 // Step 1 — Professional profile
 
-type StepProps = { draft: Draft; errors: StepErrors; update: (patch: Partial<Draft>) => void };
+type StepProps = { values: DraftForm; errors: FieldErrors; update: (patch: Partial<DraftForm>) => void };
 
 function ProfileStep({
-  draft,
+  values,
   errors,
   update,
-  setPhoto,
-  onPhotoError,
   firstName,
   lastName,
-}: StepProps & { setPhoto: (url: string | null) => void; onPhotoError: (message: string) => void; firstName: string; lastName: string }) {
+  children,
+}: StepProps & { firstName: string; lastName: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-7">
       <div className="flex flex-col gap-4 rounded-2xl bg-canvas p-4 ring-1 ring-navy/8 sm:flex-row sm:items-center sm:justify-between">
@@ -455,101 +945,51 @@ function ProfileStep({
           </p>
           <p className="mt-0.5 text-[13px] leading-snug text-ink">Your Coach profile uses your account name. You can change it in My Profile.</p>
         </div>
-        <Link href="/dashboard/profile" className="shrink-0 self-start rounded-full! px-3 py-2 text-[14px] font-semibold text-navy underline-offset-4 hover:underline sm:self-center">
+        <GuardedLink
+          href="/dashboard/profile"
+          className="shrink-0 self-start rounded-full! px-3 py-2 text-[14px] font-semibold text-navy underline-offset-4 hover:underline sm:self-center"
+        >
           Go to My Profile
-        </Link>
+        </GuardedLink>
       </div>
 
-      <div>
-        <p className="text-[14px] font-semibold text-navy" id="co-photo-label">
-          Profile photo (optional)
-        </p>
-        <div className="mt-3 flex items-center gap-5">
-          <span className="inline-flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-pale text-[24px] font-semibold text-navy ring-1 ring-navy/10">
-            {draft.photoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.photoUrl} alt="Your selected profile photo" className="size-full object-cover" />
-            ) : (
-              <span aria-hidden="true">{initials(firstName, lastName) || <Icon name="camera" />}</span>
-            )}
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              id="co-photo"
-              type="file"
-              accept="image/*"
-              aria-labelledby="co-photo-label co-photo-button"
-              aria-describedby={`co-photo-hint${errors.photo ? " co-photo-error" : ""}`}
-              className="peer sr-only"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                if (!file.type.startsWith("image/")) return onPhotoError("Choose an image file, such as a JPG or PNG.");
-                setPhoto(URL.createObjectURL(file));
-              }}
-            />
-            <label
-              id="co-photo-button"
-              htmlFor="co-photo"
-              className="btn btn-secondary cursor-pointer ring-1 ring-navy/15 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-navy"
-            >
-              <Icon name="camera" size={18} />
-              {draft.photoUrl ? "Change photo" : "Choose photo"}
-            </label>
-            {draft.photoUrl && (
-              <button type="button" onClick={() => setPhoto(null)} className="btn px-4 text-navy underline-offset-4 hover:underline">
-                Remove
-              </button>
-            )}
-          </div>
-        </div>
-        <p id="co-photo-hint" className="mt-2 text-[13px] leading-snug text-ink">
-          A clear, friendly photo of your face works best. JPG or PNG.
-        </p>
-        {errors.photo && (
-          <p id="co-photo-error" className="mt-2 text-[13px] font-medium text-error">
-            <span className="sr-only">Error: </span>
-            {errors.photo}
-          </p>
-        )}
-      </div>
+      {children}
 
       <TextField
         id="co-headline"
         label="Professional headline"
-        value={draft.headline}
+        value={values.headline}
         onChange={(headline) => update({ headline })}
         error={errors.headline}
-        maxLength={LIMITS.headline + 20}
+        maxLength={inputCeiling(LIMITS.headline)}
         count={LIMITS.headline}
         placeholder="e.g. Math coach helping high school students build confidence"
-        hint="One line that sums up what you coach."
+        hint={`One line that sums up what you coach (${LIMITS.headlineMin} to ${LIMITS.headline} characters).`}
       />
 
       <TextField
-        id="co-bio"
+        id="co-introduction"
         label="Professional introduction"
         multiline
         rows={5}
-        value={draft.bio}
-        onChange={(bio) => update({ bio })}
-        error={errors.bio}
-        maxLength={LIMITS.bio + 100}
-        count={LIMITS.bio}
-        hint="Who you are, what you coach and how you like to teach."
+        value={values.introduction}
+        onChange={(introduction) => update({ introduction })}
+        error={errors.introduction}
+        maxLength={inputCeiling(LIMITS.introduction)}
+        count={LIMITS.introduction}
+        hint={`Who you are, what you coach and how you like to teach (${LIMITS.introductionMin} to ${LIMITS.introduction} characters).`}
       />
 
       <ChoiceGroup id="co-languages" legend="Languages you can coach in" hint="Choose all that apply." error={errors.languages}>
-        {LANGUAGES.map((lang) => {
-          const selected = draft.languages.includes(lang);
+        {LANGUAGES.map(({ code, label }) => {
+          const selected = values.languages.includes(code);
           return (
             <Chip
-              key={lang}
+              key={code}
               selected={selected}
-              onToggle={() => update({ languages: selected ? draft.languages.filter((l) => l !== lang) : [...draft.languages, lang] })}
+              onToggle={() => update({ languages: selected ? values.languages.filter((l) => l !== code) : [...values.languages, code] })}
             >
-              {lang}
+              {label}
             </Chip>
           );
         })}
@@ -561,48 +1001,51 @@ function ProfileStep({
 // ---------------------------------------------------------------------------------------------------------------
 // Step 2 — Expertise and skills
 
-function ExpertiseStep({ draft, errors, update }: StepProps) {
-  const has = (skill: string) => draft.skills.some((s) => s.toLocaleLowerCase() === skill.toLocaleLowerCase());
-  const full = draft.skills.length >= LIMITS.skills;
-  const suggestions = draft.categories.flatMap((c) => SUGGESTED_SKILLS[c] ?? []).filter((s, i, all) => all.indexOf(s) === i);
+function ExpertiseStep({ values, errors, update, setFieldError }: StepProps & { setFieldError: (key: ErrorKey, message: string | null) => void }) {
+  const has = (skill: string) => values.skills.some((s) => skillKey(s) === skillKey(skill));
+  const full = values.skills.length >= LIMITS.skills;
+  const suggestions = values.learningAreas.flatMap((c) => SUGGESTED_SKILLS[c] ?? []).filter((s, i, all) => all.indexOf(s) === i);
 
-  const addSkill = (skill: string) => {
-    if (has(skill) || full) return;
-    update({ skills: [...draft.skills, skill] });
+  const addSkill = (skill: string): string | null => {
+    const problem = skillError(skill, values.skills);
+    if (problem) return problem;
+    update({ skills: [...values.skills, skill] });
+    return null;
   };
-  const removeSkill = (skill: string) => update({ skills: draft.skills.filter((s) => s !== skill) });
+  const removeSkill = (skill: string) => update({ skills: values.skills.filter((s) => s !== skill) });
 
   return (
     <div className="grid gap-8">
       <fieldset
-        id="co-categories"
+        id="co-learning-areas"
         tabIndex={-1}
-        aria-describedby={`co-categories-hint${errors.categories ? " co-categories-error" : ""}`}
+        aria-describedby={`co-learning-areas-hint${errors.learningAreas ? " co-learning-areas-error" : ""}`}
         className="rounded-lg outline-offset-4"
       >
         <legend className="text-[14px] font-semibold text-navy">Learning areas</legend>
-        <p id="co-categories-hint" className="mt-1 text-[13px] leading-snug text-ink">
+        <p id="co-learning-areas-hint" className="mt-1 text-[13px] leading-snug text-ink">
           Choose one or more areas you&apos;d like to coach in.
         </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {AREAS.map(({ label, blurb, icon, tint }) => {
-            const selected = draft.categories.includes(label);
+          {LEARNING_AREAS.map(({ code, label }) => {
+            const area = AREAS.find((a) => a.label === label);
+            const selected = values.learningAreas.includes(code);
             return (
               <button
-                key={label}
+                key={code}
                 type="button"
                 aria-pressed={selected}
-                onClick={() => update({ categories: selected ? draft.categories.filter((c) => c !== label) : [...draft.categories, label] })}
+                onClick={() => update({ learningAreas: selected ? values.learningAreas.filter((c) => c !== code) : [...values.learningAreas, code] })}
                 className={`relative flex items-start gap-3.5 rounded-2xl! p-4 text-left transition-[box-shadow,background-color] duration-150 ${
                   selected ? "bg-sky-pale/45 ring-2 ring-navy" : "bg-white ring-1 ring-navy/12 hover:bg-canvas hover:ring-navy/30"
                 }`}
               >
-                <span aria-hidden="true" className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${tint}`}>
-                  <Icon name={icon} size={20} />
+                <span aria-hidden="true" className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${area?.tint ?? "bg-sky-pale text-navy"}`}>
+                  <Icon name={area?.icon ?? "academics"} size={20} />
                 </span>
                 <span className="min-w-0 pr-6">
                   <span className="block text-[15px] font-semibold text-navy">{label}</span>
-                  <span className="mt-0.5 block text-[13px] leading-snug text-ink">{blurb}</span>
+                  {area && <span className="mt-0.5 block text-[13px] leading-snug text-ink">{area.blurb}</span>}
                 </span>
                 <span
                   aria-hidden="true"
@@ -616,10 +1059,10 @@ function ExpertiseStep({ draft, errors, update }: StepProps) {
             );
           })}
         </div>
-        {errors.categories && (
-          <p id="co-categories-error" className="mt-2 text-[13px] font-medium text-error">
+        {errors.learningAreas && (
+          <p id="co-learning-areas-error" className="mt-2 text-[13px] font-medium text-error">
             <span className="sr-only">Error: </span>
-            {errors.categories}
+            {errors.learningAreas}
           </p>
         )}
       </fieldset>
@@ -627,34 +1070,48 @@ function ExpertiseStep({ draft, errors, update }: StepProps) {
       <ChoiceGroup
         id="co-skills"
         legend="Suggested subjects and skills"
-        hint={draft.categories.length ? "Select any that fit, or add your own below." : "Choose a learning area above to see suggestions."}
+        hint={values.learningAreas.length ? "Select any that fit, or add your own below." : "Choose a learning area above to see suggestions."}
         error={errors.skills}
       >
         {suggestions.map((s) => (
-          <Chip key={s} selected={has(s)} onToggle={() => (has(s) ? removeSkill(draft.skills.find((x) => x.toLocaleLowerCase() === s.toLocaleLowerCase())!) : addSkill(s))}>
+          <Chip
+            key={s}
+            selected={has(s)}
+            onToggle={() => {
+              if (has(s)) return removeSkill(values.skills.find((x) => skillKey(x) === skillKey(s))!);
+              setFieldError("skills", addSkill(s));
+            }}
+          >
             {s}
           </Chip>
         ))}
       </ChoiceGroup>
 
-      <TagInput id="co-skill-input" label="Add your own subject or skill" onAdd={addSkill} disabled={full} maxLength={LIMITS.skill} />
+      <TagInput
+        id="co-skill-input"
+        label="Add your own subject or skill"
+        hint={full ? `You've added ${LIMITS.skills} skills, the most you can add.` : `Each skill ${LIMITS.skillMin} to ${LIMITS.skill} characters.`}
+        onAdd={addSkill}
+        disabled={full}
+        maxLength={inputCeiling(LIMITS.skill)}
+      />
 
       <div>
         <h2 className="flex items-baseline justify-between text-[14px] font-semibold text-navy">
           Your subjects and skills
           <span className="text-[13px] font-medium tabular-nums text-ink">
-            {draft.skills.length}/{LIMITS.skills}
+            {values.skills.length}/{LIMITS.skills}
           </span>
         </h2>
-        {draft.skills.length === 0 ? (
+        {values.skills.length === 0 ? (
           <p className="mt-2 rounded-2xl border border-dashed border-navy/20 px-4 py-4 text-[14px] text-ink">
             Nothing added yet. Selected and added skills appear here.
           </p>
         ) : (
           <ul aria-label="Selected subjects and skills" className="mt-3 flex flex-wrap gap-2">
-            {draft.skills.map((s) => (
-              <li key={s} className="inline-flex min-h-10 items-center gap-1 rounded-full bg-navy pl-4 pr-1 text-[14px] font-medium text-white">
-                {s}
+            {values.skills.map((s) => (
+              <li key={s} className="inline-flex min-h-10 max-w-full items-center gap-1 rounded-full bg-navy pl-4 pr-1 text-[14px] font-medium text-white">
+                <span className="min-w-0 wrap-anywhere">{s}</span>
                 <button
                   type="button"
                   aria-label={`Remove ${s}`}
@@ -662,7 +1119,7 @@ function ExpertiseStep({ draft, errors, update }: StepProps) {
                     removeSkill(s);
                     document.getElementById("co-skill-input")?.focus();
                   }}
-                  className="inline-flex size-8 items-center justify-center rounded-full! text-white/80 hover:bg-white/15 hover:text-white focus-visible:outline-sky!"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full! text-white/80 hover:bg-white/15 hover:text-white focus-visible:outline-sky!"
                 >
                   <Icon name="close" size={16} />
                 </button>
@@ -676,18 +1133,23 @@ function ExpertiseStep({ draft, errors, update }: StepProps) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Step 3 — Experience and qualifications (all optional)
+// Step 3 — Experience and qualifications (all optional, self-reported)
 
-function ExperienceStep({ draft, errors, update }: StepProps) {
-  const setLink = (i: number, value: string) => update({ links: draft.links.map((l, j) => (j === i ? value : l)) });
+function ExperienceStep({ values, errors, update }: StepProps) {
+  const setLink = (i: number, value: string) => update({ links: values.links.map((l, j) => (j === i ? value : l)) });
+  const inputClass = (bad: boolean) =>
+    `h-12 w-full rounded-full! border bg-white pl-11 pr-5 text-[15px] text-navy caret-navy outline-transparent! transition-[border-color,box-shadow] duration-150 placeholder:text-ink/80 ${
+      bad ? "border-error focus:shadow-[inset_0_0_0_1px_var(--color-error)]" : "border-navy/55 hover:border-navy/80 focus:border-navy focus:shadow-[inset_0_0_0_1px_var(--color-navy)]"
+    }`;
 
   return (
     <div className="grid gap-7">
       <p className="flex items-start gap-2.5 rounded-2xl bg-canvas px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-navy/8">
         <Icon name="info" size={18} className="mt-px shrink-0" />
         <span>
-          Everything here is optional. Formal qualifications aren&apos;t needed to share every kind of skill. Please
-          don&apos;t enter ID numbers, licence numbers or other personal documents.
+          Everything here is optional and self-reported: BrightPath doesn&apos;t verify it. Formal qualifications aren&apos;t
+          needed to share every kind of skill. Please don&apos;t enter ID numbers, licence numbers or other personal
+          documents.
         </span>
       </p>
 
@@ -696,9 +1158,10 @@ function ExperienceStep({ draft, errors, update }: StepProps) {
         label="Relevant experience (optional)"
         multiline
         rows={4}
-        value={draft.experience}
+        value={values.experience}
         onChange={(experience) => update({ experience })}
-        maxLength={LIMITS.experience + 50}
+        error={errors.experience}
+        maxLength={inputCeiling(LIMITS.experience)}
         count={LIMITS.experience}
         placeholder="e.g. Four years teaching Grade 10 math; weekend reading volunteer"
         hint="Teaching, coaching, mentoring or professional work related to what you coach."
@@ -709,9 +1172,10 @@ function ExperienceStep({ draft, errors, update }: StepProps) {
         label="Education (optional)"
         multiline
         rows={2}
-        value={draft.education}
+        value={values.education}
         onChange={(education) => update({ education })}
-        maxLength={LIMITS.education + 50}
+        error={errors.education}
+        maxLength={inputCeiling(LIMITS.education)}
         count={LIMITS.education}
         placeholder="e.g. BS Mathematics"
       />
@@ -721,55 +1185,65 @@ function ExperienceStep({ draft, errors, update }: StepProps) {
         label="Certifications and qualifications (optional)"
         multiline
         rows={3}
-        value={draft.certifications}
+        value={values.certifications}
         onChange={(certifications) => update({ certifications })}
-        maxLength={LIMITS.certifications + 50}
+        error={errors.certifications}
+        maxLength={inputCeiling(LIMITS.certifications)}
         count={LIMITS.certifications}
         placeholder="e.g. TESOL certificate"
         hint="List names only. No documents are needed."
       />
 
-      <fieldset aria-describedby={`co-links-hint${errors.links ? " co-links-error" : ""}`}>
+      <fieldset id="co-links" tabIndex={-1} aria-describedby={`co-links-hint${errors.links ? " co-links-error" : ""}`} className="rounded-lg outline-offset-4">
         <legend className="text-[14px] font-semibold text-navy">Portfolio or professional links (optional)</legend>
         <p id="co-links-hint" className="mt-1 text-[13px] leading-snug text-ink">
-          Up to {LIMITS.links} links, such as a portfolio, website or professional profile.
+          Up to {LIMITS.links} links starting with http:// or https://, such as a portfolio, website or professional profile.
         </p>
         <ul className="mt-3 grid gap-2.5">
-          {draft.links.map((link, i) => (
-            <li key={i} className="flex items-center gap-2">
-              <label htmlFor={`co-link-${i}`} className="sr-only">
-                Link {i + 1}
-              </label>
-              <span className="relative min-w-0 flex-1">
-                <Icon name="link" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink" />
-                <input
-                  id={`co-link-${i}`}
-                  type="url"
-                  inputMode="url"
-                  spellCheck={false}
-                  value={link}
-                  placeholder="https://"
-                  onChange={(e) => setLink(i, e.target.value)}
-                  aria-invalid={errors.links ? true : undefined}
-                  className={`h-12 w-full rounded-full! border bg-white pl-11 pr-5 text-[15px] text-navy caret-navy outline-transparent! transition-[border-color,box-shadow] duration-150 placeholder:text-ink/80 ${
-                    errors.links
-                      ? "border-error focus:shadow-[inset_0_0_0_1px_var(--color-error)]"
-                      : "border-navy/55 hover:border-navy/80 focus:border-navy focus:shadow-[inset_0_0_0_1px_var(--color-navy)]"
-                  }`}
-                />
-              </span>
-              {draft.links.length > 1 && (
-                <button
-                  type="button"
-                  aria-label={`Remove link ${i + 1}`}
-                  onClick={() => update({ links: draft.links.filter((_, j) => j !== i) })}
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full! text-ink hover:bg-navy/5 hover:text-navy"
-                >
-                  <Icon name="close" size={18} />
-                </button>
-              )}
-            </li>
-          ))}
+          {values.links.map((link, i) => {
+            const error = errors[`link${i}`];
+            return (
+              <li key={i}>
+                <div className="flex items-center gap-2">
+                  <label htmlFor={`co-link-${i}`} className="sr-only">
+                    Link {i + 1}
+                  </label>
+                  <span className="relative min-w-0 flex-1">
+                    <Icon name="link" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink" />
+                    <input
+                      id={`co-link-${i}`}
+                      type="url"
+                      inputMode="url"
+                      spellCheck={false}
+                      value={link}
+                      maxLength={inputCeiling(LIMITS.link)}
+                      placeholder="https://"
+                      onChange={(e) => setLink(i, e.target.value)}
+                      aria-invalid={error ? true : undefined}
+                      aria-describedby={error ? `co-link-${i}-error` : undefined}
+                      className={inputClass(!!error)}
+                    />
+                  </span>
+                  {values.links.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={`Remove link ${i + 1}`}
+                      onClick={() => update({ links: values.links.filter((_, j) => j !== i) })}
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full! text-ink hover:bg-navy/5 hover:text-navy"
+                    >
+                      <Icon name="close" size={18} />
+                    </button>
+                  )}
+                </div>
+                {error && (
+                  <p id={`co-link-${i}-error`} className="mt-2 text-[13px] font-medium text-error">
+                    <span className="sr-only">Error: </span>
+                    {error}
+                  </p>
+                )}
+              </li>
+            );
+          })}
         </ul>
         {errors.links && (
           <p id="co-links-error" className="mt-2 text-[13px] font-medium text-error">
@@ -777,10 +1251,10 @@ function ExperienceStep({ draft, errors, update }: StepProps) {
             {errors.links}
           </p>
         )}
-        {draft.links.length < LIMITS.links && (
+        {values.links.length < LIMITS.links && (
           <button
             type="button"
-            onClick={() => update({ links: [...draft.links, ""] })}
+            onClick={() => update({ links: [...values.links, ""] })}
             className="mt-3 inline-flex items-center gap-1.5 rounded-full! px-2 py-1.5 text-[14px] font-semibold text-navy hover:bg-navy/5"
           >
             <Icon name="plus" size={18} />
@@ -793,29 +1267,29 @@ function ExperienceStep({ draft, errors, update }: StepProps) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Step 4 — Review
+// Step 4 — Review (FR-023, FR-024)
 
-function ReviewStep({ draft, onEdit }: { draft: Draft; onEdit: (step: number) => void }) {
-  const links = draft.links.map((l) => l.trim()).filter(Boolean);
+function ReviewStep({ values, hasPhoto, onEdit }: { values: DraftForm; hasPhoto: boolean; onEdit: (step: number) => void }) {
+  const links = values.links.map((l) => l.trim()).filter(Boolean);
   return (
     <div className="grid gap-5">
-      <Summary title="Professional profile" onEdit={() => onEdit(0)}>
-        <Row term="Photo" value={draft.photoUrl ? "Added" : ""} />
-        <Row term="Headline" value={draft.headline} />
-        <Row term="Introduction" value={draft.bio} clamp />
-        <Row term="Languages" value={draft.languages.join(", ")} />
+      <Summary title="Professional profile" onEdit={() => onEdit(1)}>
+        <Row term="Photo" value={hasPhoto ? "Added" : ""} />
+        <Row term="Headline" value={values.headline} />
+        <Row term="Introduction" value={values.introduction} clamp />
+        <Row term="Languages" value={values.languages.map(languageLabel).join(", ")} />
       </Summary>
 
-      <Summary title="Expertise and skills" onEdit={() => onEdit(1)}>
-        <Row term="Learning areas" value={draft.categories.join(", ")} />
-        <Row term="Subjects and skills" value={draft.skills.join(", ")} />
+      <Summary title="Expertise and skills" onEdit={() => onEdit(2)}>
+        <Row term="Learning areas" value={values.learningAreas.map(learningAreaLabel).join(", ")} />
+        <Row term="Subjects and skills" value={values.skills.join(", ")} />
       </Summary>
 
-      <Summary title="Experience and qualifications" onEdit={() => onEdit(2)}>
-        <Row term="Experience" value={draft.experience} clamp />
-        <Row term="Education" value={draft.education} />
-        <Row term="Certifications" value={draft.certifications} />
-        <Row term="Links" value={links.join("\n")} />
+      <Summary title="Experience and qualifications" onEdit={() => onEdit(3)}>
+        <Row term="Experience (self-reported)" value={values.experience} clamp />
+        <Row term="Education (self-reported)" value={values.education} />
+        <Row term="Certifications (self-reported)" value={values.certifications} />
+        <Row term="Links (self-reported)" value={links.join("\n")} />
       </Summary>
     </div>
   );

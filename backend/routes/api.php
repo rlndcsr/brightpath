@@ -4,7 +4,12 @@ use App\Http\Controllers\Api\V1\Auth\CurrentUserController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Coach\ActivateCoachController;
+use App\Http\Controllers\Api\V1\Coach\CoachPhotoController;
 use App\Http\Controllers\Api\V1\Coach\CoachStatusController;
+use App\Http\Controllers\Api\V1\Coach\DiscardCoachPhotoController;
+use App\Http\Controllers\Api\V1\Coach\DiscardOnboardingDraftController;
+use App\Http\Controllers\Api\V1\Coach\OnboardingDraftController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -52,4 +57,18 @@ Route::prefix('v1/coach')
     ->middleware(['auth.no-store', 'remember.current', 'auth:sanctum', 'account.active'])
     ->group(function () {
         Route::get('', CoachStatusController::class)->middleware('throttle:coach-read');
+
+        // Onboarding draft (contracts §2).
+        Route::get('onboarding-draft', [OnboardingDraftController::class, 'show'])->middleware('throttle:coach-read');
+        Route::post('onboarding-draft', [OnboardingDraftController::class, 'store'])->middleware('throttle:coach-write');
+        Route::patch('onboarding-draft', [OnboardingDraftController::class, 'update'])->middleware('throttle:coach-write');
+        Route::post('onboarding-draft/discard', DiscardOnboardingDraftController::class)->middleware('throttle:coach-write');
+
+        // Initial activation (contracts §3).
+        Route::post('onboarding-draft/activate', ActivateCoachController::class)->middleware('throttle:coach-activate');
+
+        // Professional photo (contracts §5). {photo} is an opaque ULID resolved by an owner-scoped query, never bound.
+        Route::post('photos', [CoachPhotoController::class, 'store'])->middleware('throttle:coach-photo-upload');
+        Route::get('photos/{photo}', [CoachPhotoController::class, 'show'])->middleware('throttle:coach-photo-read');
+        Route::post('photos/{photo}/discard', DiscardCoachPhotoController::class)->middleware('throttle:coach-write');
     });

@@ -1128,7 +1128,9 @@ async function registrationAndSessionFlows() {
 
   // ----- H3: XSRF-TOKEN deleted before Sign In → one CSRF fetch, then the sign-in
   const h3 = await signInUI(A, { beforeSubmit: () => deleteCookie("XSRF-TOKEN") });
-  const h3Seq = requests.filter((r) => r.t >= h3.since && r.url.startsWith(API) && r.method !== "OPTIONS" && !r.url.includes("/auth/me")).map((r) => `${r.method} ${new URL(r.url).pathname} ${r.status}`);
+  // Feature 002 supersession rows 2, 3 and 5 (FR-073 to FR-075): the shell and /home now read the backend-confirmed Coach
+  // state, GET /api/v1/coach, on landing, as they already did /me. It is excluded like /me; the CSRF sequence is unchanged.
+  const h3Seq = requests.filter((r) => r.t >= h3.since && r.url.startsWith(API) && r.method !== "OPTIONS" && !r.url.includes("/auth/me") && new URL(r.url).pathname !== "/api/v1/coach").map((r) => `${r.method} ${new URL(r.url).pathname} ${r.status}`);
   rec("H3 XSRF-TOKEN deleted → csrf-cookie, then login; Sign In succeeds", h3.ok && h3Seq.join(",") === "GET /sanctum/csrf-cookie 204,POST /api/v1/auth/login 200", h3Seq);
 
   // ----- J2: Back after Sign Out returns to a dashboard document showing account data; it must not
@@ -1191,7 +1193,8 @@ async function registrationAndSessionFlows() {
       await ev(`document.cookie = 'XSRF-TOKEN=stale${RUN}; path=/'`);
     },
   });
-  const h3cSeq = requests.filter((r) => r.t >= h3c.since && r.url.startsWith(API) && r.method !== "OPTIONS" && !r.url.includes("/auth/me")).map((r) => `${r.method} ${new URL(r.url).pathname} ${r.status}`);
+  // GET /api/v1/coach excluded like /me: Feature 002 supersession rows 2, 3 and 5 (see H3 above).
+  const h3cSeq = requests.filter((r) => r.t >= h3c.since && r.url.startsWith(API) && r.method !== "OPTIONS" && !r.url.includes("/auth/me") && new URL(r.url).pathname !== "/api/v1/coach").map((r) => `${r.method} ${new URL(r.url).pathname} ${r.status}`);
   rec("H3c stale XSRF token: 419 → one csrf-cookie refresh → one retry → signed in", h3c.ok && h3cSeq.join(",") === "POST /api/v1/auth/login 419,GET /sanctum/csrf-cookie 204,POST /api/v1/auth/login 200", h3cSeq);
 
   // ----- J5: Sign Out from the site header (desktop), then from the mobile menu
@@ -1389,8 +1392,11 @@ async function privacyChecks() {
   rec("K1c no uncaught page errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | ") || "none");
   const apiUrls = requests.filter((r) => r.url.startsWith(API)).map((r) => new URL(r.url).pathname);
   // /api/v1/profile is documented in contracts/profile-api.md (Increment 3); N1 opens My Profile.
-  const unexpected = [...new Set(apiUrls)].filter((p) => !["/sanctum/csrf-cookie", "/api/v1/auth/me", "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/profile"].includes(p));
-  rec("Browser called only the six documented backend paths", unexpected.length === 0, unexpected.join(", ") || [...new Set(apiUrls)].join(", "));
+  // Feature 002 supersession rows 2, 3 and 5 (FR-073 to FR-075): the shell's Coach navigation and the /home Become a
+  // Coach card are driven by GET /api/v1/coach (002 contracts/coach-api.md §1). It is the only path added; none of
+  // these Feature 001 journeys opens a Coach page, so no other Coach path is allowed.
+  const unexpected = [...new Set(apiUrls)].filter((p) => !["/sanctum/csrf-cookie", "/api/v1/auth/me", "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/profile", "/api/v1/coach"].includes(p));
+  rec("Browser called only the seven documented backend paths (six Feature 001 + GET /api/v1/coach, F002 supersession rows 2/3/5)", unexpected.length === 0, unexpected.join(", ") || [...new Set(apiUrls)].join(", "));
 }
 
 // ---------------------------------------------------------------- run

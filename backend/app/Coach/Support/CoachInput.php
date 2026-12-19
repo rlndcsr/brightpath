@@ -46,4 +46,40 @@ final class CoachInput
 
         return $validator->validate();
     }
+
+    /**
+     * The body of discard and activation: exactly the draft tokens {draft_id, revision} (contracts §2.4, §3).
+     *
+     * @param  array<array-key, mixed>  $input
+     * @return array<string, mixed>
+     *
+     * @throws ValidationException
+     */
+    public static function draftTokens(array $input): array
+    {
+        return self::envelope($input, [
+            'draft_id' => ['required', 'string'],
+            'revision' => ['required', 'integer', 'min:1'],
+        ]);
+    }
+
+    /**
+     * Run a validation that throws (envelope(), CoachRules::validate(), an action's validateInput()) inside a Form
+     * Request's after hook, and copy its errors onto that request's validator, so the HTTP layer reports exactly the
+     * domain's keys and verbatim messages.
+     *
+     * @param  Closure(): mixed  $validate
+     */
+    public static function collect(Validator $validator, Closure $validate): void
+    {
+        try {
+            $validate();
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $key => $messages) {
+                foreach ($messages as $message) {
+                    $validator->errors()->add($key, $message);
+                }
+            }
+        }
+    }
 }

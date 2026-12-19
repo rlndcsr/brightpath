@@ -1,37 +1,35 @@
 "use client";
 
-import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { GuardedLink } from "@/components/navigation/NavigationBlocker";
 import { Arrow } from "@/components/SiteHeader";
 
 /**
- * Actions on the public Become a Coach page. Signed-in members go to the Coach setup flow; everyone else (guests,
- * and while the session is still being checked) goes through the existing Sign In / Sign Up flow.
+ * Actions on the public Become a Coach page (FR-071, FR-073; contracts/ui-routes.md §1). Guests (and everyone while
+ * the session is still being checked) see Sign In and Sign Up. A signed-in member sees one action that leads to the
+ * Coach workspace, where `CoachGate` sends them to the entry for their backend-confirmed state (onboarding for `none`
+ * and `draft`). This public page requests and shows no Coach, draft or account data, so the label is the same for
+ * every state.
  */
 export function BecomeCoachActions() {
   const signedIn = useAuth().status === "authenticated";
 
   if (signedIn) {
     return (
-      <>
-        <Link href="/coach/onboarding" className="btn btn-primary pr-9">
-          Become a Coach
-        </Link>
-        <Link href="/home" className="btn btn-secondary ring-1 ring-navy/10">
-          My BrightPath <Arrow />
-        </Link>
-      </>
+      <GuardedLink href="/coach/dashboard" className="btn btn-primary gap-2">
+        Go to Coach workspace <Arrow />
+      </GuardedLink>
     );
   }
 
   return (
     <>
-      <Link href="/login" className="btn btn-primary pr-9">
+      <GuardedLink href="/login" className="btn btn-primary pr-9">
         Sign in to get started
-      </Link>
-      <Link href="/signup" className="btn btn-secondary ring-1 ring-navy/10">
+      </GuardedLink>
+      <GuardedLink href="/signup" className="btn btn-secondary ring-1 ring-navy/10">
         Sign Up <Arrow />
-      </Link>
+      </GuardedLink>
     </>
   );
 }

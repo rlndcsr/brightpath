@@ -4,11 +4,13 @@ namespace Tests\Feature\Coach;
 
 use App\Coach\CoachAccess;
 use App\Enums\CoachState;
+use App\Models\CoachOnboardingDraft;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\InteractsWithAuthApi;
 use Tests\Concerns\InteractsWithCoach;
+use Tests\Support\CoachImageFixtures;
 use Tests\TestCase;
 
 /**
@@ -58,6 +60,142 @@ class CapabilityMatrixTest extends TestCase
 
         // The flags shown are exactly what the backend enforces.
         $this->assertSame($flags, app(CoachAccess::class)->capabilities(app(CoachAccess::class)->state(User::find($user->id))));
+    }
+
+    private const NO_DRAFT = ['message' => 'No onboarding draft found.'];
+
+    private const HAS_PROFILE = ['message' => 'You already have a Coach profile.'];
+
+    private const HAS_DRAFT = ['message' => 'You already have an onboarding draft.'];
+
+    /**
+     * The draft-route cells (data-model §7: ViewDraft, SaveDraft, DiscardDraft, StartOnboarding) by direct request:
+     * [GET, POST, PATCH, POST discard], each [status, exact body or null for a success].
+     *
+     * @return array<string, array{CoachState, list<array{int, ?array<string, string>}>}>
+     */
+    public static function draftRouteCells(): array
+    {
+        $profile = [[409, self::HAS_PROFILE], [409, self::HAS_PROFILE], [409, self::HAS_PROFILE], [409, self::HAS_PROFILE]];
+
+        return [
+            'none' => [CoachState::None, [[404, self::NO_DRAFT], [201, null], [404, self::NO_DRAFT], [404, self::NO_DRAFT]]],
+            'draft' => [CoachState::Draft, [[200, null], [409, self::HAS_DRAFT], [200, null], [200, null]]],
+            'active' => [CoachState::Active, $profile],
+            'paused' => [CoachState::Paused, $profile],
+            'deactivated' => [CoachState::Deactivated, $profile],
+            'suspended' => [CoachState::Suspended, $profile],
+            'ineligible' => [CoachState::Ineligible, $profile],
+        ];
+    }
+
+    #[DataProvider('draftRouteCells')]
+    public function test_the_draft_routes_enforce_their_matrix_cells(CoachState $state, array $cells): void
+    {
+        $user = $this->signedInCoach($state);
+        $uri = '/api/v1/coach/onboarding-draft';
+        $tokens = fn () => $state === CoachState::Draft
+            ? $this->draftTokens($user)
+            : ['draft_id' => '01JF8XZ5AAAAAAAAAAAAAAAAAA', 'revision' => 1];
+
+        $requests = [
+            fn () => $this->api('GET', $uri),
+            fn () => $this->api('POST', $uri, []),
+            fn () => $this->api('PATCH', $uri, $tokens() + ['step' => 1]),
+            fn () => $this->api('POST', $uri.'/discard', $tokens()),
+        ];
+
+        foreach ($requests as $i => $request) {
+            // The POST cell of "none" creates a draft: remove it so the later cells see the "none" state again.
+            if ($i >= 2 && $state === CoachState::None) {
+                CoachOnboardingDraft::query()->where('user_id', $user->id)->first()?->delete();
+            }
+
+            [$status, $body] = $cells[$i];
+            $response = $request()->assertStatus($status);
+
+            if ($body !== null) {
+                $response->assertExactJson($body);
+            }
+        }
+    }
+
+    /**
+     * The activation cell (data-model §7: Activate) by direct request, in the contract's check order (§3, M-14):
+     * a profile → 409, no draft → 404, a draft without eligibility → the activation 403. A granted cell is 201.
+     *
+     * @return array<string, array{CoachState, bool, int, array<string, string>|null}>
+     */
+    public static function activationCells(): array
+    {
+        return [
+            'none' => [CoachState::None, true, 404, self::NO_DRAFT],
+            'draft, eligible' => [CoachState::Draft, true, 201, null],
+            'draft, not eligible' => [CoachState::Draft, false, 403, ['message' => "Coach activation isn't available yet. Your draft is saved."]],
+            'active' => [CoachState::Active, true, 409, self::HAS_PROFILE],
+            'paused' => [CoachState::Paused, true, 409, self::HAS_PROFILE],
+            'deactivated' => [CoachState::Deactivated, true, 409, self::HAS_PROFILE],
+            'suspended' => [CoachState::Suspended, true, 409, self::HAS_PROFILE],
+            'ineligible' => [CoachState::Ineligible, true, 409, self::HAS_PROFILE],
+        ];
+    }
+
+    #[DataProvider('activationCells')]
+    public function test_the_activation_route_enforces_its_matrix_cell(CoachState $state, bool $eligible, int $status, ?array $body): void
+    {
+        $user = $state === CoachState::Draft
+            ? $this->makeCompleteDraft($eligible)
+            : $this->makeCoach($state);
+        $user->forceFill(['password' => static::PASSWORD])->save();
+        $this->signIn($user->email)->assertOk();
+
+        $tokens = $state === CoachState::Draft
+            ? $this->draftTokens($user)
+            : ['draft_id' => '01JF8XZ5AAAAAAAAAAAAAAAAAA', 'revision' => 1];
+
+        $response = $this->api('POST', '/api/v1/coach/onboarding-draft/activate', $tokens)->assertStatus($status);
+        if ($body !== null) {
+            $response->assertExactJson($body);
+        }
+    }
+
+    /**
+     * The photo-route cells (ManageDraftPhoto or ManageProfilePhoto for upload and discard; ViewPhoto for retrieval):
+     * [upload status, discard-unknown status, retrieve-own-staged status].
+     *
+     * @return array<string, array{CoachState, int, int, int}>
+     */
+    public static function photoRouteCells(): array
+    {
+        return [
+            'none' => [CoachState::None, 403, 403, 404],
+            'draft' => [CoachState::Draft, 201, 404, 200],
+            'active' => [CoachState::Active, 201, 404, 200],
+            'paused' => [CoachState::Paused, 201, 404, 200],
+            'deactivated' => [CoachState::Deactivated, 403, 403, 200],
+            'suspended' => [CoachState::Suspended, 403, 403, 200],
+            'ineligible' => [CoachState::Ineligible, 403, 403, 200],
+        ];
+    }
+
+    #[DataProvider('photoRouteCells')]
+    public function test_the_photo_routes_enforce_their_matrix_cells(CoachState $state, int $upload, int $discard, int $retrieve): void
+    {
+        $user = $this->signedInCoach($state);
+
+        $response = $this->uploadPhoto(CoachImageFixtures::jpegBaseline())->assertStatus($upload);
+        if ($upload === 403) {
+            $response->assertExactJson(['message' => "This isn't available for your Coach profile right now."]);
+        }
+
+        $response = $this->api('POST', '/api/v1/coach/photos/01JF8Y3K2M7Q9T4V6W8X0Z1A2B/discard', [])->assertStatus($discard);
+        $response->assertExactJson($discard === 403
+            ? ['message' => "This isn't available for your Coach profile right now."]
+            : ['message' => 'Photo not found.']);
+
+        // A staged photo of the account with its file (written directly: the store refuses some of these states).
+        $photo = $this->makePhotoWithFile($user);
+        $this->api('GET', "/api/v1/coach/photos/{$photo->public_id}")->assertStatus($retrieve);
     }
 
     #[DataProvider('states')]

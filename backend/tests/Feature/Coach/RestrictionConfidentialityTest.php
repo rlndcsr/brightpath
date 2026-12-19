@@ -7,6 +7,7 @@ use App\Models\CoachProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAuthApi;
 use Tests\Concerns\InteractsWithCoach;
+use Tests\Support\CoachImageFixtures;
 use Tests\TestCase;
 
 /**
@@ -56,6 +57,44 @@ class RestrictionConfidentialityTest extends TestCase
             foreach (['947', 'status_revision', 'restricted_at', 'reason', 'category', 'safety', 'security', 'fraud', 'policy', 'actor', 'administrator', 'event', '"paused"', '"deactivated"', '"active"', 'participation_status'] as $needle) {
                 $this->assertStringNotContainsString($needle, $body, "{$participation}: {$needle}");
             }
+        }
+    }
+
+    /**
+     * Increment 2 routes reachable by a Suspended Coach answer with fixed bodies that are identical for every
+     * underlying status and name no cause.
+     */
+    public function test_the_draft_routes_answer_a_suspended_coach_with_fixed_bodies(): void
+    {
+        $requests = [
+            ['GET', '/api/v1/coach/onboarding-draft', []],
+            ['POST', '/api/v1/coach/onboarding-draft', []],
+            ['PATCH', '/api/v1/coach/onboarding-draft', ['draft_id' => '01JF8XZ5AAAAAAAAAAAAAAAAAA', 'revision' => 1, 'step' => 1]],
+            ['POST', '/api/v1/coach/onboarding-draft/discard', ['draft_id' => '01JF8XZ5AAAAAAAAAAAAAAAAAA', 'revision' => 1]],
+            ['POST', '/api/v1/coach/onboarding-draft/activate', ['draft_id' => '01JF8XZ5AAAAAAAAAAAAAAAAAA', 'revision' => 1]],
+        ];
+
+        $denied = [403, json_encode(['message' => "This isn't available for your Coach profile right now."])];
+        $bodies = [];
+        foreach (['active', 'paused', 'deactivated'] as $participation) {
+            $this->suspendedCoachBody($participation);
+
+            foreach ($requests as $i => [$method, $uri, $data]) {
+                $response = $this->api($method, $uri, $data);
+                $bodies[$i][$participation] = [$response->getStatusCode(), $response->getContent()];
+            }
+
+            // Photo management is denied with the generic body, whatever the underlying status.
+            $upload = $this->uploadPhoto(CoachImageFixtures::jpegBaseline());
+            $this->assertSame($denied, [$upload->getStatusCode(), $upload->getContent()], "upload {$participation}");
+            $discard = $this->api('POST', '/api/v1/coach/photos/01JF8Y3K2M7Q9T4V6W8X0Z1A2B/discard', []);
+            $this->assertSame($denied, [$discard->getStatusCode(), $discard->getContent()], "discard {$participation}");
+        }
+
+        foreach ($bodies as $i => $byStatus) {
+            $this->assertSame([409, json_encode(['message' => 'You already have a Coach profile.'])], $byStatus['active'], "request {$i}");
+            $this->assertSame($byStatus['active'], $byStatus['paused'], "request {$i}");
+            $this->assertSame($byStatus['active'], $byStatus['deactivated'], "request {$i}");
         }
     }
 }

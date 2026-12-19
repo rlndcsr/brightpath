@@ -40,6 +40,15 @@ class RouteInventoryTest extends TestCase
     /** Feature 002: the Coach routes registered so far (contracts §10; 16 when Feature 002 is complete). */
     private const COACH_ROUTES = [
         'GET api/v1/coach',
+        // Increment 2 (contracts §2, §3, §5).
+        'GET api/v1/coach/onboarding-draft',
+        'POST api/v1/coach/onboarding-draft',
+        'PATCH api/v1/coach/onboarding-draft',
+        'POST api/v1/coach/onboarding-draft/discard',
+        'POST api/v1/coach/onboarding-draft/activate',
+        'POST api/v1/coach/photos',
+        'GET api/v1/coach/photos/{photo}',
+        'POST api/v1/coach/photos/{photo}/discard',
     ];
 
     /**

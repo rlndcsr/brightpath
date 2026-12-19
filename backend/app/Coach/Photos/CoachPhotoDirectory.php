@@ -357,6 +357,38 @@ final class CoachPhotoDirectory
         return true;
     }
 
+    // ─── Guarded read ─────────────────────────────────────────────────────────
+
+    /**
+     * Read one photo file for owner-only retrieval (contracts §5.2), with the same file-level checks as deleteFile():
+     * a generated name, a regular file directly in the fixed root, and neither the root nor the entry a link or
+     * junction. Never creates the root (unlike assertSafe()). Returns null when the file is absent or unsafe, so the
+     * caller answers the generic 404; the caller logs the public ID only.
+     *
+     * @throws \InvalidArgumentException when the filename is not a generated photo name.
+     */
+    public function readFile(string $filename): ?string
+    {
+        $path = $this->path($filename); // validates the strict generated name
+
+        clearstatcache(true, $path);
+        if (self::isLinkOrReparsePoint($this->root) || self::isLinkOrReparsePoint($path) || ! is_file($path)) {
+            return null;
+        }
+
+        $parent = realpath(dirname($path));
+        $resolved = realpath($path);
+        if ($parent === false || $resolved === false
+            || ! self::pathEq(rtrim($parent, DIRECTORY_SEPARATOR), $this->root)
+            || ! self::pathEq($resolved, $this->root.DIRECTORY_SEPARATOR.$filename)) {
+            return null;
+        }
+
+        $bytes = @file_get_contents($path);
+
+        return $bytes === false ? null : $bytes;
+    }
+
     // ─── Internals ────────────────────────────────────────────────────────────
 
     private function assertRootMatchesKind(): void

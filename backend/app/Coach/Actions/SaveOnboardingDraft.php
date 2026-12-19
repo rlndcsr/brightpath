@@ -39,22 +39,10 @@ final class SaveOnboardingDraft
      */
     public function handle(User $user, array $input): CoachOnboardingDraft
     {
-        $envelope = CoachInput::envelope($input, [
-            'draft_id' => ['required', 'string'],
-            'revision' => ['required', 'integer', 'min:1'],
-            'step' => ['required', 'integer', 'between:1,4'],
-            'advance' => ['sometimes', 'boolean'],
-            'fields' => ['sometimes', 'array'],
-            'photo_id' => ['sometimes', 'nullable', 'string'],
-        ], function (Validator $validator) use ($input) {
-            if (filter_var($input['advance'] ?? false, FILTER_VALIDATE_BOOL) && (int) $input['step'] === 4) {
-                $validator->errors()->add('advance', CoachRules::RELOAD_MESSAGE);
-            }
-        });
+        [$envelope, $changes] = self::validateInput($input);
 
         $step = (int) $envelope['step'];
         $advance = filter_var($envelope['advance'] ?? false, FILTER_VALIDATE_BOOL);
-        $changes = CoachRules::validate($envelope['fields'] ?? [], strict: false);
 
         return DB::transaction(function () use ($user, $envelope, $step, $advance, $changes) {
             $locked = LockedCoach::acquire($user);
@@ -90,5 +78,32 @@ final class SaveOnboardingDraft
 
             return $draft->refresh();
         });
+    }
+
+    /**
+     * The request-level validation, without locks (contracts §0.3 step 7): the envelope, then the sent fields with
+     * the draft rules. Shared with UpdateOnboardingDraftRequest so the HTTP layer and the action always agree.
+     *
+     * @param  array<array-key, mixed>  $input
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>} the validated envelope and the normalized changes
+     *
+     * @throws ValidationException
+     */
+    public static function validateInput(array $input): array
+    {
+        $envelope = CoachInput::envelope($input, [
+            'draft_id' => ['required', 'string'],
+            'revision' => ['required', 'integer', 'min:1'],
+            'step' => ['required', 'integer', 'between:1,4'],
+            'advance' => ['sometimes', 'boolean'],
+            'fields' => ['sometimes', 'array'],
+            'photo_id' => ['sometimes', 'nullable', 'string'],
+        ], function (Validator $validator) use ($input) {
+            if (filter_var($input['advance'] ?? false, FILTER_VALIDATE_BOOL) && (int) $input['step'] === 4) {
+                $validator->errors()->add('advance', CoachRules::RELOAD_MESSAGE);
+            }
+        });
+
+        return [$envelope, CoachRules::validate($envelope['fields'] ?? [], strict: false)];
     }
 }
