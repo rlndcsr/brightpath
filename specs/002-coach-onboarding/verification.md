@@ -27,9 +27,24 @@ Evidence sources: **executed** means run by the independent reviewer (closure re
 **Reported** means run by Session B and reported, not re-executed by the reviewer. **Inspected** means static review
 only. All figures below are for the final code (account-first purge), unless stated otherwise.
 
-**Status (2026-12-19)**: implementation of Increment 1 is **complete** (tasks T001 to T045 checked, 45 of 46). T046
-remains open for two items only: the unresolved `composer audit` security item (below) and the developer's
-acceptance (SC-013).
+**Status (2026-12-19)**: Increment 1 is **closed**: all 46 tasks (T001 to T046) are checked. Implementation was
+committed locally by the project owner (`8e03b48`). The project owner **accepted Increment 1** (SC-013, owner's
+statement, 2026-12-19). The `composer audit` security item is **resolved** by a lock-only dependency update (below),
+and the MySQL suite passed on the updated dependencies (owner-run from a trusted terminal, AG-1 item 3), which
+completed T046.
+
+### Dependency security remediation (2026-12-19, executed)
+
+| Check | Result |
+|---|---|
+| Update | `composer update laravel/framework "symfony/*" guzzlehttp/guzzle nesbot/carbon --with-all-dependencies`, exit 0. 25 packages updated, 0 installed, 0 removed; `composer.json` unchanged; only `composer.lock` changed; no major version change. Key versions: `laravel/framework` 13.44.1 → 13.48.0; Symfony components 7.4.2x → 7.4.26/7.4.27; `guzzlehttp/guzzle` 8.6.0 → 8.8.1; `guzzlehttp/psr7` 3.6.0 → 3.7.0; `nesbot/carbon` 3.15.1 → 3.16.0; `monolog/monolog` 3.13.0 → 3.14.0; `league/commonmark` 2.10.10 → 2.10.15; `laravel/prompts` 0.3.28 → 0.3.29; Symfony polyfills 1.43 → 1.44.1. Post-update scripts: package discovery only; no publishable assets |
+| `composer audit` | **passed**: "No security vulnerability advisories found", exit 0 (previously 40 advisories) |
+| `composer validate`, `composer check-platform-reqs` | passed, exit 0 |
+| Test-isolation preflight | Config NOT CACHED; no `DB_*` variables; no `.env.testing`; `phpunit.xml` SQLite `:memory:` |
+| `composer test` | passed, exit 0: **869 tests, 866 passed, 3 skipped (symlink, below), 6,159 assertions**, identical to the pre-update run; no test changed |
+| `vendor/bin/pint --test`; `git diff --check` | passed, exit 0 |
+| Photo roots | Both testing roots hold only their marker; no development root exists |
+| MySQL suite (`phpunit.mysql.xml`) on the updated dependencies | **passed (owner-run)**: PHPUnit 12.5.45, PHP 8.3.30, `OK (79 tests, 886 assertions)`, exit code 0, 3 min 38.406 s. Run by the project owner from a trusted terminal per quickstart §3 (the password was not present in the agent's shells). Output and exit code confirmed from the editor's terminal record; not re-executed by the agent |
 
 | Evidence | Status | Notes |
 |---|---|---|
@@ -44,11 +59,11 @@ acceptance (SC-013).
 | `vendor/bin/pint --test` | passed | Executed, after all edits |
 | `composer validate` | passed | Executed |
 | `composer check-platform-reqs` | passed | Executed; PHP 8.3.30 and all required extensions |
-| `composer audit` | **failed** (pre-existing; developer decision needed) | Executed: 40 advisories in 9 packages (8 high, 26 medium, 6 low): `laravel/framework` 13.44.1 (fixed in 13.46.0), `symfony/http-foundation`, `http-kernel`, `mime`, `mailer`, `routing`, `error-handler`, `guzzlehttp/guzzle`, `nesbot/carbon`, mostly reported 2026-12-02 to 2026-12-17. `composer.lock` is identical to `origin/dev`; Feature 002 changed no dependency. Exposure today is limited: Increment 1 exposes only `GET /api/v1/coach`, the app does not use `whereRelation`, `wherePivot` or `whereNot`, and no trusted proxy is configured. One high advisory (Symfony `FileBag` crafted multipart, CVE-2026-149603) bears directly on the Increment 2 photo upload. No update was made: dependency changes need developer approval. **Remediation assessed (2026-12-19, dry run only, nothing written)**: `composer update laravel/framework "symfony/*" guzzlehttp/guzzle nesbot/carbon --with-all-dependencies` resolves within the existing `composer.json` constraints to 25 patch or minor updates (lock file only; for example `laravel/framework` 13.48.0, Symfony 7.4.27, `guzzlehttp/guzzle` 8.8.1, `nesbot/carbon` 3.16.0). Checked against every advisory's affected range, the target versions leave 0 of the 40 advisories. **Unresolved security item until applied, re-tested and the audit re-run** |
+| `composer audit` | failed before remediation; **passed** after the 2026-12-19 lock-only update | Executed: 40 advisories in 9 packages (8 high, 26 medium, 6 low): `laravel/framework` 13.44.1 (fixed in 13.46.0), `symfony/http-foundation`, `http-kernel`, `mime`, `mailer`, `routing`, `error-handler`, `guzzlehttp/guzzle`, `nesbot/carbon`, mostly reported 2026-12-02 to 2026-12-17. `composer.lock` is identical to `origin/dev`; Feature 002 changed no dependency. Exposure today is limited: Increment 1 exposes only `GET /api/v1/coach`, the app does not use `whereRelation`, `wherePivot` or `whereNot`, and no trusted proxy is configured. One high advisory (Symfony `FileBag` crafted multipart, CVE-2026-149603) bears directly on the Increment 2 photo upload. No update was made: dependency changes need developer approval. **Remediation assessed (2026-12-19, dry run only, nothing written)**: `composer update laravel/framework "symfony/*" guzzlehttp/guzzle nesbot/carbon --with-all-dependencies` resolves within the existing `composer.json` constraints to 25 patch or minor updates (lock file only; for example `laravel/framework` 13.48.0, Symfony 7.4.27, `guzzlehttp/guzzle` 8.8.1, `nesbot/carbon` 3.16.0). Checked against every advisory's affected range, the target versions leave 0 of the 40 advisories. **Applied 2026-12-19** (see "Dependency security remediation"): the audit now reports no advisories |
 | `git diff --check`; whitespace of untracked files | passed | Executed: `git diff --check` exit 0 (LF-to-CRLF notices only; files are LF in the index and working tree); 121 untracked files with no trailing whitespace or CR |
 | PHP syntax | passed | Executed: `php -l` on 127 new or changed PHP files, 0 failures |
 | Route inventory | passed | Executed: `php artisan route:list --path=api/v1/coach` lists only `GET api/v1/coach` (contracts §1; the Increment 1 scope) |
-| SC-013 developer acceptance of Increment 1 | untested | T046: awaiting the developer |
+| SC-013 developer acceptance of Increment 1 | passed | The project owner accepted the Increment 1 implementation on 2026-12-19 (owner's statement) |
 
 ### Interrupted MySQL run (recorded as failed)
 
@@ -121,8 +136,9 @@ follows the focused review of the B1 to B5 and M1 to M9 correction cycle (dispos
 | # | Item | Owner |
 |---|---|---|
 | 1 | ~~T022 late-finalize test and `CoachPhotoStoreTest` docblock~~ | Closed 2026-12-19 (Session B) |
-| 2 | **Unresolved security item**: `composer audit` advisories (40). Apply the assessed lock-only update (above), re-run the suites and `composer audit`; at the latest before Increment 2 adds the multipart upload endpoint | Developer approval |
-| 3 | SC-013: developer acceptance of Increment 1 (T046) | Developer |
+| 2 | ~~`composer audit` advisories (40)~~: resolved 2026-12-19 by the lock-only update; audit passes | Closed |
+| 3 | ~~SC-013 developer acceptance~~: accepted by the owner 2026-12-19 | Closed |
+| 4 | ~~MySQL suite re-run on the updated dependencies~~: 79/79, exit 0 (owner-run 2026-12-19); T046 checked | Closed |
 
 ### Limitations and deferred verification
 
@@ -138,7 +154,7 @@ follows the focused review of the B1 to B5 and M1 to M9 correction cycle (dispos
   worker scenario exercises them.
 - Production: the photo directory is refused outside `local` and `testing` until UD-8; no production storage, backup,
   monitoring, scheduled prune or real multi-server locking has been verified. Production readiness needs those
-  decisions and the dependency update.
+  decisions, and dependency audits must be repeated before any release (advisories appear continuously).
 - `brightpath_dev` was not accessed by the reviewer. Session B reports it was never accessed or modified. Its
   protection is structural (forced `phpunit.mysql.xml` values, the isolation guard, grants limited to
   `brightpath_test`) and was not independently verified against the server.
