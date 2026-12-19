@@ -33,10 +33,12 @@ does not modify Claude Code's underlying instruction-priority mechanisms.
   selected or finalized without explicit developer approval through a spec, plan, or approved
   config. Backend testing (PHPUnit) and PHP formatting (Laravel Pint) are decided (§7).
 
-**Existing docs**: the constitution, this file, `frontend/AGENTS.md`. `frontend/README.md` and
-`backend/README.md` are unmodified framework boilerplate, not project documentation.
-**Planned, not yet present**: `specs/`, `docs/`, `PRODUCT.md`, `DESIGN.md`. Do not reference or
-rely on them until they exist.
+**Existing docs**: the constitution, this file, `frontend/AGENTS.md`, feature artifacts under
+`specs/` (001 account foundation, 002 coach onboarding), and the project agents in `.claude/agents/`
+(§10). `frontend/README.md` and `backend/README.md` are unmodified framework boilerplate, not
+project documentation.
+**Planned, not yet present**: `docs/`, `PRODUCT.md`, `DESIGN.md`. Do not reference or rely on them
+until they exist.
 
 ## 2. Project Overview
 
@@ -50,8 +52,9 @@ improvements are allowed under the constitution. Prototype content — sample tu
 (`frontend/src/data/`), placeholder routes, simulated interactions — is **not** an approved
 business requirement and must not be presented as real user information.
 
-The Laravel backend is initialized as an unmodified skeleton (see §6, Backend): default
-migrations only, with no business schemas, authentication, API contracts, or business logic yet.
+Backend business logic, schemas and API contracts exist only where an approved feature has
+implemented them (`specs/001-account-foundation/`, `specs/002-coach-onboarding/`). Treat each
+feature's artifacts as the source for what is built; everything else still needs the SDD workflow.
 
 ## 3. Stack and Repository
 
@@ -66,11 +69,11 @@ note Next.js is v16 and Laravel is v13, which may differ from your training data
 brightpath/                 single Git repository (GitHub)
 ├── CLAUDE.md               this guide
 ├── .specify/               Spec Kit config, scripts (PowerShell), templates, constitution
-├── .claude/                Skills (speckit-*, design-taste-frontend, impeccable) and agents
+├── .claude/                Skills (speckit-*, design-taste-frontend, impeccable) and agents (§10)
 ├── skills-lock.json        Taste Skill install lock
 ├── frontend/               Next.js app (App Router, src/app, src/components, npm)
 ├── backend/                Laravel 13 app (PHP 8.3, Composer, PHPUnit, Pint; MySQL for development)
-├── specs/                  PLANNED — created by /speckit-specify
+├── specs/                  Feature artifacts, one NNN-short-name/ per feature (/speckit-specify)
 └── docs/                   PLANNED — shared documentation
 ```
 
@@ -91,15 +94,16 @@ avoid full SDD for significant work.
 1. Spec Kit pre-flight on `dev` (§8), before any spec files are written.
 2. `/speckit-specify` — creates `specs/<NNN-short-name>/spec.md` and `.specify/feature.json`;
    pass the feature directory verified in the pre-flight (§8, Feature numbering).
-3. Create the feature branch from `dev` (§8): no Spec Kit git extension is installed, so specify
-   does **not** create one.
+3. Create the feature branch from `dev` (§8), with the owner's explicit authorization: no Spec Kit
+   git extension is installed, so specify does **not** create one.
 4. `/speckit-clarify` — when requirements are materially ambiguous.
 5. `/speckit-plan` — must pass the constitution's Constitution Check.
 6. `/speckit-tasks`
 7. `/speckit-analyze` — **mandatory** before implementation.
 8. `/speckit-implement`
 9. Verification and final review (§7, Definition of Done).
-10. Integration into `dev` (§8). Commits, pushes, and merges only with developer authorization.
+10. Integration into `dev` (§8). The owner stages, commits, and pushes; merges need the owner's
+    explicit authorization.
 
 Run the active-feature check (§8) before each feature-specific command after specify: clarify,
 plan, tasks, analyze, implement, and, when used, `/speckit-checklist` and `/speckit-converge`.
@@ -125,6 +129,37 @@ These are process rules you must apply; no tooling enforces them automatically.
 Throughout: stay within approved scope; significant deviations need explicit developer approval
 and must be recorded in the feature's artifacts.
 
+### Lean execution of approved work
+
+Spec Kit remains the methodology; this section makes its execution efficient.
+
+1. The owner approves the feature's scope, requirements, and material technical decisions
+   (spec, plan, tasks, with `/speckit-analyze` done).
+2. The owner authorizes implementation of an agreed scope (e.g. an increment or a task range).
+3. Within that scope, Claude implements, tests, fixes defects, and updates task and verification
+   records autonomously, delegating to subagents where useful (§10).
+4. Verification is proportionate to risk (§7, Risk-based verification); reviews are focused.
+5. One report (§9) closes the scope, with recommended Git actions for the owner.
+
+- **New features and significant architectural changes**: the full SDD workflow above.
+- **Further increments of an approved feature**: reuse its spec, plan, and tasks. Do not re-plan,
+  re-analyze, or re-review approved artifacts unless a material gap or conflict appears.
+- **Small changes and routine fixes**: the Simplified Workflow below.
+- **Future features**: prefer functional end-to-end slices (backend, API, and UI together) when
+  practical, when shaping specs and tasks.
+
+**Autonomous within approved scope** (no separate approval needed): implementing approved
+requirements; routine technical decisions; correcting defects, including routine security defects
+that do not change the architecture, requirements, or risk posture; local refactoring needed by
+the task; writing and running tests; resolving ordinary lint, type, and compatibility issues;
+updating implementation documentation and task and verification records; coordinating subagents.
+
+**Escalate to the owner** only for: material changes to business requirements or feature scope;
+significant architectural deviations; security or privacy trade-offs; material unresolved data
+integrity risks; new dependencies, infrastructure, or costs outside approved scope; destructive
+operations; unauthorized database or environment changes; production deployment or release
+decisions. A suspected security incident still stops affected work (§6, Security).
+
 ### Simplified Workflow (minor fixes, UI refinements, docs, maintenance)
 
 1. Inspect relevant files, `git status`, and the current branch. Minor work is done directly on
@@ -136,7 +171,8 @@ and must be recorded in the feature's artifacts.
 5. Run applicable validation (§7).
 6. Inspect the final diff.
 7. Report results and limitations (§9).
-8. Get authorization before restricted Git operations (§8).
+8. Leave staging, commits, and pushes to the owner; get authorization before other restricted Git
+   operations (§8).
 
 Changes to existing business rules must still be reflected in the affected specs and plans.
 
@@ -194,10 +230,12 @@ an appropriate alternative. Disclosing a side effect afterwards does not replace
 - No unapproved architectural patterns, state management libraries, or component frameworks.
 
 **Backend** (`backend/`)
-- Current state: Laravel 13 skeleton. MySQL is the development database (`brightpath_dev`),
-  reached through a dedicated account limited to that database, never root. The three default
-  Laravel migrations have run. Business schemas, authentication, API contracts, and business
-  logic are not implemented; they need the full SDD workflow, and several are deferred decisions.
+- Current state: Laravel 13 with the backend of approved features (§2). MySQL is the development
+  database (`brightpath_dev`), reached through a dedicated account limited to that database, never
+  root; agents do not access or migrate it without authorization. MySQL integration tests use the
+  separate `brightpath_test` (`phpunit.mysql.xml`, password only from a process environment
+  variable). New schemas, authentication changes, API contracts, and business logic need the SDD
+  workflow, and several are deferred decisions.
 - `backend/.env` holds local secrets and is never committed, displayed, or modified without
   approval; `backend/.env.example` documents the configuration with empty secret values.
 - The default Blade/Vite scaffolding (`resources/`, `vite.config.js`, `package.json`) is skeleton
@@ -280,6 +318,23 @@ Verification rules:
 - Inspect final changes against the approved scope; disclose skipped checks and limitations.
 - Features must satisfy their applicable Definition of Done.
 
+**Risk-based verification**
+
+| Risk | Typical changes | Verification |
+|---|---|---|
+| Low | Styling, labels, straightforward presentation | Targeted checks and visual verification |
+| Medium | Forms, ordinary CRUD, API integration, dashboards | Relevant functional and integration tests |
+| High | Authentication, authorization, file uploads, lifecycle restrictions, concurrency | Targeted security and data integrity tests (positive and negative); a focused independent review when warranted |
+| Critical | Payments, financial transactions, sensitive personal information | Comprehensive verification and explicit owner acceptance |
+
+- During implementation, run targeted tests and the regression checks the change touches.
+- At acceptance boundaries (end of an increment or feature), run the consolidated checks that the
+  approved plan and the actual risks require, including lint, type check, and build where
+  applicable.
+- Do not re-run an unchanged full suite, or re-review unchanged code, without a meaningful reason
+  such as new evidence of a material concern.
+- Never skip a required security or acceptance check to save time.
+
 ## 8. Git and Developer Permissions
 
 Follow Principle VII. Before implementation, inspect `git status` and relevant diffs, and
@@ -300,15 +355,19 @@ constitutional amendment. A dedicated urgent-fix (hotfix) workflow is deferred.
 
 ### Permissions
 
-**Allowed without asking:** read-only inspection (`status`, `diff`, `log`, `show`, `branch`,
-`for-each-ref`, `rev-list`), `git fetch` (non-integrating), and — only within an explicitly
-invoked and approved Spec Kit feature workflow — creating and switching to that feature's new
-branch from `dev`.
+**Owner-only (standing project rule):** the project owner personally performs all staging,
+commits, and pushes. Claude and every subagent never run `git add`, `git commit`, or `git push`,
+directly or indirectly (hooks, scripts, subagents, Skills, or other mechanisms). Instead, provide
+the recommended staging commands, commit message, and push command for the owner. Only an explicit
+change to this rule by the owner lifts it.
 
-**Requires explicit developer authorization:** creating any other branch (including `fix/*` and
-`chore/*`), switching to existing branches, staging, committing, pushing, pulling, merging,
-rebasing, stashing, resetting, cleaning, deleting branches, and any other state-changing Git
-operation. A request to implement something is **not** permission to commit, push, or merge.
+**Allowed without asking:** read-only inspection (`status`, `diff`, `log`, `show`, `branch`,
+`for-each-ref`, `rev-list`) and `git fetch` (non-integrating).
+
+**Requires separate explicit authorization:** creating or switching branches (including the Spec
+Kit feature branch and `fix/*` and `chore/*` branches), pulling, merging, rebasing, stashing,
+resetting, cleaning, deleting branches, and any other repository-changing operation. A request to
+implement something is **not** permission for any of these.
 
 **Prohibited by default** (exceptional explicit authorization only): force pushing, destructive
 history rewriting, destructive file operations.
@@ -365,7 +424,7 @@ so `fix/*` and `chore/*` names never count.
   its number being preserved. These records are local: a deleted branch whose commits are no
   longer reachable leaves no trace.
 - **Abandoned features:** before deleting a feature branch whose spec will not be integrated,
-  preserve its number, with developer approval, by committing its `specs/NNN-short-name/`
+  preserve its number, by the owner committing its `specs/NNN-short-name/`
   directory to `dev` with the spec's `**Status**` set to `Abandoned`. Both Spec Kit's own scan and
   the procedure above then keep seeing the number. Delete the branch only afterwards, with
   explicit approval. If the developer prefers not to integrate it, keep the branch instead.
@@ -376,8 +435,8 @@ so `fix/*` and `chore/*` names never count.
    `specs/NNN-short-name/` (`.specify/feature.json` is git-ignored and does not appear). Anything
    else: stop and ask.
 2. `.specify/feature.json` points to `specs/NNN-short-name`.
-3. `git switch -c NNN-short-name` from `dev`. The uncommitted spec files carry over; they are not
-   in the branch's history until committed.
+3. With the owner's authorization, `git switch -c NNN-short-name` from `dev`. The uncommitted spec
+   files carry over; they are not in the branch's history until committed.
 
 ### Active-feature check (before each feature-specific Spec Kit command)
 
@@ -401,10 +460,11 @@ bundled automated workflow remains prohibited.
 
 ### Feature integration
 
-1. Start from an up-to-date `dev` (pre-flight) and create the approved feature branch.
+1. Start from an up-to-date `dev` (pre-flight) and create the approved feature branch, with the
+   owner's authorization.
 2. Complete the applicable SDD workflow (§4), implement, validate (§7), and satisfy the
    Definition of Done.
-3. Review the final changes. Commit and push only with developer approval.
+3. Review the final changes and recommend the commit; the owner commits and pushes.
 4. Merge into `dev` only with developer approval, through a pull request targeting `dev` or a
    local merge as the developer directs.
 5. Verify the integrated result on `dev`.
@@ -449,18 +509,61 @@ application-specific rules.
 - Explain significant decisions and trade-offs; avoid scope expansion.
 - Never fabricate test results, browser verification, or successful execution.
 
-For significant implementation tasks, end with a structured report:
+At the end of an implementation scope, give one concise report:
 
-1. Summary of changes.
-2. Requirements / acceptance criteria addressed.
-3. Files created, modified, or removed.
-4. Key implementation decisions.
-5. Validation commands run and their results.
-6. Security, regression, responsive, and accessibility considerations, where applicable.
-7. Limitations, skipped checks, and required manual verification.
-8. Final `git status`.
-9. Recommended next action.
+1. Completed tasks and implemented functionality.
+2. Important files or components changed.
+3. Verification results (including security, responsive, and accessibility checks where
+   applicable).
+4. Material defects corrected.
+5. Outstanding blockers, limitations, skipped checks, or deviations.
+6. Recommended commit message (with the final `git status`), for the owner to commit.
+7. Readiness for the next increment or step.
 
 Statuses: **Passed** (executed successfully) · **Failed** (executed, unsuccessful) · **Not run**
 (state why) · **Not applicable** (explain if needed) · **Manual verification required** (state
-what remains). Scale report length to the task; minor changes need brief reports.
+what remains). Do not give chronological accounts of routine work, and never report completion
+while a mandatory acceptance requirement is unresolved. Scale length to the task; minor changes
+need brief reports.
+
+## 10. Agent Orchestration
+
+The main agent is the **implementation lead** and remains responsible for the consolidated
+result. It understands the approved scope, decides what to delegate, coordinates
+frontend–backend dependencies, resolves routine issues, consolidates test and review findings,
+keeps the task and verification records accurate, and delivers the single report (§9).
+
+Project subagents (`.claude/agents/`; they inherit the session model):
+
+| Agent | Use for | Writes code |
+|---|---|---|
+| `backend-developer` | A defined Laravel task or lane: endpoints, validation, models, migrations, domain actions, authorization, transactions, with tests | Yes |
+| `frontend-developer` | A defined Next.js task or lane: screens, API integration, forms, states, accessibility | Yes |
+| `qa-engineer` | Defect reproduction, test gaps on risky changes, consolidated verification at boundaries | Tests only |
+| `security-reviewer` | Focused review of high- or critical-risk changes | No (read-only) |
+| `specification-reviewer` | Acceptance-criteria and scope check at increment or feature boundaries | No (read-only) |
+
+The Impeccable agents in the same folder belong to that Skill and are used only through it.
+
+**When to delegate**
+- Delegate when it clearly helps: independent backend and frontend lanes in parallel, a large
+  self-contained task, or an independent read of a high-risk change.
+- Implement and verify small or straightforward changes directly. Do not invoke every agent
+  automatically.
+- No review chains: a reviewer looks at a material change once; the lead fixes the findings and
+  asks for a re-review only when the fix itself is material.
+- Brief each agent with the scope, task IDs, owned files, the relevant contracts, and the
+  verification expected. Never put credentials in a brief.
+
+**Parallel safeguards**
+- Give each concurrent agent explicit file ownership; no two agents edit the same file. Shared
+  files (routes, shared test classes, configuration, API client) have one named writer.
+- Agree API contracts before dependent frontend and backend work starts.
+- The lead is the single writer of `tasks.md` and `verification.md` unless it names another.
+- Only one agent at a time resets or migrates a test database (e.g. the MySQL suite on
+  `brightpath_test`) or uses shared test storage, browser ports, seeded data, or build output.
+- No agent accesses or modifies the development or production databases without authorization.
+- Feature artifacts that name session lanes (e.g. Feature 002's Session A and Session B and its
+  single-writer table) keep their file ownership; the lead assigns each lane to itself or to one
+  subagent.
+- Every agent follows §8: no `git add`, `git commit`, or `git push`.
