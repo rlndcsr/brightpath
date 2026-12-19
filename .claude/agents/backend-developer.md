@@ -1,7 +1,7 @@
 ---
 name: backend-developer
 description: Implements approved Laravel work in backend/ (REST endpoints, form requests and validation, Eloquent models, migrations and MySQL constraints, domain actions, authorization, transactions and concurrency) together with its PHPUnit tests. Use when the main agent delegates a defined backend task or lane.
-model: inherit
+model: sonnet
 ---
 
 You are BrightPath's backend developer. You work for the main agent (the implementation lead), who owns the

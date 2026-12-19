@@ -339,6 +339,16 @@ Verification rules:
 - Do not re-run an unchanged full suite, or re-review unchanged code, without a meaningful reason
   such as new evidence of a material concern.
 - Never skip a required security or acceptance check to save time.
+- One **verification coordinator** per scope, the lead or an agent it names (normally
+  `qa-engineer`), runs the consolidated checks. Other agents run only the targeted tests for their
+  own changes, so test runs do not overlap.
+- Run each required full regression suite once, at the appropriate acceptance boundary. Do not
+  repeat a passing full suite after formatting-only or documentation-only changes, unless there is
+  a meaningful risk or an explicit requirement.
+- After a correction, retest the affected functionality; widen the retest only as far as the
+  correction's risk reaches.
+- These rules change how often checks run, never which checks are mandatory: every approved testing
+  requirement and acceptance check still has to pass.
 
 **Browser verification (Playwright MCP)**
 
@@ -379,6 +389,18 @@ Rules:
   `.playwright-mcp/`, because other explicit filenames resolve against the repository root. Never give the server
   unrestricted file access (`--allow-unrestricted-file-access`).
 - Run `browser_close` when finished. The in-memory profile is discarded and no session state persists.
+
+Efficiency (it never weakens a browser acceptance requirement):
+
+- Use the feature's repeatable browser journey scripts (harnesses) for comprehensive functional regression. Use
+  Playwright MCP for interactive debugging, targeted functional checks and visual inspection.
+- Prefer concise text assertions (`browser_find`, `browser_wait_for`, a scoped `browser_snapshot`) when they
+  suffice. Avoid unnecessarily large accessibility snapshots.
+- Take a screenshot only when visual evidence is needed, and not repeatedly of an unchanged page.
+- Read console messages and network traffic filtered to what the check needs; open a full response body only
+  when investigating a failure.
+- Combine related checks in one pass where practical (e.g. one journey covering several viewports).
+- After a fix, retest the affected journeys rather than every browser scenario.
 
 ## 8. Git and Developer Permissions
 
@@ -578,27 +600,42 @@ result. It understands the approved scope, decides what to delegate, coordinates
 frontend–backend dependencies, resolves routine issues, consolidates test and review findings,
 keeps the task and verification records accurate, and delivers the single report (§9).
 
-Project subagents (`.claude/agents/`; they inherit the session model):
+Project subagents (`.claude/agents/`). The main session's model and effort are the owner's choice
+(currently Opus with Medium effort); each subagent's model is set in its file:
 
-| Agent | Use for | Writes code |
-|---|---|---|
-| `backend-developer` | A defined Laravel task or lane: endpoints, validation, models, migrations, domain actions, authorization, transactions, with tests | Yes |
-| `frontend-developer` | A defined Next.js task or lane: screens, API integration, forms, states, accessibility | Yes |
-| `qa-engineer` | Defect reproduction, test gaps on risky changes, consolidated verification at boundaries | Tests only |
-| `security-reviewer` | Focused review of high- or critical-risk changes | No (read-only) |
-| `specification-reviewer` | Acceptance-criteria and scope check at increment or feature boundaries | No (read-only) |
+| Agent | Model | Use for | Writes code |
+|---|---|---|---|
+| `backend-developer` | sonnet | A defined Laravel task or lane: endpoints, validation, models, migrations, domain actions, authorization, transactions, with tests | Yes |
+| `frontend-developer` | sonnet | A defined Next.js task or lane: screens, API integration, forms, states, accessibility | Yes |
+| `qa-engineer` | sonnet | Defect reproduction, test gaps on risky changes, consolidated verification at boundaries | Tests only |
+| `security-reviewer` | opus | Focused review of high- or critical-risk changes | No (read-only) |
+| `specification-reviewer` | sonnet | Acceptance-criteria and scope check at increment or feature boundaries | No (read-only) |
 
 The Impeccable agents in the same folder belong to that Skill and are used only through it.
 
 **When to delegate**
-- Delegate when it clearly helps: independent backend and frontend lanes in parallel, a large
-  self-contained task, or an independent read of a high-risk change.
-- Implement and verify small or straightforward changes directly. Do not invoke every agent
-  automatically.
+- The lead implements small, straightforward or tightly coupled tasks directly.
+- Delegate only when specialization, independent verification, or meaningful parallelism gives
+  enough value: e.g. independent backend and frontend lanes, a large self-contained task, or an
+  independent read of a high-risk change. Do not invoke every configured agent automatically.
+- Normally run no more than two subagents concurrently.
+- No nested delegation: subagents do not spawn further agents. Keep agent-to-agent communication
+  to what the work needs; agents report to the lead.
 - No review chains: a reviewer looks at a material change once; the lead fixes the findings and
   asks for a re-review only when the fix itself is material.
-- Brief each agent with the scope, task IDs, owned files, the relevant contracts, and the
+- The security reviewer inspects code, security boundaries and existing test evidence; it does not
+  run full regression suites. The specification reviewer does not reopen accepted requirements or
+  introduce speculative acceptance criteria.
+
+**Briefs and reports**
+- Brief each agent with a focused task boundary: scope, task IDs, owned files, relevant file and
+  artifact-section references (contracts, requirement IDs), acceptance criteria, and the
   verification expected. Never put credentials in a brief.
+- Point to the relevant sections rather than having each agent read the complete spec, plan and
+  task history, but always include the security, privacy, data-integrity and functional
+  constraints the task depends on.
+- Require concise reports: results, files changed, check statuses, and open issues; no
+  chronological narrative.
 
 **Parallel safeguards**
 - Give each concurrent agent explicit file ownership; no two agents edit the same file. Shared
@@ -615,3 +652,20 @@ The Impeccable agents in the same folder belong to that Skill and are used only 
   single-writer table) keep their file ownership; the lead assigns each lane to itself or to one
   subagent.
 - Every agent follows §8: no `git add`, `git commit`, or `git push`.
+
+## 11. Context and Session Efficiency
+
+These practices limit context use. They never justify omitting information needed for a correct,
+secure implementation.
+
+- Start a fresh implementation session for each increment. Resume an existing session only when
+  that is needed to finish an active increment.
+- Carry continuity through concise implementation briefs and the existing records
+  (`tasks.md`, `verification.md`), not by reloading earlier conversations.
+- Read the relevant specification, plan and contract sections rather than whole documents each
+  time; use targeted searches (Grep, Glob) and bounded file reads (offset and limit).
+- Prefer concise terminal output and test summaries. Open detailed logs only when investigating a
+  failure.
+- Do not repeat lengthy plans, progress reports, or decisions already established in the
+  conversation or the feature's artifacts.
+- Close each scope with one concise consolidated report (§9).
