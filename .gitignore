@@ -40,6 +40,10 @@ CLAUDE.local.md
 # directories ignore themselves.
 **/.impeccable/config.local.json
 
+# Playwright MCP runtime output (snapshots, screenshots, console logs). The server also
+# writes its own "*" .gitignore there; this rule keeps the intent explicit.
+**/.playwright-mcp/
+
 # --- Operating system files -------------------------------------------------------------
 # Windows
 Thumbs.db

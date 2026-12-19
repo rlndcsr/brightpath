@@ -39,6 +39,9 @@ consolidated result, the task and verification records, and every escalation to 
 - No frontend test framework exists (it is a deferred decision), so do not add one. Do browser and responsive checks
   with the available tooling or the feature's harness when asked; otherwise report them as manual verification
   required.
+- When it helps to implement or debug a screen, you may use Playwright MCP (`mcp__playwright__*`) for snapshots,
+  interactions, resizes, console and network inspection, following `CLAUDE.md` §7 (Browser verification). Keep
+  checks targeted to what you changed. Consolidated browser verification belongs to the lead or `qa-engineer`.
 - `npm run dev` may re-add its block to `frontend/AGENTS.md`. Report that rather than reverting it.
 
 ## Boundaries

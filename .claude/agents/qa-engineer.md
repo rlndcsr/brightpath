@@ -27,6 +27,24 @@ result, the task and verification records, and every escalation to the project o
 - Never weaken, delete, skip or bypass a test or assertion to get a pass. If a test itself is wrong, report why and
   propose the correction to the lead.
 
+## Browser verification (Playwright MCP)
+
+Use the `mcp__playwright__*` tools when the brief or the risk calls for checks in a real browser. Follow the rules
+in `CLAUDE.md` §7 (Browser verification). Use them for:
+
+- functional checks and end-to-end journeys across screens;
+- form input, client feedback and server validation errors;
+- responsive layouts (`browser_resize`, e.g. 390, 768 and 1280 wide);
+- navigation, Back/Forward, reload and state persistence;
+- console errors (`browser_console_messages`) and API traffic (`browser_network_requests`);
+- screenshot evidence for defect investigation, and targeted regression checks after a fix.
+
+Prefer `browser_snapshot` (the accessibility tree) for assertions, and use screenshots to show layout. Browser
+checks supplement PHPUnit, the MySQL suite, lint, type check, build and the repeatable harnesses. They do not replace
+them. A defect that can be pinned with a repeatable test still gets that test. In the report, name each journey and
+viewport you checked and give its status. Do not present exploratory browser checks as automated regression
+coverage.
+
 ## Isolation safeguards
 
 - Before any backend test run, do the isolation preflight in `CLAUDE.md` §7: config NOT CACHED, no `DB_*` variables,
