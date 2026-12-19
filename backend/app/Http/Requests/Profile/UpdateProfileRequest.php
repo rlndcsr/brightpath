@@ -31,8 +31,11 @@ class UpdateProfileRequest extends FormRequest
 
     public const BIO_MAX = 500;
 
-    /** Line breaks and tabs are allowed in the bio; other control and bidi override/isolate characters are not. */
-    private const BIO_PATTERN = '/^[^\x{0}-\x{8}\x{B}-\x{1F}\x{7F}-\x{9F}\x{202A}-\x{202E}\x{2066}-\x{2069}]*$/u';
+    /**
+     * Line breaks and tabs are allowed in the bio; other control and bidi override/isolate characters are not.
+     * Public so the Coach multi-line fields (Feature 002, research R11) use exactly the same rule.
+     */
+    public const BIO_PATTERN = '/^[^\x{0}-\x{8}\x{B}-\x{1F}\x{7F}-\x{9F}\x{202A}-\x{202E}\x{2066}-\x{2069}]*$/u';
 
     /** Normalized Philippine mobile number (R40). */
     private const MOBILE_PATTERN = '/^\+639\d{9}$/';

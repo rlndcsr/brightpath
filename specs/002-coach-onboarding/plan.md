@@ -131,8 +131,8 @@ documented fallback and would need approval).
 **Storage**:
 
 - MySQL: seven new tables (data-model.md).
-- Private local filesystem: a new `coach_photos` disk whose root is **fixed per environment kind** (testing,
-  browser-test, development; production refused until UD-8), validated by `CoachPhotoDirectory` (R10).
+- Private local filesystem: a new `coach_photos` disk whose root is **fixed per environment kind** (`testing-sqlite`,
+  `testing-mysql`, browser-test, development; production refused until UD-8), validated by `CoachPhotoDirectory` (R10).
 - Tests use in-memory SQLite plus the approved-in-design isolated `brightpath_test` MySQL database (TD-15).
 
 **Testing**:
@@ -260,7 +260,7 @@ backend/
 │   ├── Models/                                  # CoachProfile, CoachOnboardingDraft, CoachPhoto,
 │   │                                            # CoachProfileLanguage, CoachProfileLearningArea,
 │   │                                            # CoachProfileSkill, CoachStatusEvent; User (modified: relations)
-│   ├── Console/Commands/PruneCoachPhotos.php    # coach:photos:prune (manual, technical cleanup)
+│   ├── Console/Commands/Coach/PruneCoachPhotos.php  # coach:photos:prune (manual, technical cleanup)
 │   └── Providers/AppServiceProvider.php         # modified: Coach rate limiters
 ├── bootstrap/app.php                            # modified: redacted QueryException report callback (TD-10)
 ├── config/brightpath.php                        # modified: dev_coach_activation, dev_coach_accounts
@@ -397,8 +397,9 @@ Feature 001 conventions are reused: the middleware chain, `#[Fillable]`/`#[Hidde
 ## Concurrency and data integrity (FR-035, FR-109)
 
 The mechanisms and the case-by-case mapping are in research R4 and R5. **Lock order** for every Coach write: the
-`users` row, then the profile or draft row, then photo rows. The purge is the only operation that locks a photo row
-alone, and it takes no other lock.
+`users` row, then the profile or draft row, then photo rows. The purge follows the same order: it locks the photo
+owner's `users` row and then the photo row, and it runs only after commit or from the prune command, never while
+its caller holds a Coach lock (research R4, resolution 2026-12-18).
 
 ### S1. Activation (atomic, duplicate-safe; FR-038 to FR-040)
 
@@ -474,10 +475,10 @@ sequenceDiagram
     U->>DB: SELECT P2 FOR UPDATE: owner = user AND state = staged (else 409)
     U->>DB: profile.photo_id = P2; P2 → attached; P1 → discarded; other staged → discarded; revision 8
     U->>DB: COMMIT (failure → ROLLBACK: P1 still attached, P2 still staged)
-    P->>DB: BEGIN; lock P1 row; state = discarded AND unreferenced? (else stop)
+    P->>DB: BEGIN; read P1 owner; lock owner's users row; lock P1 row (same owner); discarded AND unreferenced? (else stop)
     P->>FS: CoachPhotoDirectory checks; delete P1 file (absent = confirmed safe absence)
     P->>DB: DELETE P1 row; COMMIT
-    Note over P,DB: file deletion fails → ROLLBACK, the discarded row stays for retry
+    Note over P,DB: runs only after commit, holding no other lock; file deletion fails → ROLLBACK, the discarded row stays for retry
 ```
 
 ### S5. Voluntary resume racing an administrative restriction (FR-089, FR-109 case 8)
@@ -505,7 +506,7 @@ sequenceDiagram
     S->>S: R9 pipeline in memory (any failure → 422; nothing reserved or written)
     S->>DB: BEGIN; lock users; capability from locked rows (403); earlier pending → discarded; INSERT pending; COMMIT
     S->>FS: CoachPhotoDirectory checks; exclusive create of {ULID}.{ext} (failure → row discarded; 500)
-    S->>DB: BEGIN; lock users; lock row; capability again (403 → row discarded)
+    S->>DB: BEGIN; lock users; lock row; capability again (403 → row discarded, committed, purged after commit)
     S->>DB: still pending? (no → 409 superseded); → staged; previous staged → discarded; COMMIT
     S-->>C: 201 {photo}
     Note over S,DB: afterCommit: purge each photo discarded here (S4)
@@ -528,11 +529,18 @@ sequenceDiagram
 
 **Retry and recovery**:
 
-- There are no automatic retries.
+- User requests are never retried automatically.
 - On 409, the client keeps the user's input and offers to load the latest version.
 - On 403, the client reloads the status.
-- Lock waits use the MySQL default timeout. A lock timeout or deadlock (not expected with the fixed order) surfaces as
-  a generic 500 with nothing written, and the user can retry.
+- Lock waits use the MySQL default timeout. A lock timeout or deadlock surfaces as a generic 500 with nothing written,
+  and the user can retry. Every Coach write takes the account lock first and then follows the fixed order. A deadlock
+  between the photo purge and an attach of the same photo was observed on MySQL (the purge's `DELETE` takes implicit
+  foreign-key locks; research R4). It is resolved by making the purge account-first: it locks the owner's account
+  row before the photo row, so it serializes with every operation that can reference the photo. A purge runs only
+  after commit or from the prune command, never while its caller holds a Coach lock. As a technical operation, the
+  purge also keeps a bounded retry (up to three attempts on a deadlock or lock-wait timeout) and leaves the
+  `discarded` row as the recovery record if every attempt fails (R10). This removes the identified cycle; it is not a
+  proof that no other database deadlock can occur, and any user request chosen as a victim gets the generic 500.
 
 **Database and filesystem**: database transactions do not make file operations atomic, and this plan does not claim
 they do. Ordering provides recoverability instead: every file has a committed row before it is written, and a row is
@@ -684,9 +692,9 @@ binary fixtures are committed unless a case cannot be built in code (that would 
 | Database and account | `brightpath_test` / `brightpath_test`, privileges on that database only, nothing on `brightpath_dev` | `brightpath_browser_test` / `brightpath_browser_test`, the same grant rules |
 | Configuration | `phpunit.mysql.xml` forces `APP_ENV=testing`, `DB_URL=""`, host, port, database and username; password only from `BRIGHTPATH_TEST_DB_PASSWORD` | `backend/scripts/browser-test-backend.ps1` sets process-only variables: `APP_ENV=local`, `BRIGHTPATH_BROWSER_TEST=true`, `APP_KEY` from a git-ignored file, database, development flag and fixture allowlist, `FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS` for `127.0.0.1:3001`, host-only cookies, a distinct session cookie |
 | Isolation | `MySqlIsolationGuard` in `createApplication()`, before migrations: forced values, live `DATABASE()` and `CURRENT_USER()`, `SHOW GRANTS`, config not cached; fails closed | `127.0.0.1` host (separate cookie jar), separate `APP_KEY`, port checks for 8001 and 3001, recorded processes, fresh browser profile, separate build output (option c) or documented rebuild (a) |
-| Concurrency | Worker processes (`coach-worker.php`, `proc_open`), barrier, holder, timings; fallback: a concurrent web server (separate approval) | — |
+| Concurrency | Worker processes (`coach-worker.php`, `proc_open` without a shell), barrier, a holder released only after MySQL reports the contenders waiting (`Innodb_row_lock_current_waits`), timings; fallback: a concurrent web server (separate approval) | — |
 | Data | Factories; fictional `example.com` accounts | Fixed fixture accounts on `@browser-test.example`; generated images |
-| Storage | `Storage::fake` location (`testing` kind) | `storage/app/browser-test/coach-photos` (`browser-test` kind, marker with database name) |
+| Storage | `storage/framework/testing/disks/coach_photos_mysql` (`testing-mysql` kind, separate from the SQLite suite's `testing-sqlite` root; marker with database name) | `storage/app/browser-test/coach-photos` (`browser-test` kind, marker with database name) |
 | Cleanup | Migrate fresh per class; database dropped by the developer at feature end | Guarded `migrate:fresh --seed` and file-level photo clearing; refuses the development root or database |
 
 ## Implementation-time approvals (not granted by this plan)

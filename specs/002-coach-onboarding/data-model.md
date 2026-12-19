@@ -12,6 +12,11 @@ this approval decides it for Feature 002. No migration has been written or run.
 - Status values are `VARCHAR` backed by PHP enums that fail closed on unknown values. There are no database `ENUM` or
   `CHECK` constraints, which keeps SQLite and MySQL behaviour aligned (§9 lists what the application enforces
   instead).
+  - **Fail closed, sanitized** (owner decision, 2026-12-11): an unknown stored value reads as `null` and is never
+    treated as any real state. `CoachAccess` refuses to resolve a state from it, so the request ends in the generic
+    500 body (`Something went wrong. Please try again.`): no capability is granted, nothing is written, and neither
+    the stored value nor the cause appears in the response. A restriction still takes precedence, so a restricted
+    profile with an unknown underlying status is `suspended`. Writing an unknown value is refused.
 - The database default collation is `utf8mb4_unicode_ci`. Columns that need exact comparison use `utf8mb4_bin` on
   MySQL (Feature 001 research R31).
 - Framework timestamps are nullable `TIMESTAMP`s. There are no soft deletes.
@@ -247,7 +252,8 @@ so the application tests every boundary.
 ### 3.5 `coach_profile_learning_areas`
 
 The same shape as languages, with `learning_area` VARCHAR(32) from enum `LearningArea` (FR-017) and
-`UNIQUE(coach_profile_id, learning_area)`.
+`UNIQUE(coach_profile_id, learning_area)`. The index is named explicitly `coach_profile_learning_areas_profile_area_unique`,
+because the generated name (66 characters) exceeds MySQL's 64-character identifier limit; the constraint is unchanged.
 
 ### 3.6 `coach_profile_skills`
 
@@ -407,14 +413,20 @@ rows (research R4, M-2):
 | `ViewProfile`, `ViewPhoto` | — (404) | draft photo only | ✓ | ✓ | ✓ | ✓ | ✓ | `GET /profile`, `GET /photos/{id}` |
 | View lifecycle status and explanation | — (entry only) | — (entry only) | ✓ | ✓ | ✓ | generic only | ✓ | `GET /coach` |
 | `EditProfile`, `ManageProfilePhoto` *(E)* | — | — | ✓ | ✓ | — | — | — | `PATCH /profile`; photo upload |
-| `Pause` *(R)* | — | — | ✓ | — | — | — | ✓ if active | lifecycle (requires `status_revision`) |
-| `Deactivate` *(R)* | — | — | ✓ | ✓ | — | — | ✓ | lifecycle (committed status) |
-| `Resume` *(E)* | — | — | — | ✓ | — | — | — | lifecycle (requires `status_revision`) |
-| `Reactivate` *(E)* | — | — | — | — | ✓ if eligible | — | — | lifecycle (requires `status_revision`) |
+| `Pause` *(R)* | — | — | ✓ | — (409) | — (409) | — | ✓ if active, otherwise — (409) | lifecycle (requires `status_revision`) |
+| `Deactivate` *(R)* | — | — | ✓ | ✓ | — (409) | — | ✓ | lifecycle (committed status) |
+| `Resume` *(E)* | — | — | — (409) | ✓ | — (409) | — | — | lifecycle (requires `status_revision`) |
+| `Reactivate` *(E)* | — | — | — (409) | — (409) | ✓ if eligible | — | — | lifecycle (requires `status_revision`) |
 
 *(E)* means eligibility-dependent and *(R)* participation-reducing. "—" is denied: 403, unless the cell shows another
 code. A 409 or 404 in a cell is a denial that reveals nothing confidential (for example "You already have a Coach
 profile.").
+
+Lifecycle rows follow the check order of contracts §7 (owner decision, 2026-12-11): no profile or a restriction gives
+403; a stale `status_revision` gives 409; missing eligibility for Resume or Reactivate gives 403 (so the `ineligible`
+column and an ineligible `deactivated` Coach show 403); a transition not permitted from the committed participation
+status, **including a repeat** (Pause while paused, Deactivate while deactivated), gives 409 `This change can't be made
+from your current status.`
 
 **Entry information versus lifecycle status (M-14)**: `GET /coach` answers in every state, because it is the
 workspace-entry endpoint (FR-073). For `none` and `draft` it returns only the entry, capabilities and activation
@@ -489,7 +501,7 @@ Coach write paths):
 | At most one `staged` photo per account | Upload finalize supersedes the previous `staged` photo; successful saves, activation and draft discard retire staged photos | Account lock (reserve and finalize; saves) | Two uploads leave one `staged` photo; a superseded ID returns 409 on attach |
 | No unfinished draft beside a profile | Draft create and save refuse when a profile exists; activation deletes the draft in the same transaction that creates the profile | Account lock | Draft create or save after activation returns 409; the activation race in the MySQL harness |
 | 1 to 12 skills; catalog values; distinct languages and areas | Form Requests and `CoachRules` (draft and strict rule sets), re-applied at activation | Validation before the transaction; strict re-validation of saved data inside activation | TR-005 boundary tests |
-| Supported status and state values | Backed enums that fail closed (an unknown stored value grants no capability) | — | An unknown stored value yields no capability |
+| Supported status and state values | Backed enums that fail closed (an unknown stored value grants no capability); see §1 | — | An unknown stored value yields no capability: a generic 500 with no stored value or cause in the body; a restriction still reads as `suspended` |
 | `activation_basis` written once | Not fillable; model `updating` hook throws when it is dirty; no query-builder updates on Coach tables | Activation transaction | Every user-facing request leaves it unchanged; the code scan for query-builder updates (research R8) |
 | `coach_status_events` append-only | The model throws on `update` and `delete`; no query-builder writes; no endpoint reads or writes it | Same transaction as the change it records | Update and delete attempts through the model throw; each committed transition has exactly one event |
 | One event per committed transition and none for rejected ones | The event is written inside the transition's transaction | Account lock | TR-011 and the MySQL harness count events |

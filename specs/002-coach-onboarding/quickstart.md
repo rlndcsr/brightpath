@@ -114,10 +114,17 @@ guard runs in `createApplication()`, before any migration, and refuses to contin
 - **supplementary lock tests** (single process): while a second connection holds an account's lock, each Coach write
   times out with a lock-wait error. This proves the lock is taken, not how races resolve.
 
-**Concurrency scenarios (B-2)**: each runs with independent PHP worker processes started by `proc_open`, a `READY` and
-`GO` barrier, and a holder worker that keeps the account lock for a fixed period. A scenario counts as evidence only
-if the recorded timings show the contenders started before the holder released the lock and finished after it.
-Sequential HTTP requests are never counted.
+**Concurrency scenarios (B-2)**: each runs with independent PHP worker processes started by `proc_open` (argument array,
+no shell) and a `READY` and `GO` barrier. A holder worker takes the lock (the account row, or one photo row for one
+purge scenario) and reports `LOCKED`, and only then are the contenders released. The holder keeps the lock until MySQL
+itself confirms the contention: the server-wide `Innodb_row_lock_current_waits` must rise from zero to at least the
+expected number of waiting contenders, with no contender finished. Only then is the holder released. There is no fixed
+holding period (research R16, corrected 2026-12-18). A scenario counts as evidence only if the server-confirmed waits
+were observed and the recorded timings show each contender started after the holder locked, started before the holder
+released the lock, and finished after it. Each scenario's timings and outcomes are appended to
+`backend/storage/framework/testing/mysql-concurrency-evidence.json` (git-ignored). Sequential HTTP requests are never
+counted. Keep the machine awake for the whole run: the protocol deadlines are wall-clock, so a sleep during a run
+fails it with a worker timeout. Such a run is recorded as failed and repeated, never counted as passed.
 
 | Scenario | Expected committed state |
 |---|---|
@@ -128,7 +135,7 @@ Sequential HTTP requests are never counted.
 | Stale save against a replacement draft | 409; the replacement draft is unchanged |
 | Two profile saves attaching different staged photos | 1 success and 1 409. The winning photo is `attached`; the other is `discarded` (retired by the winning save) and its file is purged; no referenced file deleted |
 | Upload finalize against a newer upload | The newer upload is `staged`; the older one gets 409 and is `discarded`; at most one `staged` photo |
-| Purge against an attach attempt for the same photo | The photo is either attached and kept, or discarded and deleted; never a reference to a deleted file |
+| Purge against an attach attempt for the same photo | The photo is either attached and kept, or discarded and deleted; never a reference to a deleted file. The purge is account-first (research R4): it waits for the owner's account lock, and a purge and an attach of the same photo serialize on it (for a discarded photo: purge deletes, attach 409) |
 | Pause and Deactivate from Active | Final `deactivated`; events exactly match the committed transitions (US7 scenario 9) |
 | Two Resumes with the same `status_revision` | 1 success and 1 409; 1 `resumed` event |
 | Stale Pause after another session's Pause and Resume | 409; the Coach stays Active; no event |

@@ -37,8 +37,15 @@ These are as in `specs/001-account-foundation/contracts/auth-api.md` and `profil
 1. An expired remembered-session marker ends the session.
 2. 419: CSRF, non-GET only.
 3. 401: unauthenticated.
-4. 403 `account.active`: the account is not active; the session is ended.
-5. 429: per-user throttle.
+4. 429: per-user throttle.
+5. 403 `account.active`: the account is not active; the session is ended.
+
+Steps 4 and 5 keep the existing Feature 001 middleware precedence (owner decision, 2026-12-11): the framework's
+middleware priority list sorts `ThrottleRequests` ahead of `account.active`, so a throttled request from an
+inactive account can receive 429 before 403. This reveals nothing: a 429 body is fixed text, carries no Coach or
+account data, and the request still never reaches a controller. Authorization and confidentiality tests cover both
+orders.
+
 6. Route preconditions without locks (a fast path only): 404 when the target is absent, and the capability pre-check
    (403 or 409).
 7. 422: validation. Nothing is written.
@@ -161,7 +168,10 @@ Rules:
   - `state: "suspended"` and `entry: "profile"`;
   - their effective status, `lifecycle_status: "suspended"`;
   - the generic explanation `status_explanation`, identical for every Suspended Coach;
-  - `capabilities`, which shows every unavailable capability as `false` (only `view_profile` is `true`).
+  - `capabilities`, which shows every unavailable capability as `false` (only `view_profile` is `true`);
+  - `draft: null` and `activation: null`, as in the table above. These keys are part of the response shape for every
+    state with a profile (owner decision, 2026-12-11) and are constant for every Suspended Coach, so they reveal
+    nothing about the restriction or the underlying status.
 
   The response **never** contains the underlying participation status, `status_revision` (a mutation token a Suspended
   Coach cannot use), `restricted_at`, a reason or reason category, actor details, or any event or audit data.

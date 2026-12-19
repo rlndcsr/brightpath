@@ -30,11 +30,24 @@ return [
 
     'disks' => [
 
+        // 'serve' is false: no signed "storage/{path}" routes are registered (Feature 002, TD-9).
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            'serve' => false,
             'throw' => false,
+            'report' => false,
+        ],
+
+        // Private Coach photos (Feature 002, research R10). No "serve" and no "url": photos are only ever
+        // returned through the owner-only API route. The effective root is derived per environment kind by
+        // App\Coach\Photos\CoachPhotoDirectory, which validates it before every write or deletion; this value
+        // is the development default and is never free-form configuration.
+        'coach_photos' => [
+            'driver' => 'local',
+            'root' => storage_path('app/coach-photos'),
+            'visibility' => 'private',
+            'throw' => true,
             'report' => false,
         ],
 

@@ -118,8 +118,31 @@ and activation applies the strict rule set before any relational row is written.
    reservation and finalization, attach, replace, remove and staged discard; lifecycle transitions; and restriction
    apply and lift (the fixture service). All Coach writes for one account therefore run one at a time.
 2. **Fixed lock order**: `users`, then `coach_profiles` or `coach_onboarding_drafts`, then `coach_photos`. No
-   operation acquires these in another order. The photo purge (R10) locks a single `coach_photos` row and nothing
-   else, so it cannot take part in a cycle.
+   operation acquires these explicitly in another order. The photo purge (R10) explicitly locks only a single
+   `coach_photos` row. *Corrected 2026-12-18 (independent review of Increment 1)*: the earlier claim that the purge
+   therefore "cannot take part in a cycle" was wrong. On MySQL, the purge's `DELETE` also takes implicit locks: the
+   `RESTRICT` foreign-key checks place shared locks on the referencing `photo_id` index records of `coach_profiles`
+   and `coach_onboarding_drafts`. An attach of the same photo that already holds the account and profile locks and
+   waits for the photo row can therefore form a cycle with it. Error 1213 was observed in the purge-against-attach
+   worker scenario. The exact lock cycle was diagnosed by the implementing session and was not captured independently
+   from the InnoDB status.
+
+   *Resolution (2026-12-18, accepted in the Increment 1 closure review)*: **the purge is account-first.** Inside its
+   own transaction it reads the owner's ID from the committed photo row (unlocked), locks the owner's `users` row with
+   `AccountLock::forUpdate()`, then locks the photo row, revalidates that the locked account still owns it, and only
+   then checks state and references, deletes the file and deletes the row. Every operation that can reference a
+   photo (attach, activation, draft save and discard) holds the same account lock, and attach only loads photos of
+   the locked account, so a purge and an attach of the same photo now serialize on the account row instead of meeting
+   on the photo row and the foreign-key indexes. That removes the observed cycle.
+   **Caller requirement**: a purge must never be called while its caller holds a Coach lock or is inside a
+   transaction; every caller runs it after commit (`DB::afterCommit()`) or from the prune command between its own
+   transactions. Taking the account lock while already holding another Coach lock would break the fixed order.
+   **Retained safeguard**: the purge still retries its own transaction at most three times when Laravel classifies
+   the error as a concurrency error (deadlock or lock-wait timeout). Every attempt repeats every lock and check, and
+   exhaustion leaves the `discarded` row as the recovery record (R10). User requests are not retried. This design
+   removes the identified cycle; it does not prove that no other database deadlock can occur (for example from
+   InnoDB gap or next-key locks under future queries). If any user request is chosen as a deadlock victim, it returns
+   the generic 500 with nothing written.
 3. **Current-state validation under the lock (M-2).** After locking, the operation re-evaluates every precondition
    from authoritative state read inside the transaction. **It never uses the `User` instance that the authentication
    middleware loaded**, because that instance was read before the lock and may be stale.
@@ -521,6 +544,20 @@ directory. Only a fully validated, re-encoded image reaches these steps.
    In every failure path, the previously valid `staged` and `attached` photos stay exactly as they were, because they
    change only in a successful finalize or save.
 
+   *Implementation status (Increment 1 closure review, 2026-12-18)*:
+   - A failed write after the exclusive create removes only the file that request created, and the row is set to
+     `discarded` (best effort).
+   - Superseded reservations, and reservations left `pending` or `discarded` by a failed write or a database error,
+     are purged by the next prune run. Photos discarded by a successful finalize or save, and a reservation discarded
+     by a failed capability check at finalize, are purged after commit.
+   - **Capability failure at finalize (defect found 2026-12-18, resolved)**: finalize records the refusal under the
+     locks, sets the reservation `discarded` in the same transaction, schedules its after-commit purge and throws the
+     403 only after the transaction commits. The account's other `staged` and `attached` photos are not changed.
+     Covered for account suspension and Coach restriction by `CoachPhotoStoreTest` (discard and purge, and a failed
+     purge that keeps a `discarded` recovery record which cannot be attached and is converged by the prune), and by
+     `CoachPhotoPurgeRetryTest` (account-first purge after commit). Not covered by a MySQL worker scenario; the MySQL
+     suspension scenario refuses the upload at reservation.
+
 ### Distinguishing in-progress, completed and abandoned uploads
 
 - **Completed**: `staged` or `attached`.
@@ -569,7 +606,11 @@ File age is **never** used as proof. Safety comes from the state machine:
 
 `CoachPhotoStore::purge($photo)` runs after commit (through `DB::afterCommit`) and in the prune command. For one photo:
 
-1. Begin a transaction and lock the photo row (`FOR UPDATE`). This is the only lock the purge holds.
+1. Begin a transaction. Read the owner's ID from the committed photo row (unlocked; a missing row means the purge is
+   already done), lock the owner's `users` row (`AccountLock::forUpdate()`), then lock the photo row (`FOR UPDATE`)
+   and require that it still belongs to the locked account. This is the account-first order of R4 (resolution
+   2026-12-18). The `DELETE` also takes implicit foreign-key and index locks on MySQL, but only while the account
+   lock already serializes it with every operation that can reference the photo.
 2. Require state `discarded`. Otherwise stop (it is not deletable).
 3. Require that no draft and no profile references it (a query). The `RESTRICT` foreign keys back this up.
 4. Validate the photo directory and the file path (below).
@@ -580,7 +621,18 @@ File age is **never** used as proof. Safety comes from the state machine:
   the photo's public ID only.
 - **If the commit fails after the file was deleted**: the row stays `discarded`; the next purge finds the file absent
   and deletes the row.
-- **Concurrent purges** of the same photo serialize on the row lock; the second finds the row gone and does nothing.
+- **Concurrent purges** of the same photo serialize on the account lock; the second finds the row gone and does
+  nothing.
+- **Callers**: the purge is never called while the caller holds a Coach lock or is inside a transaction. The
+  after-commit callbacks (finalize supersession, finalize capability failure, `CoachPhotoReferences` retirement) and
+  the prune command (between its own transactions) satisfy this. A new caller must too (R4).
+- **Deadlock or lock-wait timeout** (R4): retained as a safeguard after the account-first resolution. The purge
+  transaction is retried at most three times, and only for errors that Laravel classifies as concurrency errors.
+  Each attempt repeats steps 1 to 6 from the start, so every lock is taken again and state and references are
+  re-checked. If an earlier attempt deleted the file before rolling back, the next attempt finds a confirmed safe
+  absence. If every attempt fails, the `discarded` row stays as the recovery record. The retry applies only when the
+  purge is not nested in another transaction (Laravel does not retry nested transactions), which holds for every
+  caller above. Covered by `CoachPhotoPurgeRetryTest` on SQLite with injected errors.
 - **Interrupted purges** (a crash at any point) leave either a `discarded` row with or without its file, which the
   next purge completes.
 - Database transactions do **not** make file operations atomic. Recovery relies on the `discarded` row being the
@@ -603,7 +655,9 @@ deletes nothing, writes nothing and logs a configuration error.
 
    | Kind | Condition | Root |
    |---|---|---|
-   | `testing` | `APP_ENV=testing` | `storage/framework/testing/disks/coach_photos` (the `Storage::fake` location) |
+   | `testing-sqlite` | `APP_ENV=testing`, default connection `sqlite`, driver `sqlite`, database `:memory:` (the SQLite suite, `phpunit.xml`) | `storage/framework/testing/disks/coach_photos` |
+   | `testing-mysql` | `APP_ENV=testing`, default connection `mysql`, driver `mysql`, database `brightpath_test` (the MySQL suite, `phpunit.mysql.xml`) | `storage/framework/testing/disks/coach_photos_mysql` |
+   | any other testing identity | `APP_ENV=testing` with any other connection, driver or database | **None**: refused |
    | `browser-test` | `APP_ENV=local`, `BRIGHTPATH_BROWSER_TEST=true` and database `brightpath_browser_test` | `storage/app/browser-test/coach-photos` |
    | `development` | `APP_ENV=local`, not browser-test | `storage/app/coach-photos` |
    | `production` and anything else | — | **None**: refused until a location is approved with UD-8 |
@@ -627,6 +681,12 @@ deletes nothing, writes nothing and logs a configuration error.
    "database": "<database name>"}`. The marker's `kind` and `database` must equal the current environment kind and
    database. A directory that exists without a valid marker and is not empty is refused. **The marker is necessary but
    never sufficient**: checks 1 to 3 always apply as well.
+   *Corrected 2026-12-18 (developer-authorized correction cycle, B1)*: the two automated suites have separate fixed
+   roots and markers (`testing-sqlite` with `:memory:`, `testing-mysql` with `brightpath_test`). Identities match
+   exactly and case-sensitively. A mismatched marker is never refreshed, adopted or rewritten, and an operator must
+   resolve it by hand. An interim design that let the suites share one root and rewrite its marker was withdrawn.
+   The one marker it had rewritten, in the SQLite root, was removed by hand; the application then recreated it in the
+   empty root.
 5. **File-level checks before any deletion**:
    - the name matches `^[0-9A-HJKMNP-TV-Z]{26}\.(jpg|png|webp)$` exactly (the marker never matches);
    - the entry is directly in the root: no subdirectory traversal, no `..`, and `realpath(dirname($file))` equals the
@@ -634,6 +694,10 @@ deletes nothing, writes nothing and logs a configuration error.
    - the entry is a regular file and not a link (`is_link()` false, `is_file()` true);
    - the required database condition holds: a locked `discarded`, unreferenced row (purge), or no row in any state
      (orphan sweep).
+
+   *Implementation (B4, 2026-12-18)*: the file-level checks run once, in `CoachPhotoDirectory::deleteFile()`,
+   immediately before `unlink()`. The purge and the orphan sweep both use it. The sweep re-checks the database
+   condition for each file right before deleting it.
 6. **No recursion.** Listing uses one non-recursive `scandir()` of the root. Subdirectories, links and non-matching
    names are skipped and never deleted. Directories are never deleted.
 7. **Substitution between checks.** The root is re-validated at the start of every purge, sweep and reset batch, and
@@ -847,31 +911,49 @@ handles requests one at a time on Windows, so neither can produce concurrency ev
 
 - **Workers**: `tests/MySql/Support/coach-worker.php`, a test-only script (not an Artisan command, so the TR-028
   command inventory is unaffected). The parent test starts each worker with `proc_open()` using the array command form
-  (`[PHP_BINARY, $script, $scenario, $role]`), which starts PHP directly without a shell. Each worker:
-  - boots the application with the same forced environment and runs `MySqlIsolationGuard::assert()` itself;
+  (`[PHP_BINARY, $script, <base64 JSON scenario>]`), which starts PHP directly without a shell. Each worker:
+  - boots the application with the same forced environment and runs `MySqlIsolationGuard::assertSafe()` itself;
   - opens its own MySQL connection;
   - prepares its inputs (for example the `draft_id` and `revision` it read), then prints `READY` and waits on standard
     input;
-  - on `GO`, records a high-resolution start time and calls the **real domain action** (for example `ActivateCoach`,
-    `SaveOnboardingDraft`, `ChangeParticipation`, `CoachPhotoStore::finalize`, `CoachRestrictionService::apply`);
-  - prints one JSON result line (outcome, HTTP-equivalent status, exception class, start and end times) and exits.
-    Standard error is captured.
-- **Barrier**: the parent waits until every worker has printed `READY`, then writes `GO` to all of them in one loop.
-- **Deterministic contention**: for each race, a *holder* worker first takes the account lock (and, where relevant,
-  commits a competing change such as a discard or a restriction) and holds it for a fixed period before committing.
-  The contender workers start during that period. **Evidence of genuine overlap** is that each contender's start time
-  is before the holder's release time and its end time is after it, with an elapsed time at least as long as the
-  remaining hold. This needs no extra database privileges (`performance_schema` and `PROCESS` are not required).
-- **Timeouts**: workers set `innodb_lock_wait_timeout` (for example 10 seconds) and a PHP time limit. The parent reads
-  with `stream_select()` and a deadline; on timeout it calls `proc_terminate()` **only on the process handles it
-  created**, closes their pipes and fails the test. It never stops any other process.
+  - on `GO`, a contender prints `STARTED` with a high-resolution start time and calls the **real domain action** (for
+    example `ActivateCoach`, `SaveOnboardingDraft`, `ChangeParticipation`, `CoachPhotoStore::store`,
+    `CoachRestrictionService::apply`);
+  - prints one `DONE` line with a JSON result (outcome, HTTP-equivalent status, start and end times) and exits.
+    Standard output and standard error go to per-run files (Windows pipes cannot be polled without blocking), which
+    are removed afterwards.
+- **Barrier**: the parent waits until every worker has printed `READY`. It sends `GO` to the holder first and to the
+  contenders only after the holder has reported `LOCKED`.
+- **Deterministic contention** (*corrected 2026-12-18, B2: confirmed contention replaces the fixed holding period*):
+  the *holder* worker opens a transaction, takes the lock (the account row or, for the purge scenarios, one photo row),
+  and only then prints `LOCKED` with the time it acquired the lock. After `LOCKED`, the contenders are released. The
+  parent then polls MySQL's `Innodb_row_lock_current_waits` (through `SHOW GLOBAL STATUS`, which needs no extra
+  privilege) until the server reports at least the expected number of waiting transactions. It requires that no
+  contender has finished, and only then tells the holder to release. The holder runs any competing change (for example
+  a discard, a restriction or a suspension) inside the same locked transaction, records its release time and commits.
+  **Evidence of genuine contention**: each scenario starts with zero row-lock waits on the server; MySQL reported the
+  expected waiters while the lock was held; no contender finished before the release; and each contender started after
+  the holder locked, started before the release and finished at or after it. Each scenario's timings and outcomes are
+  appended to the git-ignored `storage/framework/testing/mysql-concurrency-evidence.json`. Limitation: the counter is
+  server-wide, so it cannot attribute waits to particular connections. The zero baseline and the requirement that no
+  contender finishes early guard against unrelated activity on the same server. Attributing waits per connection
+  (`performance_schema`) would need privileges the test account deliberately lacks.
+- **Timeouts**: every protocol phase has a bounded deadline (READY 90 s, LOCKED 15 s, waiters 20 s, completion 90 s),
+  and lock waits use the server's `innodb_lock_wait_timeout`. On any failure or timeout, the parent closes standard
+  input and calls `proc_terminate()` **only on the process handles it created**, after confirming that each handle's
+  PID is unchanged. It closes their pipes and fails the test. It never stops any other process. A dedicated test
+  confirms that a timed-out holder is terminated and that MySQL releases its lock. The deadlines are wall-clock: if
+  the machine sleeps during a run, a phase can exceed its deadline and the scenario fails with a worker timeout
+  (observed once on 2026-12-18; verification.md). Such a run is reported as failed, never as passed, and is repeated
+  with the machine kept awake.
 - **Verification**: after all workers finish, the parent checks the committed state through its own connection: the
   number of profiles and drafts, the participation status, the `coach_status_events` rows (exactly one per committed
   transition, none for rejected ones), photo states and references, and the files in the testing photo root.
 - **Scenarios**: 10 concurrent activations of one draft; activation against discard; draft creation against
   activation; two concurrent draft saves; a stale save against a replacement draft; two concurrent profile saves;
   Pause against Deactivate; two Resumes; two attaches of different staged photos; an upload finalize against a newer
-  upload's supersession; a purge against an attach attempt; a restriction against an edit and against a Resume; an
+  upload's supersession; a purge against an attach attempt (holding the photo row, and holding the owner's account
+  row); a purge waiting for the owner's account lock; a restriction against an edit and against a Resume; an
   account suspension (the holder updates `users.status`) against a Coach write.
 - **Environment capability checks** (run before the concurrency tests): `proc_open` exists and is not in
   `disable_functions`; a trivial child (`PHP_BINARY -r "echo 'ok';"`) starts and returns; a child can connect to
@@ -890,7 +972,10 @@ handles requests one at a time on Windows, so neither can produce concurrency ev
 
 - unique constraints, the `utf8mb4_bin` skill key, `VARCHAR` length enforcement in strict mode, JSON round-trip and the
   `RESTRICT` foreign keys;
-- lock ordering and the absence of deadlocks under the scenarios above;
+- lock ordering under the scenarios above. The purge-against-attach deadlock (R4, corrected 2026-12-18) is resolved by
+  the account-first purge: the scenarios confirm that a purge waits for the owner's account lock and that a purge and
+  an attach of the same photo serialize on it (purge deletes, attach refused with 409), with the bounded retry kept as
+  a safeguard. The scenarios cover the interleavings listed above, not every possible lock interaction;
 - the migrations applied to a database that already holds fictional Feature 001 accounts, which stay unchanged, and
   `down()` returning to the Feature 001 schema.
 
