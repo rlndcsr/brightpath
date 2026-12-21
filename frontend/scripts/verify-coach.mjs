@@ -888,6 +888,10 @@ async function j1Onboarding() {
   const post = apiReq(DRAFT_PATH, since1, "POST").at(-1);
   rec("J1a Get started → POST draft 201 → step 1 Professional profile, focus on the step heading", started && post?.status === 201 && (await ev(`document.activeElement?.id`)) === "step-heading", { status: post?.status, step: await stepTitle(), focus: await ev(`document.activeElement?.id`) });
 
+  // ----- J1a2 the switcher identifies Coach as the current workspace in Coach onboarding (US3 scenario 8, FR-075)
+  const obCurrent = await ev(`document.querySelector('nav[aria-label="Switch workspace"] [aria-current]')?.textContent.trim() ?? null`);
+  rec("J1a2 onboarding: workspace switcher marks Coach as current (aria-current and text, not only colour)", obCurrent === "Coach (current workspace)", { current: obCurrent });
+
   // ----- J1b Continue with empty step 1 → client errors, focus first field, summary, no request
   const since2 = Date.now();
   await click(continueBtn);
@@ -1046,7 +1050,8 @@ async function j2Unsaved() {
   const surfaces = [
     ["logo", () => click('header a[aria-label="BrightPath home"]')],
     ["sidebar Home", sidebarHome],
-    ["switcher Coach", () => clickText('nav[aria-label="Switch workspace"] a', "Coach")],
+    // Coach is the current workspace on onboarding (FR-075), so its text ends with " (current workspace)".
+    ["switcher Coach", () => clickStarts('nav[aria-label="Switch workspace"] a', "Coach")],
     ["account menu Dashboard", () => accountMenu("Dashboard")],
     ["account menu My Profile", () => accountMenu("My Profile")],
     ["Sign Out", () => accountMenu("Sign Out")],

@@ -55,6 +55,9 @@ business requirement and must not be presented as real user information.
 Backend business logic, schemas and API contracts exist only where an approved feature has
 implemented them (`specs/001-account-foundation/`, `specs/002-coach-onboarding/`). Treat each
 feature's artifacts as the source for what is built; everything else still needs the SDD workflow.
+Feature 001 (account foundation) and Feature 002 (Coach onboarding and management, accepted by the owner
+2026-12-21) are implemented; each `closure.md` lists its open public-release prerequisites, which still
+block production release. Coach activation is development-only (Feature 002 FR-104).
 
 ## 3. Stack and Repository
 
@@ -238,8 +241,11 @@ an appropriate alternative. Disclosing a side effect afterwards does not replace
   database (`brightpath_dev`), reached through a dedicated account limited to that database, never
   root; agents do not access or migrate it without authorization. MySQL integration tests use the
   separate `brightpath_test` (`phpunit.mysql.xml`, password only from a process environment
-  variable). New schemas, authentication changes, API contracts, and business logic need the SDD
-  workflow, and several are deferred decisions.
+  variable). Browser journeys that reach the backend use the separate `brightpath_browser_test`
+  (`backend/scripts/browser-test-backend.ps1`). Both test databases and their accounts are retained
+  by the owner's decision for future isolated verification; dropping them is an owner action. New
+  schemas, authentication changes, API contracts, and business logic need the SDD workflow, and
+  several are deferred decisions.
 - `backend/.env` holds local secrets and is never committed, displayed, or modified without
   approval; `backend/.env.example` documents the configuration with empty secret values.
 - The default Blade/Vite scaffolding (`resources/`, `vite.config.js`, `package.json`) is skeleton
@@ -357,6 +363,12 @@ Chromium (Chrome for Testing) headless, with an in-memory profile (`--isolated`)
 off. It never uses the owner's Chrome install, profiles, cookies or saved credentials. The unsafe
 code-execution tool `browser_run_code_unsafe` is denied in `.claude/settings.json`.
 
+Known limitation (recorded 2026-12-21, not fixed): on the owner's workstation, Windows Application Control blocks
+the bundled Chromium (`chrome.dll`, 0x11C7), so Playwright MCP cannot launch there. The repeatable harnesses
+(`frontend/scripts/verify-*.mjs`) run on headless Microsoft Edge instead. Do not bypass the OS policy; resolving it
+(allowing that build, or a `.mcp.json` browser change) needs the owner's decision. Report browser checks that could
+not run as not run.
+
 Workflow, when a change needs browser verification:
 
 1. Implement the approved functionality.
@@ -377,8 +389,8 @@ Rules:
   go to production environments or unrelated external sites.
 - Frontend-only screens may use a frontend dev server. A journey that reaches the backend needs a backend
   environment the owner has authorized for browser testing; for Feature 002 that is the isolated
-  `brightpath_browser_test` environment, once approved. Never start the backend against `brightpath_dev` for browser
-  testing without explicit authorization.
+  `brightpath_browser_test` environment (approved under AG-2). Never start the backend against `brightpath_dev`
+  for browser testing without explicit authorization.
 - Use only fictional accounts and test data. Tool arguments, snapshots, screenshots and console logs end up in the
   transcript, so never type real credentials or personal data.
 - Sign in through the application like a real user. Do not inject cookies, tokens or storage, and do not use

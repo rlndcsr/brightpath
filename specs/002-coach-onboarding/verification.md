@@ -333,7 +333,52 @@ owner's statement, 2026-12-21).
 
 ## Increment 5 — Verification, acceptance and closure
 
-| Item | Status |
-|---|---|
-| TR-001 to TR-031 | untested |
-| SC-001 to SC-016 | untested |
+Evidence below was **executed** by the implementation lead (2026-12-21) unless marked otherwise. **Status
+(2026-12-21)**: Increment 5 is **closed**: all 8 tasks (T090 to T097) are checked. T090 and T093 were performed by
+the project owner and are recorded from the owner's report. The project owner **accepted Increment 5 and Feature 002**,
+including the documented limitations and deviations (SC-013, owner's statement, 2026-12-21). The per-requirement
+status is in [closure.md](closure.md).
+
+### Checks
+
+| Evidence | Status | Notes |
+|---|---|---|
+| T091 isolation preflight | passed | Config NOT CACHED; no `DB_*` variables; no `.env.testing`; `phpunit.xml` SQLite `:memory:` |
+| T091 `composer test` | passed | **1,425 tests, 1,422 passed, 3 skipped (the Increment 1 symlink cases, untested), 13,019 assertions, exit 0**. Backend code is unchanged by Increment 5 |
+| T091 `vendor/bin/pint --test`, `composer validate`, `composer audit`, `composer check-platform-reqs` | passed | Exit 0 each; audit: no advisories; PHP 8.3.30 and every required extension |
+| T091 `npm run lint`, `npx tsc --noEmit`, `npm run build` (TR-014) | passed | Exit 0, before and again after the D1 correction (lint repeated after the harness edit) |
+| T092 browser-test environment | passed | `-Reset` (20 fictional accounts, `brightpath_browser_test` only), `-Build` (after the D1 correction), `-Start`, `-Stop` (recorded PIDs only; ports 8001 and 3001 free afterwards). `brightpath_dev` not accessed |
+| T092 `verify-coach.mjs` J1 to J10 (TR-015 to TR-021, TR-023) | passed | Final full run on a fresh `-Reset`, after the D1 correction: **150/150 PASS, 9 INFO, 2 NOT RUN**, 897 s, headless Edge `Edg/159`. Includes the new J1a2 (switcher marks Coach as current on onboarding). The first full run (137/138) aborted J2 on a harness selector made stale by D1 (below) |
+| T092 KI-1 on Coach routes (TR-023, SC-011) | passed, no recurrence observed | J8a (5 repeats each, CPU 4×), J8c and J8d: guests, signed-out users and expired sessions reach `/login` with no Coach information painted. Absence in these runs does not resolve KI-1 (PR2-9 stays open) |
+| T092 INFO records | recorded | J2b(1 to 3) and J4p(b)(1, 2): reload and tab close request `beforeunload`; Back then Forward show no dialog and lose the unsaved input (D-TECH.11, as before). J6k and J7: a Paused Coach can edit the profile. J6r: a non-active account is refused at sign-in. J4y(ii): the view may stay stale until reload after the simulated revocation |
+| T092 NOT RUN | not run | J2d account deactivated mid-session (no endpoint or fixture changes an account's status during a session). An open unsaved-changes confirmation closing on a revocation signal (the confirmation is modal; the signals arrive only from Save) |
+| T092 Feature 001 `verify-auth.mjs`, `verify-profile.mjs` (TR-022) | passed | **115/115** and **21/21** on the same instances, headless Edge, against the D1-corrected build |
+| T094 closing security review (security-reviewer subagent, read-only) | passed | All 11 items pass with no findings: no route-model binding or `findOrFail`/`firstOrFail` on Coach routes; no query-builder writes; no Web Storage; no `dangerouslySetInnerHTML` or interpreted text; Coach pages are client components with static metadata only; activation off and allowlist empty in committed configuration, `browser-test.example` fixtures only; no new dependency (`composer.json`, `package.json`, `package-lock.json` unchanged; `composer.lock` only the approved 2026-12-19 security update); CORS, Sanctum, session and CSRF middleware unchanged; every Coach route `auth.no-store`; FR-012 and FR-099 diff searches clean (only the self-reported `certifications` text field, a read-only "not verified" identity row and a "does not verify your identity" disclaimer). Limitation: keyword searches; code read only |
+| T095 baseline reconciliation (specification-reviewer subagent, verified by the lead) | passed after correction | See closure.md. One unrecorded deviation found and corrected (D1) |
+| T093 manual screen reader and forced colours (TR-024, PR2-8) | passed (owner-performed) | The project owner performed the screen-reader check and the forced-colours check on onboarding, the profile editor and its confirmation, the lifecycle confirmations and the Suspended interface, with fictional browser-test accounts, per the provided instructions, and reported both as passed with no issues (owner's statement, 2026-12-21). No further observations were reported; none are recorded. The agent's emulated forced-colours attempt could not run (Playwright MCP Chromium blocked by Windows Application Control, 0x11C7). WCAG 2.2 AA is targeted, not claimed |
+| T090 full MySQL suite with every quickstart §3 worker scenario (TR-013; SC-003, SC-015) | passed (owner-run; evidence inspected) | Run by the project owner from a trusted terminal (AG-1): PHPUnit 12.5.45, PHP 8.3.30, `phpunit.mysql.xml`, **79/79 tests, 887 assertions**, 03:39.036, 62 MB, exit 0 (owner's report; not re-executed by the agent). Evidence file inspected read-only: the run of 2026-12-21 23:32:09 to 23:35:38 +08:00 wrote 29 entries with 49 contenders; every scenario with contenders reached its expected server-reported waiter count (`Innodb_row_lock_current_waits`) before release (10 for ten activations, 1 to 3 elsewhere; 0 only for the two bootstrap self-checks without contenders); smallest margins 44.8 ms started before release and 6.6 ms finished after release; no non-positive value. All 14 quickstart §3 scenarios are present: ten activations; activation against discard; draft creation against activation; two draft saves with one revision; stale save against a replacement draft; two profile saves with different staged photos; finalize against a newer upload; purge against attach (discarded and staged; account-first serialization); Pause and Deactivate; two Resumes; stale Pause; stale Deactivate (accepted residual); restriction against an edit and against a Resume; account suspension against Coach writes and a draft save. Additional: two Reactivations, attach against a newer upload, restriction lock-wait and controls. SC-003 (MySQL part) and SC-015 overlap evidence: passed |
+| `git diff --check`; untracked file whitespace | passed | Exit 0; `closure.md` 0 trailing-whitespace lines |
+
+| AG-5 cleanup (T097) | not performed, by owner decision | The owner directed that `brightpath_test` and `brightpath_browser_test` and their accounts be **retained** for future isolated feature verification (2026-12-21). T097 makes AG-5 cleanup "only as the developer directs"; retention departs from the plan's Cleanup row expectation ("dropped by the developer at feature end") by the owner's decision. Neither database was dropped, reset or modified at closure; the browser-test photo root was not cleared. The accounts remain limited to their own databases |
+| SC-013 developer acceptance of Increment 5 and Feature 002 | passed | The project owner accepted the Feature 002 implementation, verification results, documented limitations and deviations on 2026-12-21 (owner's statement) |
+
+### Corrections made during Increment 5 verification
+
+- **D1 (FR-075, US3 scenario 8)**: the workspace switcher marked Learner as current throughout Coach onboarding,
+  the baseline gap the spec assigns to FR-075, with no recorded approval. `DashboardShell.tsx` now gives the switcher
+  its own mode from the route (`/coach…` → Coach) while the onboarding sidebar keeps the Learner navigation with
+  "Become a Coach". Harness: new record J1a2 asserts `Coach (current workspace)` on onboarding; J2a's switcher surface
+  now matches the Coach link by prefix because its text carries the accessible "(current workspace)" suffix (the
+  assertion is unchanged). Retested: lint, type check, build, full harness 150/150, Feature 001 harnesses.
+- First T092 attempt used Playwright's bundled Chromium, which Windows Application Control blocks (harness error
+  before any journey); rerun on headless Edge as in Increments 3 and 4.
+
+### Limitations
+
+- The browser-test database holds post-reset fixture state; run `-Reset` before the next harness or manual session.
+- **Playwright MCP limitation (recorded, not fixed)**: Playwright MCP (CLAUDE.md §7) cannot launch on this workstation
+  because Windows Application Control blocks its bundled Chromium (`chrome.dll`, 0x11C7). The repeatable harnesses
+  use headless Edge and are unaffected. Resolving it (allowing that Chromium build, or pointing the MCP server at an
+  installed browser through `.mcp.json`) needs a separate owner decision.
+- T090 and T093 results are the owner's reports; the agent did not re-execute them.
+- The test databases are retained (owner decision); their eventual removal is an owner action.

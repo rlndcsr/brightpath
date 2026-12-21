@@ -44,8 +44,10 @@ function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { phase, coach } = useCoachStatus();
   const confirmed = phase === "ready" ? coach : null;
-  // Coach navigation on Coach pages for accounts with a Coach profile; onboarding stays in the Learner workspace.
+  // Coach navigation on Coach pages for accounts with a Coach profile; onboarding keeps the Learner sidebar.
   const mode: Mode = hasCoachProfile(confirmed) && pathname.startsWith("/coach") ? "coach" : "learner";
+  // The switcher marks Coach as current anywhere in Coach onboarding or the Coach workspace (US3 scenario 8, FR-075).
+  const switcherMode: Mode = pathname.startsWith("/coach") ? "coach" : "learner";
   const nav = mode === "coach" ? coachNav(confirmed) : learnerNav(confirmed?.state === "none" || confirmed?.state === "draft");
 
   return (
@@ -61,7 +63,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <div className="flex min-w-0 flex-1 justify-center">{signedIn && <SearchPlaceholder />}</div>
           {signedIn && (
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              <WorkspaceSwitcher mode={mode} className="mr-1 hidden sm:mr-2 sm:inline-flex" />
+              <WorkspaceSwitcher mode={switcherMode} className="mr-1 hidden sm:mr-2 sm:inline-flex" />
               <PlaceholderIconButton icon="messages" label="Messages" tipSide="below" />
               <PlaceholderIconButton icon="notifications" label="Notifications" tipSide="below" />
               <span className="ml-1 sm:ml-2">
@@ -75,7 +77,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <div className="flex flex-1">
         {signedIn && <Sidebar nav={nav} expanded={sidebarExpanded} onToggle={() => setSidebarExpanded((v) => !v)} />}
         <div className="flex min-w-0 flex-1 flex-col">
-          {signedIn && <MobileNav nav={nav} switcher={<WorkspaceSwitcher mode={mode} className="inline-flex sm:hidden" />} />}
+          {signedIn && <MobileNav nav={nav} switcher={<WorkspaceSwitcher mode={switcherMode} className="inline-flex sm:hidden" />} />}
           <main id="main" className="flex flex-1 flex-col">
             <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 sm:px-6 lg:px-8">
               <RequireAuth>{children}</RequireAuth>
