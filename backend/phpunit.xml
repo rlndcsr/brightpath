@@ -24,6 +24,9 @@
         <env name="ARGON_MEMORY" value="1024"/>
         <env name="ARGON_TIME" value="1"/>
         <env name="BRIGHTPATH_DEV_REGISTRATION" value="false"/>
+        <!-- Feature 002: development Coach activation is always off in tests unless a test enables it in memory. -->
+        <env name="BRIGHTPATH_DEV_COACH_ACTIVATION" value="false" force="true"/>
+        <env name="BRIGHTPATH_DEV_COACH_ACCOUNTS" value="" force="true"/>
         <env name="FRONTEND_URL" value="http://localhost:3000"/>
         <env name="SANCTUM_STATEFUL_DOMAINS" value="localhost:3000"/>
         <env name="BROADCAST_CONNECTION" value="null"/>

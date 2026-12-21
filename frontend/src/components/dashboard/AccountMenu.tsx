@@ -1,11 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { GuardedLink, useNavigation } from "@/components/navigation/NavigationBlocker";
 import { initials } from "@/lib/initials";
 import { SignOutButton } from "./SignOutButton";
+
+/** True when focus or a click goes to a modal dialog (e.g. the unsaved-changes dialog the menu itself opened). */
+const inDialog = (node: EventTarget | null) => node instanceof Element && node.closest("dialog") !== null;
 
 const item =
   "flex min-h-11 w-full items-center rounded-xl! px-3 text-left text-[15px] font-medium text-navy transition-colors hover:bg-navy/5";
@@ -16,6 +19,8 @@ const item =
  * behaviour is unchanged).
  * Disclosure pattern: the button has aria-expanded; Tab moves into the panel. Closes on Escape (focus returns
  * to the avatar), on a click or focus outside, and on navigation.
+ * Feature 002: Dashboard and My Profile are GuardedLinks and Sign Out is guarded (FR-108). While the unsaved-changes
+ * dialog is open the panel stays open, so Stay returns focus to the item and a failed Sign Out stays visible.
  */
 export function AccountMenu() {
   const { user } = useAuth();
@@ -25,6 +30,11 @@ export function AccountMenu() {
   const root = useRef<HTMLDivElement | null>(null);
   const button = useRef<HTMLButtonElement | null>(null);
   const panelId = useId();
+  const { isDirty } = useNavigation();
+  // As in Feature 001 a click closes the panel; with unsaved changes it stays open behind the dialog.
+  const closeUnlessDirty = () => {
+    if (!isDirty()) setOpen(false);
+  };
 
   // Close when the route changes (adjusting state during render, not in an effect).
   if (path !== pathname) {
@@ -35,10 +45,10 @@ export function AccountMenu() {
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      if (!root.current?.contains(e.target as Node) && !inDialog(e.target)) setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !inDialog(e.target)) {
         setOpen(false);
         button.current?.focus();
       }
@@ -62,7 +72,7 @@ export function AccountMenu() {
       className="relative"
       onBlur={(e) => {
         // Tabbing out of the avatar or panel closes it.
-        if (open && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+        if (open && !e.currentTarget.contains(e.relatedTarget as Node | null) && !inDialog(e.relatedTarget)) setOpen(false);
       }}
     >
       <button
@@ -86,12 +96,12 @@ export function AccountMenu() {
           <p className="text-[15px] font-semibold leading-snug text-navy wrap-anywhere">{name}</p>
           <p className="mt-0.5 text-[13px] leading-snug text-ink break-all">{user.email}</p>
         </div>
-        <Link href="/dashboard" onClick={() => setOpen(false)} className={item}>
+        <GuardedLink href="/dashboard" onClick={closeUnlessDirty} className={item}>
           Dashboard
-        </Link>
-        <Link href="/dashboard/profile" onClick={() => setOpen(false)} className={item}>
+        </GuardedLink>
+        <GuardedLink href="/dashboard/profile" onClick={closeUnlessDirty} className={item}>
           My Profile
-        </Link>
+        </GuardedLink>
         {/* Not available yet: focusable so it can be discovered, announced as unavailable, does nothing. */}
         <button type="button" aria-disabled="true" className={`${item} cursor-not-allowed justify-between gap-3 text-navy/70 hover:bg-transparent`}>
           Account Settings

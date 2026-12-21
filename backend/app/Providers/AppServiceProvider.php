@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Auth\RememberAwareUserProvider;
+use App\Coach\Photos\CoachPhotoDirectory;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(CoachPhotoDirectory::class, fn () => CoachPhotoDirectory::forEnvironment());
     }
 
     /**
@@ -64,5 +65,18 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('profile-update', fn (Request $request) => Limit::perMinute(20)
             ->by('profile-update|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        // Coach workspace (Feature 002; contracts §0.5, TD-6): per signed-in user, so the limit holds across sessions
+        // and devices. Every Coach route authenticates before throttling; the IP fallback is never the normal path.
+        $perUser = fn (string $name, Request $request) => $name.'|'.($request->user()?->getAuthIdentifier() ?? $request->ip());
+
+        foreach (['coach-read' => 120, 'coach-photo-read' => 120, 'coach-write' => 30, 'coach-activate' => 10, 'coach-lifecycle' => 10] as $name => $perMinute) {
+            RateLimiter::for($name, fn (Request $request) => Limit::perMinute($perMinute)->by($perUser($name, $request)));
+        }
+
+        RateLimiter::for('coach-photo-upload', fn (Request $request) => [
+            Limit::perMinute(10)->by($perUser('coach-photo-upload', $request)),
+            Limit::perDay(50)->by($perUser('coach-photo-upload-day', $request)),
+        ]);
     }
 }

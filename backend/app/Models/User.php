@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -66,6 +67,36 @@ class User extends Authenticatable
     public function profile(): HasOne
     {
         return $this->hasOne(UserProfile::class);
+    }
+
+    /**
+     * The account's Coach profile, if it has activated (Feature 002, data-model §3.3).
+     *
+     * @return HasOne<CoachProfile, $this>
+     */
+    public function coachProfile(): HasOne
+    {
+        return $this->hasOne(CoachProfile::class);
+    }
+
+    /**
+     * The account's unfinished Coach onboarding draft, if any (Feature 002, data-model §3.2).
+     *
+     * @return HasOne<CoachOnboardingDraft, $this>
+     */
+    public function coachOnboardingDraft(): HasOne
+    {
+        return $this->hasOne(CoachOnboardingDraft::class);
+    }
+
+    /**
+     * Every Coach photo row the account owns, in any state (Feature 002, data-model §3.1).
+     *
+     * @return HasMany<CoachPhoto, $this>
+     */
+    public function coachPhotos(): HasMany
+    {
+        return $this->hasMany(CoachPhoto::class);
     }
 
     /**

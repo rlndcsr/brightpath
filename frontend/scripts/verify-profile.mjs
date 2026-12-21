@@ -306,6 +306,13 @@ async function navSample(p, sampleExpr, until, timeout = 15_000) {
     }
     await sleep(25);
   }
+  // The URL can change between the last sample and the `until` check (a client-side replace, as RequireAuth's
+  // forceNavigate() does since Feature 002), so take one final sample once the condition holds.
+  try {
+    samples.push(await ev(sampleExpr));
+  } catch {
+    // between documents
+  }
   return samples;
 }
 /** Collect distinct values of `expr` until `until` holds. */
@@ -495,7 +502,9 @@ async function profileJourney() {
   const t0 = Date.now();
   await accountMenu("My Profile");
   const busySeen = await observe(`document.querySelector('main [aria-busy=true]') ? 'busy' : (document.querySelector('#personal-heading') ? 'ready' : '')`, profReady);
-  const m2 = await ev(`({ path: location.pathname, h1: document.querySelector('main h1')?.textContent.trim(), current: document.querySelectorAll('nav [aria-current]').length, title: document.title, robots: document.querySelector('meta[name=robots]')?.content })`);
+  // Feature 002 supersession row 5 (ui-routes §3): the workspace switcher marks the current workspace with
+  // aria-current="true"; "no stale aria-current" concerns page highlights, so only aria-current="page" is counted.
+  const m2 = await ev(`({ path: location.pathname, h1: document.querySelector('main h1')?.textContent.trim(), current: document.querySelectorAll('nav [aria-current="page"]').length, title: document.title, robots: document.querySelector('meta[name=robots]')?.content })`);
   rec("M2 My Profile from the account menu (loading then page; no stale aria-current; title; noindex)", m2.path === "/dashboard/profile" && m2.h1 === "My Profile" && m2.current === 0 && m2.title === "My Profile · BrightPath" && /noindex/.test(m2.robots || ""), { ...m2, busySeen, getMs: Date.now() - t0 });
 
   // M3
@@ -669,8 +678,16 @@ async function profileJourney() {
     idx("Skip to content") === 0 && idx("BrightPath home") > 0 && idx("Account menu") > idx("BrightPath home") && idx("Home") > idx("Account menu") && idx("Discover Coaches") > idx("Home") && idx("Edit profile") > idx("Discover Coaches") && noRing.length === 0,
     { order, noRing },
   );
-  const structure = await ev(`({ h1: document.querySelectorAll('main h1').length, h2: [...document.querySelectorAll('main h2')].map(h => h.textContent.trim()), navLabel: document.querySelector('nav')?.getAttribute('aria-label') })`);
-  rec("Structure: one h1, Personal information and Account information sections, labelled nav", structure.h1 === 1 && structure.h2.join("|") === "Personal information|Account information" && structure.navLabel === "Workspace", structure);
+  // Feature 002 supersession row 5 (spec "Feature 001 Contract Supersession"; FR-071 to FR-075): the shell gained a
+  // Learner/Coach switcher, its own labelled nav ("Switch workspace"), so the first <nav> is no longer the sidebar, and
+  // the sidebar nav is now named for its workspace ("Learner workspace" here). Every nav must still be labelled, and the
+  // sidebar nav must still exist with its label: the check moves from the first nav to the named ones.
+  const structure = await ev(`({ h1: document.querySelectorAll('main h1').length, h2: [...document.querySelectorAll('main h2')].map(h => h.textContent.trim()), navLabels: [...document.querySelectorAll('nav')].map(n => n.getAttribute('aria-label')) })`);
+  rec(
+    "Structure: one h1, Personal information and Account information sections, labelled nav (F002 supersession row 5: switcher + Learner workspace nav)",
+    structure.h1 === 1 && structure.h2.join("|") === "Personal information|Account information" && structure.navLabels.length > 0 && structure.navLabels.every((l) => !!l && l.trim().length > 0) && structure.navLabels.includes("Switch workspace") && structure.navLabels.includes("Learner workspace"),
+    structure,
+  );
   await clickText("main button", "Edit profile");
   await sleep(250);
   const labelled = await ev(`[...document.querySelectorAll('main form input, main form textarea')].every(el => el.labels?.length === 1 && el.labels[0].textContent.trim().length > 0)`);

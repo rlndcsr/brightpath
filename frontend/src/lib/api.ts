@@ -6,9 +6,13 @@
 //   automatically (FR-074, FR-092).
 // - Responses are never cached, nothing is logged, and nothing is written to Web Storage (FR-077).
 // - The backend is authoritative for every rule; this module only transports requests.
+// - Feature 002 (specs/002-coach-onboarding/contracts/coach-api.md) adds the Coach endpoints and one multipart path
+//   (photo upload): a FormData body is sent as-is, so the browser sets the boundary; CSRF and credentials are the same.
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const TIMEOUT_MS = 15_000;
+/** A photo upload carries up to 2 MiB and is validated and re-encoded by the backend before it answers. */
+const UPLOAD_TIMEOUT_MS = 60_000;
 
 export type Account = {
   id: number;
@@ -48,23 +52,25 @@ function readXsrfToken(): string | null {
 type Method = "GET" | "POST" | "PATCH";
 
 async function send(method: Method, path: string, body?: unknown): Promise<Response> {
+  const multipart = typeof FormData !== "undefined" && body instanceof FormData;
   const headers: Record<string, string> = {
     Accept: "application/json",
     "X-Requested-With": "XMLHttpRequest",
   };
   if (method !== "GET") {
-    headers["Content-Type"] = "application/json";
+    // Multipart: no manual Content-Type, so the browser adds the boundary (contracts §0.1).
+    if (!multipart) headers["Content-Type"] = "application/json";
     const token = readXsrfToken();
     if (token) headers["X-XSRF-TOKEN"] = token;
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), multipart ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
   try {
     return await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : multipart ? (body as FormData) : JSON.stringify(body),
       credentials: "include",
       cache: "no-store",
       signal: controller.signal,
@@ -109,6 +115,13 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
   return (await response.json()) as T;
 }
 
+/** GET that returns the body as a Blob (owner-only photo retrieval; contracts §5.2). Same headers and credentials. */
+async function requestBlob(path: string): Promise<Blob> {
+  const response = await send("GET", path);
+  if (!response.ok) throw await toApiError(response);
+  return response.blob();
+}
+
 export type RegisterInput = {
   first_name: string;
   last_name: string;
@@ -148,4 +161,194 @@ export type ProfileUpdate = Partial<ProfileFields>;
 export const profileApi = {
   get: () => request<{ data: Profile }>("GET", "/api/v1/profile"),
   update: (input: ProfileUpdate) => request<{ message: string; data: Profile }>("PATCH", "/api/v1/profile", input),
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Coach (Feature 002; contracts/coach-api.md §0 to §7). Shapes mirror the contract; the backend is authoritative for
+// state, capabilities, validation and every message shown to the user.
+
+/** Backend-confirmed Coach state (contracts §1). */
+export type CoachState = "none" | "draft" | "active" | "paused" | "ineligible" | "deactivated" | "suspended";
+export type CoachEntry = "introduction" | "onboarding" | "dashboard" | "profile";
+export type LifecycleStatus = "active" | "paused" | "deactivated" | "suspended";
+
+/** Effective capabilities computed by the backend (contracts §0.6). Display only: never enforcement. */
+export type CoachCapabilities = {
+  start_onboarding: boolean;
+  edit_draft: boolean;
+  activate: boolean;
+  view_dashboard: boolean;
+  view_profile: boolean;
+  edit_profile: boolean;
+  manage_photo: boolean;
+  pause: boolean;
+  resume: boolean;
+  deactivate: boolean;
+  reactivate: boolean;
+};
+
+/** `GET /api/v1/coach` (contracts §1). `status_revision` is omitted for none, draft and suspended. */
+export type CoachStatus = {
+  state: CoachState;
+  entry: CoachEntry;
+  lifecycle_status: LifecycleStatus | null;
+  status_revision?: number;
+  /** Present only for `suspended`: the generic explanation, identical for every Suspended Coach (FR-090). */
+  status_explanation?: string;
+  draft: { resume_step: number } | null;
+  activation: { available: boolean } | null;
+  capabilities: CoachCapabilities;
+};
+
+/** Read-only, from the personal profile (FR-005). */
+export type AccountName = { first_name: string; last_name: string };
+
+/** An opaque photo reference: no path, URL, size or file name (contracts §0.6). */
+export type PhotoRef = { id: string; width: number; height: number };
+
+/** Codes from contracts §8 for languages and learning areas; skills are display names. */
+export type CoachProfileFields = {
+  headline: string | null;
+  introduction: string | null;
+  languages: string[];
+  learning_areas: string[];
+  skills: string[];
+  experience: string | null;
+  education: string | null;
+  certifications: string | null;
+  portfolio_links: string[];
+};
+
+export type CoachFieldKey = keyof CoachProfileFields;
+
+/** contracts §2.1. Any field may be null or empty in a draft. */
+export type OnboardingDraft = {
+  draft_id: string;
+  revision: number;
+  current_step: number;
+  resume_step: number;
+  fields: CoachProfileFields;
+  /** The draft's attached photo. A staged upload is not part of the draft until a save attaches it. */
+  photo: PhotoRef | null;
+  /** Draft progress (FR-070), when present. Never the Coach profile's completeness. */
+  progress?: number;
+};
+
+export type OnboardingDraftData = { draft: OnboardingDraft; account_name: AccountName };
+
+/** Generation ID and revision: the stale-request tokens of a draft (contracts §2.3, §2.4, §3). */
+export type DraftTokens = { draft_id: string; revision: number };
+
+/** contracts §2.3. `fields` keys absent = unchanged; `photo_id` absent = unchanged, null = remove. */
+export type DraftUpdate = DraftTokens & {
+  step: number;
+  advance?: boolean;
+  fields?: Partial<CoachProfileFields>;
+  photo_id?: string | null;
+};
+
+/** contracts §4.1. `revision` is omitted when `read_only`; `status_explanation` only for `suspended`. */
+export type CoachProfile = {
+  profile: CoachProfileFields & { photo: PhotoRef | null };
+  account_name: AccountName;
+  lifecycle_status: LifecycleStatus;
+  read_only: boolean;
+  revision?: number;
+  status_explanation?: string;
+};
+
+export type CoachProfileUpdate = { revision: number; fields?: Partial<CoachProfileFields>; photo_id?: string | null };
+
+/** contracts §6. No metric values exist (OD-4c). */
+export type CoachDashboardData = {
+  lifecycle_status: LifecycleStatus;
+  status_revision: number;
+  summary: { account_name: AccountName; headline: string | null; skills: string[]; photo: PhotoRef | null };
+  completeness: {
+    percent: number;
+    components: { key: string; weight: number; complete: boolean }[];
+    suggestions: string[];
+  };
+  checklist: { key: string; state: "complete" | "coming_soon" }[];
+  verification: { type: string; status: string; available: boolean }[];
+};
+
+/** Exact error messages of contracts §0.4 that the client must tell apart. */
+export const COACH_MESSAGES = {
+  accountInactive: "This account can't be used right now.",
+  capabilityDenied: "This isn't available for your Coach profile right now.",
+  activationUnavailable: "Coach activation isn't available yet. Your draft is saved.",
+  noDraft: "No onboarding draft found.",
+  noProfile: "No Coach profile found.",
+  photoNotFound: "Photo not found.",
+  stale: "This was changed somewhere else. Load the latest version and try again.",
+  profileExists: "You already have a Coach profile.",
+  draftExists: "You already have an onboarding draft.",
+  statusConflict: "This change can't be made from your current status.",
+  photoUnusable: "This photo can't be used. Upload it again.",
+} as const;
+
+export type CoachConflict = "stale" | "profile_exists" | "draft_exists" | "status" | "photo" | "unknown";
+
+/** Classifies a 409 by its contract message (contracts §0.4). */
+export function coachConflict(error: ApiError): CoachConflict {
+  switch (error.body.message) {
+    case COACH_MESSAGES.stale:
+      return "stale";
+    case COACH_MESSAGES.profileExists:
+      return "profile_exists";
+    case COACH_MESSAGES.draftExists:
+      return "draft_exists";
+    case COACH_MESSAGES.statusConflict:
+      return "status";
+    case COACH_MESSAGES.photoUnusable:
+      return "photo";
+    default:
+      return "unknown";
+  }
+}
+
+const COACH = "/api/v1/coach";
+const DRAFT = `${COACH}/onboarding-draft`;
+const photoPath = (id: string) => `${COACH}/photos/${encodeURIComponent(id)}`;
+
+type Lifecycle = "pause" | "resume" | "reactivate" | "deactivate";
+
+export const coachApi = {
+  /** §1: state, entry and capabilities. */
+  status: () => request<{ data: CoachStatus }>("GET", COACH),
+
+  /** §2.1 to §2.4: the onboarding draft. */
+  getDraft: () => request<{ data: OnboardingDraftData }>("GET", DRAFT),
+  startDraft: () => request<{ message: string; data: OnboardingDraftData }>("POST", DRAFT, {}),
+  saveDraft: (input: DraftUpdate) => request<{ message: string; data: OnboardingDraftData }>("PATCH", DRAFT, input),
+  discardDraft: (tokens: DraftTokens) => request<{ message: string }>("POST", `${DRAFT}/discard`, tokens),
+
+  /** §3: initial activation. 201 returns the §1 shape for the new state. */
+  activate: (tokens: DraftTokens) => request<{ message: string; data: CoachStatus }>("POST", `${DRAFT}/activate`, tokens),
+
+  /** §4: the professional profile (Increment 3). */
+  getProfile: () => request<{ data: CoachProfile }>("GET", `${COACH}/profile`),
+  updateProfile: (input: CoachProfileUpdate) => request<{ message: string; data: CoachProfile }>("PATCH", `${COACH}/profile`, input),
+
+  /** §5: professional photo. Upload is multipart with exactly one file field, `photo`; the result is staged. */
+  uploadPhoto: (file: File) => {
+    const form = new FormData();
+    form.append("photo", file);
+    return request<{ data: { photo: PhotoRef } }>("POST", `${COACH}/photos`, form);
+  },
+  /** Owner-only image bytes; shown through a local object URL, never a public address (FR-057). */
+  photo: (id: string) => requestBlob(photoPath(id)),
+  discardPhoto: (id: string) => request<{ message: string }>("POST", `${photoPath(id)}/discard`, {}),
+
+  /** §6: the Coach Dashboard (Increment 3). */
+  dashboard: () => request<{ data: CoachDashboardData }>("GET", `${COACH}/dashboard`),
+
+  /** §7: lifecycle. Pause, Resume and Reactivate send `status_revision`; Deactivate sends `{}`. */
+  lifecycle: (action: Lifecycle, statusRevision?: number) =>
+    request<{ message: string; data: CoachStatus }>(
+      "POST",
+      `${COACH}/participation/${action}`,
+      action === "deactivate" ? {} : { status_revision: statusRevision },
+    ),
 };
