@@ -46,7 +46,8 @@
         <env name="DB_DATABASE" value="brightpath_test" force="true"/>
         <env name="DB_USERNAME" value="brightpath_test" force="true"/>
         <env name="DB_PASSWORD" value="" force="true"/>
-        <env name="MAIL_MAILER" value="array"/>
+        <!-- Feature 003 (T008, PD-F, FR-059): forced in-memory mailer; WorkerHarness forces it on every worker too. -->
+        <env name="MAIL_MAILER" value="array" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

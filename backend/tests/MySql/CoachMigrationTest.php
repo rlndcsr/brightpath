@@ -14,6 +14,15 @@ use Illuminate\Support\Facades\Schema;
  */
 class CoachMigrationTest extends MySqlTestCase
 {
+    /** The Feature 002 migrations, in run order. */
+    private const COACH_MIGRATIONS = [
+        '2026_12_11_100000_create_coach_photos_table',
+        '2026_12_11_100100_create_coach_profiles_table',
+        '2026_12_11_100200_create_coach_profile_attribute_tables',
+        '2026_12_11_100300_create_coach_onboarding_drafts_table',
+        '2026_12_11_100400_create_coach_status_events_table',
+    ];
+
     // ─── Table existence ──────────────────────────────────────────────────────
 
     public function test_all_coach_tables_created(): void
@@ -173,8 +182,24 @@ class CoachMigrationTest extends MySqlTestCase
             'updated_at' => now(),
         ]);
 
-        // Roll back the 5 coach migrations (the most recent 5 steps).
-        $this->artisan('migrate:rollback', ['--step' => 5]);
+        // Roll back to the boundary before the first coach migration. migrate:fresh records every migration in one
+        // batch, and --step rolls back the newest N by name, so a fixed count stops at the wrong boundary once a later
+        // feature adds a migration (Feature 003's email_verifications made "--step 5" leave coach_photos in place).
+        // The step count is therefore derived from the recorded migrations; migrations of later features are rolled
+        // back first, as they must be to reach the Feature 002 boundary.
+        $ran = DB::table('migrations')->orderBy('id')->pluck('migration')->all();
+        $boundary = array_search(self::COACH_MIGRATIONS[0], $ran, true);
+        $this->assertNotFalse($boundary, 'The first coach migration has run.');
+        $this->assertSame(self::COACH_MIGRATIONS, array_slice($ran, $boundary, count(self::COACH_MIGRATIONS)),
+            'The 5 coach migrations ran consecutively, in order.');
+
+        $this->artisan('migrate:rollback', ['--step' => count($ran) - $boundary])->assertExitCode(0);
+
+        // Exactly the pre-coach (Feature 001) migrations remain recorded.
+        $this->assertSame(array_slice($ran, 0, $boundary), DB::table('migrations')->orderBy('id')->pluck('migration')->all());
+
+        // Later features' tables are gone too (Feature 003).
+        $this->assertFalse(Schema::hasTable('email_verifications'), 'Later migrations are rolled back before the coach boundary.');
 
         // All coach tables must be gone.
         foreach ([

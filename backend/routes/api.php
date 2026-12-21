@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Auth\ConfirmEmailVerificationController;
 use App\Http\Controllers\Api\V1\Auth\CurrentUserController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Auth\SendEmailVerificationController;
 use App\Http\Controllers\Api\V1\Coach\ActivateCoachController;
 use App\Http\Controllers\Api\V1\Coach\CoachDashboardController;
 use App\Http\Controllers\Api\V1\Coach\CoachPhotoController;
@@ -40,6 +42,18 @@ Route::prefix('v1/auth')->middleware(['auth.no-store', 'remember.current'])->gro
     Route::post('logout', LogoutController::class)
         ->middleware(['auth:sanctum', 'throttle:logout']);
 });
+
+/*
+| Email verification (Feature 003; specs/003-email-verification/contracts/verification-api.md). The session user's own
+| verification only: no route parameter or body field can name an account or address. Same chain as the profile and
+| Coach routes, each with its named per-user throttle.
+*/
+Route::prefix('v1/auth/email-verification')
+    ->middleware(['auth.no-store', 'remember.current', 'auth:sanctum', 'account.active'])
+    ->group(function () {
+        Route::post('', SendEmailVerificationController::class)->middleware('throttle:email-verification-send');
+        Route::post('confirm', ConfirmEmailVerificationController::class)->middleware('throttle:email-verification-confirm');
+    });
 
 /*
 | Personal profile (Feature 001, Increment 3; contracts/profile-api.md). The session user's own profile only.

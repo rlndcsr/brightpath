@@ -34,7 +34,44 @@ class RouteInventoryTest extends TestCase
             'PATCH api/v1/profile',
             // Feature 002 (specs/002-coach-onboarding/contracts/coach-api.md §10), grown with each Coach route.
             ...self::COACH_ROUTES,
+            // Feature 003 (specs/003-email-verification/contracts/verification-api.md, sections 1 and 2).
+            ...array_keys(self::VERIFICATION_ROUTES),
         ], $routes);
+    }
+
+    /** Feature 003: the two email-verification routes and their named per-user throttles (contracts section 5). */
+    private const VERIFICATION_ROUTES = [
+        'POST api/v1/auth/email-verification' => 'email-verification-send',
+        'POST api/v1/auth/email-verification/confirm' => 'email-verification-confirm',
+    ];
+
+    /**
+     * Feature 003 (contracts section 0): both verification routes run the Feature 001 profile chain (no-store
+     * outermost, the remembered-login check before authentication, the active-account check) with their own named
+     * throttle.
+     */
+    public function test_verification_routes_run_the_profile_chain_with_their_named_throttle(): void
+    {
+        $chain = fn (string $method, string $uri) => array_values(array_map(
+            fn ($m) => is_string($m) ? $m : get_class($m),
+            RouteFacade::gatherRouteMiddleware(RouteFacade::getRoutes()->match(request()->create('/'.$uri, $method))),
+        ));
+        $normalize = fn (array $middleware) => array_map(
+            fn (string $m) => str_starts_with($m, 'Illuminate\Routing\Middleware\ThrottleRequests:') ? 'throttle' : $m,
+            $middleware,
+        );
+        $profileChain = $chain('GET', 'api/v1/profile');
+
+        foreach (self::VERIFICATION_ROUTES as $entry => $throttle) {
+            [$method, $uri] = explode(' ', $entry, 2);
+            $verificationChain = $chain($method, $uri);
+
+            $this->assertContains('Illuminate\Routing\Middleware\ThrottleRequests:'.$throttle, $verificationChain, $entry);
+            $this->assertSame($normalize($profileChain), $normalize($verificationChain), "{$entry}: chain");
+            $this->assertSame(0, array_search(PreventResponseCaching::class, $verificationChain, true), "{$entry}: no-store outermost");
+            $this->assertContains(EnsureAccountIsActive::class, $verificationChain, $entry);
+            $this->assertContains('Illuminate\Auth\Middleware\Authenticate:sanctum', $verificationChain, $entry);
+        }
     }
 
     /** Feature 002: the 16 Coach routes (contracts §10). */

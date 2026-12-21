@@ -100,6 +100,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Every verification-email request of the account (Feature 003, data-model §2).
+     *
+     * @return HasMany<EmailVerification, $this>
+     */
+    public function emailVerifications(): HasMany
+    {
+        return $this->hasMany(EmailVerification::class);
+    }
+
+    /**
      * Only the "active" status grants access. Unknown or missing values fail closed (FR-043).
      */
     public function isActive(): bool

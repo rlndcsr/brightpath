@@ -53,6 +53,9 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
 
+        // Feature 003 (TC-3, research R18): the verification token is never flashed to the session with old input.
+        $exceptions->dontFlash('token');
+
         // Database failures are reported redacted (Feature 002, TD-10, research R19, M-6). The default report would
         // log the driver message and the SQL with its bindings interpolated (emails, profile text, password hashes),
         // and driver messages can embed values themselves. Only these values are logged: the class, SQLSTATE, driver

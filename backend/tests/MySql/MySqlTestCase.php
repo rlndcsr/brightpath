@@ -4,6 +4,7 @@ namespace Tests\MySql;
 
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Tests\Support\MailIsolation;
 
 /**
  * Base class for the MySQL suite (tests/MySql).
@@ -39,7 +40,12 @@ abstract class MySqlTestCase extends BaseTestCase
      */
     protected function setUp(): void
     {
+        // Feature 003 (T008, N3): the MySQL suite also sends mail only to the in-memory array transport.
+        MailIsolation::captureInheritedEnvironment();
+
         parent::setUp();
+
+        MailIsolation::assertIsolated($this->app);
 
         $this->artisan('migrate:fresh');
     }

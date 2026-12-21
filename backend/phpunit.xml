@@ -38,7 +38,10 @@
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
-        <env name="MAIL_MAILER" value="array"/>
+        <!-- Feature 003 (T008, PD-F, FR-059): tests always use the in-memory array mailer. Forced, so a shell or .env
+             MAIL_MAILER can never route test mail to an SMTP server (such as the owner's Mailpit on 127.0.0.1:1025).
+             tests/TestCase.php refuses to run a test whose effective mailer is not the array transport. -->
+        <env name="MAIL_MAILER" value="array" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

@@ -32,7 +32,12 @@ namespace Tests\MySql\Support;
  */
 final class WorkerHarness
 {
-    private const WORKER_SCRIPT = __DIR__.'/coach-worker.php';
+    private const DEFAULT_WORKER_SCRIPT = 'coach-worker.php';
+
+    /** Worker scripts a test may select (file names in this directory). */
+    private const WORKER_SCRIPTS = ['coach-worker.php', 'verification-worker.php'];
+
+    private static string $workerScript = self::DEFAULT_WORKER_SCRIPT;
 
     /** @var list<int> PIDs of the workers started by the most recent run (for cleanup verification). */
     private static array $lastPids = [];
@@ -62,6 +67,23 @@ final class WorkerHarness
         $exit = proc_close($proc);
 
         return $out === '1' && $exit === 0 ? null : 'UNTESTED: a child PHP process could not run.';
+    }
+
+    /**
+     * Select the worker script for later runs (Feature 003 uses verification-worker.php). The default is
+     * coach-worker.php; a test class that selects another script must call resetWorkerScript() in tearDown().
+     */
+    public static function useWorkerScript(string $script): void
+    {
+        if (! in_array($script, self::WORKER_SCRIPTS, true)) {
+            throw new \InvalidArgumentException('WorkerHarness: unknown worker script.');
+        }
+        self::$workerScript = $script;
+    }
+
+    public static function resetWorkerScript(): void
+    {
+        self::$workerScript = self::DEFAULT_WORKER_SCRIPT;
     }
 
     /**
@@ -194,7 +216,7 @@ final class WorkerHarness
      */
     private static function spawnAll(array $definitions): array
     {
-        $script = realpath(self::WORKER_SCRIPT);
+        $script = realpath(__DIR__.DIRECTORY_SEPARATOR.self::$workerScript);
         if ($script === false) {
             throw new \RuntimeException('WorkerHarness: worker script not found.');
         }
@@ -258,6 +280,8 @@ final class WorkerHarness
             'DB_PASSWORD' => '',
             'BRIGHTPATH_DEV_COACH_ACTIVATION' => 'false',
             'BRIGHTPATH_DEV_COACH_ACCOUNTS' => '',
+            // Feature 003 (T008): workers never reach an SMTP server, whatever the parent process inherited.
+            'MAIL_MAILER' => 'array',
         ];
         $password = $_SERVER['BRIGHTPATH_TEST_DB_PASSWORD'] ?? getenv('BRIGHTPATH_TEST_DB_PASSWORD');
         if (is_string($password) && $password !== '') {

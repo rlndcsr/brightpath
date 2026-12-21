@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 use Tests\Concerns\InteractsWithAuthApi;
+use Tests\Concerns\InteractsWithVerificationMail;
+use Tests\Support\CapturingTransport;
 use Tests\TestCase;
 
 /**
@@ -17,7 +19,7 @@ use Tests\TestCase;
  */
 class RegistrationTest extends TestCase
 {
-    use InteractsWithAuthApi, RefreshDatabase;
+    use InteractsWithAuthApi, InteractsWithVerificationMail, RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -27,6 +29,9 @@ class RegistrationTest extends TestCase
 
     public function test_registration_creates_an_account_and_profile_and_signs_in(): void
     {
+        // Feature 003 (supersession F001 FR-051; contracts §3): registration also requests a verification email and
+        // adds meta.verification_email. The SMTP transport is replaced in memory; nothing leaves the process.
+        $this->useInMemorySmtp(new CapturingTransport);
         $this->api('GET', '/sanctum/csrf-cookie');
         $sessionBefore = $this->jar[$this->sessionCookieName()] ?? null;
 
@@ -41,6 +46,7 @@ class RegistrationTest extends TestCase
                 'status' => 'active',
                 'profile' => ['first_name' => 'María José', 'last_name' => 'Dela Cruz'],
             ],
+            'meta' => ['verification_email' => ['delivery' => 'sent', 'expires_in_minutes' => 60, 'retry_after' => 60]],
         ]);
 
         $this->assertSame(1, User::count());

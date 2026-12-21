@@ -75,6 +75,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\MySql\MySqlIsolationGuard;
 use Tests\Support\CoachImageFixtures;
+use Tests\Support\MailIsolation;
 
 /** @var Application $app */
 $app = require $backendDir.'/bootstrap/app.php';
@@ -84,6 +85,15 @@ try {
     MySqlIsolationGuard::assertSafe($app);
 } catch (RuntimeException $e) {
     fwrite(STDERR, 'MySqlIsolationGuard failed: '.$e->getMessage()."\n");
+    exit(1);
+}
+
+// Feature 003 test mail isolation: the same effective-transport checks and isolated mail manager as every test
+// (WorkerHarness forces MAIL_MAILER=array for this process).
+try {
+    MailIsolation::assertEffectiveArrayTransport($app);
+} catch (RuntimeException $e) {
+    fwrite(STDERR, 'Mail isolation failed: '.$e->getMessage()."\n");
     exit(1);
 }
 

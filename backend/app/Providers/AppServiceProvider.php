@@ -6,6 +6,7 @@ use App\Auth\RememberAwareUserProvider;
 use App\Coach\Photos\CoachPhotoDirectory;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -78,5 +79,39 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(10)->by($perUser('coach-photo-upload', $request)),
             Limit::perDay(50)->by($perUser('coach-photo-upload-day', $request)),
         ]);
+
+        // Email verification (Feature 003; contracts §5, research R8, FR-017): per signed-in user only, so no other
+        // account can consume an account's allowance. The authoritative delivery cooldown and hourly limit are
+        // database-backed under the account lock (App\EmailVerification\VerificationLimits); these are outer shields.
+        RateLimiter::for('email-verification-send', fn (Request $request) => Limit::perMinute(10)
+            ->by($perUser('email-verification-send', $request)));
+
+        RateLimiter::for('email-verification-confirm', fn (Request $request) => Limit::perMinute(30)
+            ->by($perUser('email-verification-confirm', $request))
+            ->response(fn (Request $request, array $headers) => self::tooManyVerificationAttempts((int) $headers['Retry-After'], $headers)));
+
+        // Failed confirmations (every generic "invalid" and every "expired"): 10 per 15 minutes per user. Not a route
+        // throttle: ConfirmEmailVerificationController checks and counts it, because only failed outcomes count.
+        RateLimiter::for(self::VERIFICATION_CONFIRM_FAILURES, fn (Request $request) => Limit::perMinutes(15, 10)
+            ->by($perUser(self::VERIFICATION_CONFIRM_FAILURES, $request)));
+    }
+
+    /** Named limiter of failed verification confirmations (contracts §5). */
+    public const VERIFICATION_CONFIRM_FAILURES = 'email-verification-confirm-failed';
+
+    /**
+     * The confirmation 429 body (contracts §2), shared by the route throttle and the failed-attempt limiter.
+     *
+     * @param  array<string, mixed>  $headers
+     */
+    public static function tooManyVerificationAttempts(int $retryAfter, array $headers = []): JsonResponse
+    {
+        $retryAfter = max(1, $retryAfter);
+
+        return response()->json([
+            'message' => 'Too many verification attempts. Try again in '.$retryAfter.' seconds.',
+            'code' => 'too_many_attempts',
+            'retry_after' => $retryAfter,
+        ], 429, array_merge($headers, ['Retry-After' => (string) $retryAfter]));
     }
 }

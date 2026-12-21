@@ -36,4 +36,17 @@ return [
     // Comma-separated, case-insensitive email allowlist. Empty by default.
     'dev_coach_accounts' => env('BRIGHTPATH_DEV_COACH_ACCOUNTS', ''),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Frontend URL (Feature 003)
+    |--------------------------------------------------------------------------
+    |
+    | Base of the verification link {frontend_url}/verify-email#token=... (research
+    | R3): the first origin of FRONTEND_URL, which CORS already uses, without a
+    | trailing slash.
+    |
+    */
+
+    'frontend_url' => rtrim(trim(explode(',', (string) env('FRONTEND_URL', 'http://localhost:3000'))[0]), '/'),
+
 ];
