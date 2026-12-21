@@ -265,14 +265,15 @@ Two instances, both bound to loopback only:
 | Instance | SMTP | Web inbox / API | Storage | Used by |
 |---|---|---|---|---|
 | Development | `127.0.0.1:1025` | `127.0.0.1:8025` | owner's choice: temporary (default) or a local file outside the repository, with a message cap (`--max`) | owner manual testing with `brightpath_dev` |
-| Browser test | `127.0.0.1:1026` | `127.0.0.1:8026` | temporary (discarded on exit) | `brightpath_browser_test` harness only |
+| Browser test | `127.0.0.1:1026` | `127.0.0.1:8026` | dedicated directory `backend/storage/app/browser-test/mailpit/`, removed only by the guarded `-Stop` (Mailpit's default is a temp file, not memory, and may survive a forced stop) | `brightpath_browser_test` harness only |
 
 Started with explicit `--smtp` and `--listen` loopback addresses (Mailpit's defaults bind all interfaces). Laravel
 local mail: `MAIL_MAILER=smtp`, `MAIL_HOST=127.0.0.1`, `MAIL_PORT=1025`, no credentials, `MAIL_FROM_ADDRESS` a
 fictional address (for example `no-reply@brightpath.test`). PHPUnit keeps `MAIL_MAILER=array` (no network).
 
 **Isolation (PD-F)**: the two instances never share storage (the development instance optionally uses a database file
-the owner chooses; the browser-test instance always uses Mailpit's temporary storage, deleted on exit). Automated code
+the owner chooses; the browser-test instance stores messages only in the dedicated directory
+`backend/storage/app/browser-test/mailpit/`, deleted by the guarded `-Stop`). Automated code
 is configured only with `127.0.0.1:1026` and `http://127.0.0.1:8026`; the harness and `browser-test-backend.ps1` refuse
 to run if the configured ports are 1025 or 8025, and never read, clear or connect to the development instance.
 
@@ -317,8 +318,11 @@ installation in `verification.md`, not assumed here.
   "isn't available yet" note) and a non-blocking notice in the `/home` slot. The Coach Review step shows an
   "Email address: Verified / Not verified" line with the prompt when unverified; the Activate button still follows
   `coach.activation.available`.
-- **Registration**: `SignUpForm` passes `meta.verification_email` to a one-time in-memory notice shown on `/home`
-  (extending the existing `useOneTimeNotice` pattern).
+- **Registration**: `SignUpForm` stores `meta.verification_email` in a root-level in-memory
+  `RegistrationNoticeProvider` (mounted inside `AuthProvider` in the root layout), and `/home` takes it once. The
+  notice is bound to the new account's id, cleared on reading, on any account change or sign-out, after 60 seconds
+  unread and on reload. The Coach notice state (`CoachStatusProvider`, mounted only in the dashboard shell) is neither
+  reachable from the sign-up page nor used. No Web Storage, cookies or query parameters.
 - **After confirmation**: `auth.refresh()` and the Coach status refresh, so every surface reflects the backend
   (FR-023).
 - **Never**: storing the token in local/session storage or IndexedDB, logging it, or putting it in a query string.
@@ -393,8 +397,11 @@ setting is off or the environment is not local, and regains them without status 
   - database: the existing preflight seeder (database name, account, grants, refusal of a cached configuration);
   - storage: the existing browser-test storage paths;
   - mail: `MAIL_HOST=127.0.0.1`, `MAIL_PORT=1026`, Mailpit API `http://127.0.0.1:8026`; listeners on 1026 and 8026
-    bound to `127.0.0.1` only (checked with `Get-NetTCPConnection`); ports 1025/8025 never configured;
-  - processes: `browser-test-backend.ps1` starts the test Mailpit itself (new `-MailpitPath` parameter, temporary
+    bound to `127.0.0.1` only (checked with `Get-NetTCPConnection`); ports 1025/8025 never configured; guarded
+    `-StopMailpit`/`-StartMailpit` interrupt and restore only the recorded test instance (delivery-failure journeys);
+  - logs: process-only `LOG_CHANNEL=stderr`, so the test backend logs only to the launcher-owned
+    `storage/app/browser-test/backend.err.log`, which the harness run scans count-only for tokens and links;
+  - processes: `browser-test-backend.ps1` starts the test Mailpit itself (new `-MailpitPath` parameter, dedicated guarded
     storage), records its PID with the other PIDs, and on `-Stop` re-verifies each PID's executable and command line
     before stopping it.
   AG-3 and AG-4 cover Feature 003 only and never `brightpath_dev`, the owner's account, the owner's Mailpit, unrelated

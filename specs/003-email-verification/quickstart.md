@@ -11,7 +11,7 @@ Validation and run guide. Contracts: [verification-api.md](contracts/verificatio
 | Development (:3000/:8000) | `brightpath_dev` | Development Mailpit (127.0.0.1:1025 / :8025) | Owner only, manual |
 | Default PHPUnit suite | SQLite in memory | `array` mailer, fakes | Agents and owner |
 | MySQL suite | `brightpath_test` | `array` mailer | Owner executes (AG-3); agents prepare commands and read sanitized results |
-| Browser tests (:3001/:8001) | `brightpath_browser_test` | Browser-test Mailpit (127.0.0.1:1026 / :8026, temporary storage) | Agents under AG-4, after its guards pass |
+| Browser tests (:3001/:8001) | `brightpath_browser_test` | Browser-test Mailpit (127.0.0.1:1026 / :8026, dedicated storage under `storage/app/browser-test/mailpit/`) | Agents under AG-4, after its guards pass |
 
 Agents never start the development backend against `brightpath_dev`, never read or change the owner's account, never
 connect to, read or clear the development Mailpit (1025/8025), and never edit `backend/.env`. PD-A to PD-G were
@@ -81,7 +81,7 @@ Browser harnesses (AG-4, only after its guards are implemented and pass):
 ```powershell
 backend/scripts/browser-test-backend.ps1 -Reset      # guarded: database identity, grants, uncached config
 backend/scripts/browser-test-backend.ps1 -Build
-# Starts the test Mailpit itself (127.0.0.1:1026/8026, temporary storage), checks loopback-only listeners,
+# Starts the test Mailpit itself (127.0.0.1:1026/8026, dedicated guarded storage), checks loopback-only listeners,
 # refuses if 1025/8025 are configured, records all PIDs. Omit -StandardActivation for verify-coach.mjs.
 backend/scripts/browser-test-backend.ps1 -Start -MailpitPath "<path>\mailpit.exe" -StandardActivation
 node frontend/scripts/verify-email.mjs   --browser <edge path> --base http://127.0.0.1:3001 --api http://127.0.0.1:8001 --mailpit http://127.0.0.1:8026

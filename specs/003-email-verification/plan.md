@@ -96,7 +96,7 @@ database/migrations/2026_12_22_100000_create_email_verifications_table.php
 resources/views/mail/verify-email.blade.php, verify-email-text.blade.php
 routes/api.php                          # + v1/auth/email-verification (send, confirm)
 .env.example                            # local mail defaults → SMTP loopback; new keys documented, secrets empty
-phpunit.xml, phpunit.mysql.xml          # force BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION=false
+phpunit.xml, phpunit.mysql.xml          # force MAIL_MAILER=array and BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION=false
 scripts/browser-test-backend.ps1        # + -MailpitPath (managed test Mailpit, PID-verified), MAIL_* for it,
                                         #   -StandardActivation switch, AG-4 guards (R16)
 tests/Feature/EmailVerification/*, tests/Unit/EmailVerification/*, tests/Feature/Coach/LocalStandardActivationTest.php,
@@ -114,6 +114,8 @@ components/verification/EmailVerificationPrompt.tsx  # new; send + cooldown stat
 lib/api.ts                                     # + verificationApi.send / confirm; register meta typing
 components/auth/SignInForm.tsx                 # + optional onSignedIn prop (default behaviour unchanged)
 components/auth/SignUpForm.tsx                 # one-time notice from meta.verification_email
+components/notices/RegistrationNoticeProvider.tsx  # new; root-level in-memory, account-bound, taken once
+app/layout.tsx                                 # mounts RegistrationNoticeProvider inside AuthProvider
 components/dashboard/DashboardView.tsx, HomeView.tsx
 components/coach/CoachOnboarding.tsx           # Review step email line + prompt
 scripts/verify-email.mjs                       # new harness (CDP + Mailpit loopback API)
@@ -193,7 +195,7 @@ Per-profile evaluation by basis covers resume, reactivation and dynamic capabili
 | Unit (test-first) | Token generation/format/hash; limit arithmetic (59 s/60 s, sixth in hour, retry_after); eligibility matrix incl. per-basis and precedence; email rendering (envelope, exact copy, fallback greeting, both parts, no `<img>`) | Default suite |
 | Feature (test-first) | Send: 200/409/429/503 `unconfirmed`, transport allowlist (log and non-smtp refused), throwing and timing-out transport, failed attempts counted, earlier link kept on failure, finalize deadline, finalize refused when a newer row is `sent`, the account is deactivated, its email identity changed or it is already verified (TC-5); Registration (TC-4): every `delivery` value, account and session kept on transport or reservation failure; Confirm: every outcome in the R6 order, expiry boundary, superseded, consumed, address mismatch, another account's token (response identical to an unknown token), non-active, CSRF, scanner GET does nothing, malformed token not echoed; logs, flashed input and exception context contain no token, link or email (capturing channel); local standard activation positive/negative, audit basis, lifecycle and capability behaviour, setting off, non-local; F001/F002 regression | Default suite |
 | MySQL | Increment 1: concurrent reservations (one accepted), out-of-order and duplicate finalize, concurrent and duplicate confirm (one timestamp), confirm vs pending resend, pending request finalizing after verification with another link (TC-5), finalize after deactivation, unique `token_hash`. Increment 3: concurrent `local_standard` activations | `brightpath_test` (AG-3, owner executes) |
-| Browser | `verify-email.mjs` journeys V1 to V6, V8, V11, V13, V16 to V18 at 375/768/1280 px with keyboard and status-announcement checks (focused subset at Increment 2); `verify-auth`, `verify-profile`, `verify-coach` regression on the isolated instance | `brightpath_browser_test` + test Mailpit (AG-4) |
+| Browser | `verify-email.mjs` journeys V1 to V6, V8, V11, V13, V16 to V18 at 320/768/1280 px and 200% zoom with keyboard and status-announcement checks (focused subset at Increment 2); `verify-auth`, `verify-profile`, `verify-coach` regression on the isolated instance | `brightpath_browser_test` + test Mailpit (AG-4) |
 | Static | Pint, ESLint, `tsc --noEmit`, `next build` | — |
 | Manual | Owner journey (quickstart E); PR3-5 screen reader and forced colours; PR3-9 email clients | Owner |
 
@@ -223,7 +225,7 @@ after Increment 1 and, only where changes warrant it, a targeted re-review at In
 | PD-C | Unconsumed rows pruned after 7 days; pruning never removes a counted row, a usable link or current evidence; production scheduling is release prerequisite PR-P1 |
 | PD-D | Standard eligibility requires `email_verified_at` and a consumed record for the current address, centralized in `EmailVerificationEvidence`; application-level integrity only |
 | PD-E | `BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION` (default false, forced false in PHPUnit configs), basis `local_standard`, `development` kept for the fictional pathway |
-| PD-F | Mailpit official Windows release with checksum, loopback only, two instances (1025/8025 owner, 1026/8026 browser test with temporary storage); automated tests never touch the owner's instance; a WDAC block is reported, never bypassed |
+| PD-F | Mailpit official Windows release with checksum, loopback only, two instances (1025/8025 owner, 1026/8026 browser test with a dedicated, guarded storage directory); automated tests never touch the owner's instance; a WDAC block is reported, never bypassed |
 | PD-G | AG-3 (MySQL suite on `brightpath_test`, executed by the owner) and AG-4 (browser-test reset, test Mailpit, harness runs, behind guards, R16) for Feature 003 only; `verify-auth` and `verify-profile` run only against the isolated instance |
 
 ## Resolved: SC-1 (specification amendment)
