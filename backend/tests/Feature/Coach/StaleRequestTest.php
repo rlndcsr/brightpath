@@ -118,6 +118,103 @@ class StaleRequestTest extends TestCase
         $this->assertSame($profile, CoachProfile::query()->where('user_id', $user->id)->first()->getAttributes());
     }
 
+    // ─── Profile (contracts §4.2; TR-007; FR-109) ────────────────────────────
+
+    private const PROFILE = '/api/v1/coach/profile';
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function profileRows(User $user): array
+    {
+        $profile = CoachProfile::query()->where('user_id', $user->id)->first();
+
+        return [
+            $profile->getAttributes(),
+            $profile->languages()->get()->map->getAttributes()->all(),
+            $profile->learningAreas()->get()->map->getAttributes()->all(),
+            $profile->skills()->get()->map->getAttributes()->all(),
+            $this->photoStates($user),
+        ];
+    }
+
+    public function test_an_old_editor_revision_gets_409_and_writes_nothing(): void
+    {
+        $user = $this->signedInCoach(CoachState::Active);
+
+        // Another tab or device saves first (a save retires every staged photo), then this tab uploads.
+        $this->api('PATCH', self::PROFILE, ['revision' => 1, 'fields' => ['headline' => 'Newer tab headline']])->assertOk();
+        $staged = $this->uploadStagedPhoto($user);
+        $before = $this->profileRows($user);
+
+        $this->api('PATCH', self::PROFILE, ['revision' => 1, 'fields' => ['headline' => 'Older tab headline', 'skills' => ['Other']], 'photo_id' => $staged->public_id])
+            ->assertConflict()->assertExactJson(self::STALE);
+
+        $this->assertSame($before, $this->profileRows($user));
+        $this->assertPhotoState($staged, CoachPhotoState::Staged);
+
+        // Reloading gives the latest revision, which then saves.
+        $revision = $this->api('GET', self::PROFILE)->assertOk()->json('data.revision');
+        $this->api('PATCH', self::PROFILE, ['revision' => $revision, 'fields' => ['headline' => 'Reloaded headline']])->assertOk();
+    }
+
+    public function test_a_repeated_save_from_the_same_editor_gets_409(): void
+    {
+        $user = $this->signedInCoach(CoachState::Active);
+        $body = ['revision' => 1, 'fields' => ['headline' => 'Double submitted']];
+
+        $this->api('PATCH', self::PROFILE, $body)->assertOk();
+        $before = $this->profileRows($user);
+
+        $this->api('PATCH', self::PROFILE, $body)->assertConflict()->assertExactJson(self::STALE);
+
+        $this->assertSame($before, $this->profileRows($user));
+        $this->assertSame(2, CoachProfile::query()->where('user_id', $user->id)->value('revision'));
+    }
+
+    public function test_a_superseded_photo_on_a_profile_save_gets_409_and_writes_nothing(): void
+    {
+        $user = $this->signedInCoach(CoachState::Active);
+        $older = $this->uploadStagedPhoto($user);
+        $newer = $this->uploadStagedPhoto($user);
+        $this->assertPhotoRetired($older);
+        $before = $this->profileRows($user);
+
+        $this->api('PATCH', self::PROFILE, ['revision' => 1, 'fields' => ['headline' => 'Must not be saved'], 'photo_id' => $older->public_id])
+            ->assertConflict()->assertExactJson(['message' => "This photo can't be used. Upload it again."]);
+
+        $this->assertSame($before, $this->profileRows($user));
+        $this->assertPhotoState($newer, CoachPhotoState::Staged);
+    }
+
+    public function test_a_photo_attached_from_another_tab_cannot_be_attached_again(): void
+    {
+        $user = $this->signedInCoach(CoachState::Active);
+        $photo = $this->uploadStagedPhoto($user);
+        $this->api('PATCH', self::PROFILE, ['revision' => 1, 'photo_id' => $photo->public_id])->assertOk();
+        $before = $this->profileRows($user);
+
+        $this->api('PATCH', self::PROFILE, ['revision' => 2, 'photo_id' => $photo->public_id])
+            ->assertConflict()->assertExactJson(['message' => "This photo can't be used. Upload it again."]);
+
+        $this->assertSame($before, $this->profileRows($user));
+        $this->assertPhotoState($photo, CoachPhotoState::Attached);
+    }
+
+    public function test_a_save_after_the_coach_was_restricted_elsewhere_gets_403_not_409(): void
+    {
+        $user = $this->signedInCoach(CoachState::Active);
+        $this->api('PATCH', self::PROFILE, ['revision' => 1, 'fields' => ['headline' => 'Newer tab headline']])->assertOk();
+        CoachProfile::query()->where('user_id', $user->id)->update(['restricted_at' => now()]);
+        $before = $this->profileRows($user);
+
+        // The capability is checked before the revision (contracts §0.3), and the cause is never stated.
+        $this->api('PATCH', self::PROFILE, ['revision' => 1, 'fields' => ['headline' => 'Older tab headline']])
+            ->assertForbidden()->assertExactJson(['message' => "This isn't available for your Coach profile right now."]);
+
+        $this->assertSame($before, $this->profileRows($user));
+    }
+
     public function test_a_superseded_staged_photo_gets_409_and_writes_nothing(): void
     {
         $user = $this->signedInCoach(CoachState::Draft);

@@ -61,6 +61,39 @@ class RestrictionConfidentialityTest extends TestCase
     }
 
     /**
+     * Increment 3: the profile route answers every Suspended Coach with one body, and the save and dashboard routes
+     * with the fixed generic 403, whatever the underlying status, revision or status_revision.
+     */
+    public function test_the_profile_and_dashboard_routes_reveal_nothing_to_a_suspended_coach(): void
+    {
+        $denied = [403, json_encode(['message' => "This isn't available for your Coach profile right now."])];
+        $profileBodies = [];
+
+        foreach (['active', 'paused', 'deactivated'] as $participation) {
+            $this->suspendedCoachBody($participation);
+            CoachProfile::query()->update(['revision' => 731]);
+
+            $profile = $this->api('GET', '/api/v1/coach/profile')->assertOk();
+            $profileBodies[] = $profile->getContent();
+            foreach (['947', '731', 'status_revision', '"revision"', 'restricted_at', 'reason', 'category', 'participation_status', '"paused"', '"deactivated"', '"active"'] as $needle) {
+                $this->assertStringNotContainsString($needle, $profile->getContent(), "{$participation}: {$needle}");
+            }
+
+            foreach ([
+                ['PATCH', '/api/v1/coach/profile', ['revision' => 731, 'fields' => ['headline' => 'Not permitted here']]],
+                ['PATCH', '/api/v1/coach/profile', ['revision' => 1]],
+                ['GET', '/api/v1/coach/dashboard', []],
+            ] as [$method, $uri, $data]) {
+                $response = $this->api($method, $uri, $data);
+                $this->assertSame($denied, [$response->getStatusCode(), $response->getContent()], "{$participation}: {$method} {$uri}");
+            }
+        }
+
+        $this->assertSame($profileBodies[0], $profileBodies[1]);
+        $this->assertSame($profileBodies[0], $profileBodies[2]);
+    }
+
+    /**
      * Increment 2 routes reachable by a Suspended Coach answer with fixed bodies that are identical for every
      * underlying status and name no cause.
      */

@@ -216,7 +216,65 @@ statement, 2026-12-20).
 
 ## Increment 3 — Coach workspace and profile management
 
-All TR and SC evidence for this increment: **untested** (not started).
+Evidence below was **executed** by the implementation lead (2026-12-21) unless marked otherwise. **Status
+(2026-12-21)**: Increment 3 is **closed**: all 13 tasks (T068 to T080) are checked. The owner-run MySQL suite (AG-1)
+passed, and the project owner **accepted Increment 3**, including its documented limitations and deviations (SC-013,
+owner's statement, 2026-12-21).
+
+### Checks
+
+| Evidence | Status | Notes |
+|---|---|---|
+| `composer test` (SQLite `:memory:`, isolation preflight passed: config NOT CACHED, no `DB_*` variables, no `.env.testing`) | passed | **1,271 tests, 1,268 passed, 3 skipped (the Increment 1 symlink cases), 9,753 assertions, exit 0** |
+| `vendor/bin/pint --test` | passed | Exit 0 |
+| New endpoint tests: `CoachProfileTest` (53), `CoachPhotoLifecycleTest` (23), `CoachDashboardTest` (19) | passed | Inside `composer test`. TR-006, TR-007, TR-009 (profile path), TR-010, TR-027 and TR-030 for the profile and dashboard routes |
+| Endpoint security set extended with `GET`/`PATCH /coach/profile` and `GET /coach/dashboard` (`RouteInventoryTest`, `CapabilityMatrixTest`, `CoachOwnershipTest`, `CoachCsrfTest`, `CoachNoStoreTest`, `CoachRateLimitTest`, `RestrictionConfidentialityTest`, `CoachNotFoundBodyTest`, `StaleRequestTest`, `CoachFieldValidationTest`) | passed | Inside `composer test`. Route inventory: 12 Coach routes; no lifecycle route yet (Increment 4) |
+| `npm run lint`, `npx tsc --noEmit` | passed | Exit 0 (re-run after the focus correction below) |
+| `npm run build` (TR-014) | passed | 25 routes including `/coach/profile`, exit 0. No dev server on port 3000 |
+| `git diff --check`; untracked files checked separately for trailing whitespace | passed | Exit 0; 0 lines |
+| Browser-test environment: `-Reset` (11 fictional accounts, including the new `bt.active`, `bt.paused` and `bt.editor` with photos stored through the real pipeline), `-Build`, `-Start`, `-Stop` | passed | Only `brightpath_browser_test`; `brightpath_dev` not accessed. `-Stop` stopped only the recorded PIDs; ports 8001 and 3001 free afterwards |
+| `verify-coach.mjs` J1, J2, J3 (both parts), J4, J5 (both paths), J6 (none, draft, active, paused; deactivated and ineligible routed to `/coach/profile`), J8, J9, J10 (TR-015 to TR-021, TR-023; SC-001) | passed | Final run after the focus correction: **111/111 PASS, 7 INFO, 2 NOT RUN**, 699 s, on a fresh `-Reset`. The pre-correction run had 109/111 (J4j and the first J10 keyboard record: focus after Save) |
+| J4 edit-permission revocation (developer-approved row) | passed (UI path) | Exercised with **simulated server responses** (CDP interception): a 403 on `PATCH /coach/profile`, and a `GET /coach` rewritten with `capabilities.edit_profile: false`. No route or Increment 3 fixture can revoke permission mid-session; the real server enforcement (restriction or eligibility loss committed first → 403, profile unchanged) is covered by `CoachProfileTest`. A real-restriction browser check follows with the restricted fixtures of T088 |
+| J4 422 path | passed (UI path) | Simulated 422 response (client and server apply the same rules, so a real 422 cannot be provoked from the UI). The real 422 is covered by PHPUnit |
+| INFO records | recorded | J2b(1 to 3) unchanged from Increment 2. J4p(b)(1): reload with unsaved edits requests `beforeunload`. J4p(b)(2): Back then Forward shows no dialog and the input is lost (D-TECH.11). J6k: a Paused Coach can edit the profile (`edit_profile` true). J4y(ii): the page view may stay stale until reload after the simulated revocation; the saved value after reload is asserted |
+| NOT RUN | not run | J2d account deactivated mid-session (as Increment 2). An open unsaved-changes confirmation closing on a revocation signal: the confirmation is modal and the revocation signals arrive only from Save, which cannot be pressed while it is open |
+| Feature 001 `verify-auth.mjs` and `verify-profile.mjs` on the same instances (TR-022) | passed | **115/115** and **21/21**, run before the focus correction. The correction touches only `CoachProfilePage.tsx` focus handling, so they were not repeated |
+| Focused security review (security-reviewer subagent) | passed | No material findings: middleware chain and throttles, 404/403 order, capability re-check from locked rows, lock order, revision under lock, envelope and unknown keys, staged-photo attach and purge after commit, explicit allowlists (Suspended variant), fixture seeder guards. MySQL lock behaviour stays with the MySQL suite |
+| T073 photo worker scenarios (AG-1) | passed (owner-run) | Part of the MySQL suite run below. No worker or harness code changed; the workers call `UpdateCoachProfile` directly, whose only change is the extracted `validateInput()` |
+| T080 MySQL suite re-run (TR-013) | passed (owner-run) | PHPUnit 12.5.45, PHP 8.3.30, `phpunit.mysql.xml`: **79/79 tests**, 03:27.582, 62 MB, execution successful. Run by the project owner from a trusted terminal (AG-1). Reported by the owner, not re-executed by the agent; no assertion count was reported |
+| SC-013 developer acceptance of Increment 3 | passed | The project owner accepted Increment 3 on 2026-12-21, including its documented limitations and deviations (owner's statement) |
+
+### Corrections made during Increment 3 verification
+
+- **Focus after Save (FR-051, ui-routes §6.1)**: after a successful Save, focus landed on `<body>` instead of Edit
+  profile. The focus call ran in a frame callback that could fire before React committed the awaited Save's state
+  update, while the modal was still open and the page inert. `CoachProfilePage.tsx` now moves focus in an effect after
+  the editor has unmounted. Retested: J4 26/26, then the full run above.
+- Harness: the J4y baseline record was corrected (harness defect only).
+
+### Decisions and deviations
+
+- `PATCH /coach/profile` in the `none` and `draft` states returns 404 "No Coach profile found." before validation, and
+  other states without `EditProfile` return the generic 403 (contracts §0.3 steps 6 and 7).
+- Over-length profile values return the strict-rule messages (for example "Use 5 to 80 characters for your
+  headline."), not the draft path's "Keep your…" text. Contracts §4.2 applies the strict rules to every sent key; §9 does
+  not separate the two cases. A one-line change in `UpdateCoachProfile` if the draft-style text is preferred.
+- Process deviation: T068, T072 and T075 were written together with their implementations, not strictly test-first.
+  They cover the same scope as the task text.
+- Browser: the harnesses ran on headless Microsoft Edge (Chromium-based, `Edg/159`, fresh temporary profile), because
+  Playwright's bundled Chromium did not expose a DevTools endpoint on this machine.
+- Superseded harness entries (with notes in the record text): J3b now checks "no figure in the metric tiles, no ₱";
+  J6e and J6f expect the redirect to `/coach/profile`; the "never `GET /coach/dashboard`" privacy check became a
+  documented-paths check.
+- The profile page does not show completeness (ui-routes §6 does not list it); the Dashboard reads it each time it
+  opens. The interim Dashboard panels (Upcoming sessions, Booking requests, My Services) were removed as unlisted in
+  ui-routes §5.
+
+### Limitations
+
+- The browser-test database holds post-harness state. Run `-Reset` before the next harness run.
+- `--only` in `verify-coach.mjs` is a debugging aid: it splits on commas, so the journey named
+  "J5 profile path, J9, J10" cannot be selected alone, and J9 aggregates pages scanned by other journeys.
 
 ## Increment 4 — Coach lifecycle and restrictions
 

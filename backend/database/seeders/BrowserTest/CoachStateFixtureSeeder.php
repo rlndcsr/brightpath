@@ -2,6 +2,9 @@
 
 namespace Database\Seeders\BrowserTest;
 
+use App\Coach\Actions\UpdateCoachProfile;
+use App\Coach\Photos\CoachPhotoProcessor;
+use App\Coach\Photos\CoachPhotoStore;
 use App\Models\CoachOnboardingDraft;
 use App\Models\CoachProfile;
 use App\Models\User;
@@ -15,8 +18,8 @@ use RuntimeException;
  *
  * Runs only through the guarded launcher (`backend/scripts/browser-test-backend.ps1 -Reset`), right after
  * `migrate:fresh` on brightpath_browser_test. It takes no account argument and cannot target any other account, so
- * it is a controlled fixture, not an operational tool (FR-106, TR-028). Increment 2 states only; extended in T079
- * (Increment 3) and T088 (Increment 4).
+ * it is a controlled fixture, not an operational tool (FR-106, TR-028). Increment 2 states, extended with the
+ * Increment 3 Active and Paused profiles (T079); Increment 4 adds the restricted states (T088).
  *
  * Every address is on the reserved `browser-test.example` domain. The shared password is a fixture value for these
  * fictional accounts on an isolated local database only; it protects nothing real.
@@ -38,6 +41,11 @@ class CoachStateFixtureSeeder extends Seeder
         'notlisted' => ['bt.notlisted@browser-test.example', 'Fe', 'Torres', false],
         'deactivated' => ['bt.deactivated@browser-test.example', 'Gino', 'Ramos', true],
         'ineligible' => ['bt.ineligible@browser-test.example', 'Hana', 'Flores', false],
+        // Increment 3 (T079): Active with a photo (J5 profile path, J6 active), Paused with a photo (J6 paused,
+        // Paused banner) and Active without a photo (J4 profile modal and edit-permission revocation).
+        'active' => ['bt.active@browser-test.example', 'Ivy', 'Mendoza', true],
+        'paused' => ['bt.paused@browser-test.example', 'Jun', 'Bautista', true],
+        'editor' => ['bt.editor@browser-test.example', 'Kim', 'Navarro', true],
     ];
 
     public function run(): void
@@ -79,6 +87,26 @@ class CoachStateFixtureSeeder extends Seeder
         CoachProfile::factory()->for($users['deactivated'])->deactivated()->create();
         CoachProfile::factory()->for($users['ineligible'])->create();
 
+        // Increment 3 (T079). Photos go through the real pipeline: the R9 processor, then the store's
+        // reserve → write → finalize into the browser-test photo root, then a profile save that attaches them.
+        $active = CoachProfile::factory()->for($users['active'])->create([
+            'headline' => 'English conversation and IELTS coach',
+            'introduction' => 'I help learners speak English with confidence through short, practical conversation drills.',
+            'experience' => 'Five years of one-to-one conversation coaching (fictional fixture).',
+        ]);
+        $this->attachGeneratedPhoto($users['active'], $active, [40, 110, 170]);
+
+        $paused = CoachProfile::factory()->for($users['paused'])->paused()->create([
+            'headline' => 'Guitar and music theory coach',
+            'introduction' => 'I teach beginner guitar and the music theory behind the songs learners love.',
+        ]);
+        $this->attachGeneratedPhoto($users['paused'], $paused, [170, 90, 40]);
+
+        CoachProfile::factory()->for($users['editor'])->create([
+            'headline' => 'Algebra and geometry coach',
+            'introduction' => 'I help learners build strong algebra and geometry foundations with clear, worked steps.',
+        ]);
+
         $this->command?->info('Browser-test fixtures seeded: '.count(self::ACCOUNTS).' fictional accounts.');
     }
 
@@ -92,6 +120,37 @@ class CoachStateFixtureSeeder extends Seeder
         UserProfile::factory()->for($user)->create(['first_name' => $first, 'last_name' => $last]);
 
         return $user;
+    }
+
+    /**
+     * Generate a plain 640 × 640 JPEG (two colour bands, no metadata), prepare it with the R9 processor, store it as
+     * a staged photo and attach it with a real profile save. Fails closed if any step rejects it.
+     *
+     * @param  array{int, int, int}  $rgb
+     */
+    private function attachGeneratedPhoto(User $user, CoachProfile $profile, array $rgb): void
+    {
+        $image = imagecreatetruecolor(640, 640);
+        imagefill($image, 0, 0, (int) imagecolorallocate($image, $rgb[0], $rgb[1], $rgb[2]));
+        imagefilledrectangle($image, 0, 400, 639, 639, (int) imagecolorallocate($image, 235, 235, 235));
+        ob_start();
+        imagejpeg($image, null, 85);
+        $bytes = (string) ob_get_clean();
+        imagedestroy($image);
+
+        $prepared = app(CoachPhotoProcessor::class)->prepare($bytes);
+        if (! $prepared->accepted) {
+            throw new RuntimeException('Browser-test fixtures: the generated photo was rejected; refused.');
+        }
+
+        $photo = app(CoachPhotoStore::class)->store(
+            $user, (string) $prepared->bytes, (string) $prepared->mime, (int) $prepared->width, (int) $prepared->height,
+        );
+
+        app(UpdateCoachProfile::class)->handle($user, [
+            'revision' => $profile->revision,
+            'photo_id' => $photo->public_id,
+        ]);
     }
 
     /**

@@ -60,7 +60,10 @@ $FixtureAllowlist = @(
     'bt.draft@browser-test.example',
     'bt.ready@browser-test.example',
     'bt.photo@browser-test.example',
-    'bt.deactivated@browser-test.example'
+    'bt.deactivated@browser-test.example',
+    'bt.active@browser-test.example',
+    'bt.paused@browser-test.example',
+    'bt.editor@browser-test.example'
 ) -join ','
 
 function Read-SecretFile([string] $Name) {

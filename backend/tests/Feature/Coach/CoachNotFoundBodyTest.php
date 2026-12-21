@@ -44,6 +44,23 @@ class CoachNotFoundBodyTest extends TestCase
     }
 
     /**
+     * contracts §4, §6: no profile (none or draft) answers exactly "No Coach profile found." on every profile and
+     * dashboard route, before validation.
+     */
+    public function test_profile_and_dashboard_routes_without_a_profile_return_the_exact_body(): void
+    {
+        foreach ([CoachState::None, CoachState::Draft] as $state) {
+            $this->jar = [];
+            $this->signedInCoach($state);
+
+            $this->assertExactNotFound($this->api('GET', '/api/v1/coach/profile'), 'No Coach profile found.', "GET profile {$state->value}");
+            $this->assertExactNotFound($this->api('PATCH', '/api/v1/coach/profile', ['revision' => 1, 'fields' => ['headline' => 'Nothing to save to']]), 'No Coach profile found.', "PATCH profile {$state->value}");
+            $this->assertExactNotFound($this->api('PATCH', '/api/v1/coach/profile', ['user_id' => 1]), 'No Coach profile found.', "PATCH invalid {$state->value}");
+            $this->assertExactNotFound($this->api('GET', '/api/v1/coach/dashboard'), 'No Coach profile found.', "GET dashboard {$state->value}");
+        }
+    }
+
+    /**
      * contracts §5.2, §5.3 (M-5): malformed, unknown, another user's, pending, discarded or file-missing photos all
      * answer exactly {"message":"Photo not found."}; existence is never revealed.
      */

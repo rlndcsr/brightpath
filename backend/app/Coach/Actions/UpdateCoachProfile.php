@@ -42,13 +42,7 @@ final class UpdateCoachProfile
      */
     public function handle(User $user, array $input): CoachProfile
     {
-        $envelope = CoachInput::envelope($input, [
-            'revision' => ['required', 'integer', 'min:1'],
-            'fields' => ['sometimes', 'array'],
-            'photo_id' => ['sometimes', 'nullable', 'string'],
-        ]);
-
-        $fields = CoachRules::validate($envelope['fields'] ?? [], strict: true);
+        [$envelope, $fields] = self::validateInput($input);
         $photoChange = array_key_exists('photo_id', $envelope);
 
         return DB::transaction(function () use ($user, $envelope, $fields, $photoChange) {
@@ -84,5 +78,25 @@ final class UpdateCoachProfile
 
             return $profile->refresh();
         });
+    }
+
+    /**
+     * The envelope and the strict rules for every sent field, without touching the database. The profile request
+     * runs this same validation so the HTTP layer reports exactly the domain's keys and messages.
+     *
+     * @param  array<array-key, mixed>  $input
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>} the validated envelope and fields
+     *
+     * @throws ValidationException
+     */
+    public static function validateInput(array $input): array
+    {
+        $envelope = CoachInput::envelope($input, [
+            'revision' => ['required', 'integer', 'min:1'],
+            'fields' => ['sometimes', 'array'],
+            'photo_id' => ['sometimes', 'nullable', 'string'],
+        ]);
+
+        return [$envelope, CoachRules::validate($envelope['fields'] ?? [], strict: true)];
     }
 }

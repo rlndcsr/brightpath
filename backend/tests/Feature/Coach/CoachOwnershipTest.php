@@ -6,6 +6,7 @@ use App\Enums\CoachPhotoState;
 use App\Enums\CoachState;
 use App\Models\CoachOnboardingDraft;
 use App\Models\CoachPhoto;
+use App\Models\CoachProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAuthApi;
@@ -126,6 +127,53 @@ class CoachOwnershipTest extends TestCase
                 ->assertUnprocessable()->assertJsonPath("errors.{$key}", ["This field can't be changed here."]);
         }
         $this->assertNull($this->draftOf($ana));
+    }
+
+    // ─── Profile and dashboard routes (Increment 3) ──────────────────────────
+
+    public function test_each_session_edits_only_its_own_profile(): void
+    {
+        $ana = $this->makeCoach(CoachState::Active);
+        $ben = $this->signedInCoach(CoachState::Active);
+        $anaProfile = CoachProfile::query()->where('user_id', $ana->id)->first()->getAttributes();
+
+        // A body or query can never select another account: every selector is rejected or ignored.
+        foreach (['user_id', 'id', 'profile_id'] as $i => $key) {
+            $this->api('PATCH', '/api/v1/coach/profile', ['revision' => $i + 1, $key => $ana->id])
+                ->assertUnprocessable()->assertJsonPath("errors.{$key}", ["This field can't be changed here."]);
+            $this->api('PATCH', "/api/v1/coach/profile?{$key}={$ana->id}", ['revision' => $i + 1, 'fields' => ['headline' => 'Ben only headline']])->assertOk();
+        }
+
+        $this->assertSame($anaProfile, CoachProfile::query()->where('user_id', $ana->id)->first()->getAttributes());
+        $this->assertSame('Ben only headline', CoachProfile::query()->where('user_id', $ben->id)->value('headline'));
+        $this->api('GET', "/api/v1/coach/profile/{$ana->id}")->assertNotFound();
+        $this->api('GET', "/api/v1/coach/dashboard/{$ana->id}")->assertNotFound();
+    }
+
+    public function test_another_accounts_photo_never_attaches_to_this_profile(): void
+    {
+        $ana = $this->signedInCoach(CoachState::Active);
+        $anaPhoto = $this->uploadStagedPhoto($ana);
+        $anaJar = $this->jar;
+
+        $this->jar = [];
+        $this->signedInCoach(CoachState::Active);
+        $this->api('PATCH', '/api/v1/coach/profile', ['revision' => 1, 'photo_id' => $anaPhoto->public_id])
+            ->assertConflict()->assertExactJson(['message' => "This photo can't be used. Upload it again."]);
+
+        $this->assertPhotoState($anaPhoto, CoachPhotoState::Staged);
+        $this->jar = $anaJar;
+        $this->api('GET', "/api/v1/coach/photos/{$anaPhoto->public_id}")->assertOk();
+    }
+
+    public function test_bearer_tokens_never_authenticate_the_profile_and_dashboard_routes(): void
+    {
+        $this->makeCoach(CoachState::Active);
+        $bearer = ['Authorization' => 'Bearer 1|fictional-token-value'];
+
+        foreach ([['GET', '/api/v1/coach/profile'], ['PATCH', '/api/v1/coach/profile'], ['GET', '/api/v1/coach/dashboard']] as [$method, $uri]) {
+            $this->api($method, $uri, [], $bearer)->assertUnauthorized()->assertExactJson(['message' => 'Unauthenticated.']);
+        }
     }
 
     // ─── Photo routes (Increment 2) ──────────────────────────────────────────

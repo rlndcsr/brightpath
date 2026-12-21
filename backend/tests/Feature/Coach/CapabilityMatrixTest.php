@@ -198,6 +198,53 @@ class CapabilityMatrixTest extends TestCase
         $this->api('GET', "/api/v1/coach/photos/{$photo->public_id}")->assertStatus($retrieve);
     }
 
+    /**
+     * The profile and dashboard cells (ViewProfile, EditProfile, ViewDashboard) by direct request:
+     * [GET profile, PATCH profile, GET dashboard], each a status. A missing profile is 404 (checked first), a state
+     * without the capability the generic 403.
+     *
+     * @return array<string, array{CoachState, int, int, int}>
+     */
+    public static function profileRouteCells(): array
+    {
+        return [
+            'none' => [CoachState::None, 404, 404, 404],
+            'draft' => [CoachState::Draft, 404, 404, 404],
+            'active' => [CoachState::Active, 200, 200, 200],
+            'paused' => [CoachState::Paused, 200, 200, 200],
+            'deactivated' => [CoachState::Deactivated, 200, 403, 403],
+            'suspended' => [CoachState::Suspended, 200, 403, 403],
+            'ineligible' => [CoachState::Ineligible, 200, 403, 403],
+        ];
+    }
+
+    #[DataProvider('profileRouteCells')]
+    public function test_the_profile_and_dashboard_routes_enforce_their_matrix_cells(CoachState $state, int $read, int $save, int $dashboard): void
+    {
+        $this->signedInCoach($state);
+        $uri = '/api/v1/coach/profile';
+        $denied = ['message' => "This isn't available for your Coach profile right now."];
+        $none = ['message' => 'No Coach profile found.'];
+        $body = fn (int $status) => $status === 404 ? $none : ($status === 403 ? $denied : null);
+
+        foreach ([
+            [$this->api('GET', $uri), $read],
+            [$this->api('PATCH', $uri, ['revision' => 1, 'fields' => ['headline' => 'Matrix test headline']]), $save],
+            [$this->api('GET', '/api/v1/coach/dashboard'), $dashboard],
+        ] as [$response, $status]) {
+            $response->assertStatus($status);
+            if ($body($status) !== null) {
+                $response->assertExactJson($body($status));
+            }
+        }
+
+        // The flags shown are exactly what the routes enforce.
+        $flags = $this->api('GET', '/api/v1/coach')->json('data.capabilities');
+        $this->assertSame($read === 200, $flags['view_profile']);
+        $this->assertSame($save === 200, $flags['edit_profile']);
+        $this->assertSame($dashboard === 200, $flags['view_dashboard']);
+    }
+
     #[DataProvider('states')]
     public function test_no_state_grants_future_discovery(CoachState $state, bool $eligible, array $granted): void
     {

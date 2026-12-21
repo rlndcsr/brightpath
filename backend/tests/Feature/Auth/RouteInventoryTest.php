@@ -49,6 +49,10 @@ class RouteInventoryTest extends TestCase
         'POST api/v1/coach/photos',
         'GET api/v1/coach/photos/{photo}',
         'POST api/v1/coach/photos/{photo}/discard',
+        // Increment 3 (contracts §4, §6). The lifecycle routes (§7) arrive in Increment 4.
+        'GET api/v1/coach/profile',
+        'PATCH api/v1/coach/profile',
+        'GET api/v1/coach/dashboard',
     ];
 
     /**

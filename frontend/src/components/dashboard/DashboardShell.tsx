@@ -108,10 +108,13 @@ const learnerNav = (becomeCoach: boolean): Nav => ({
 });
 
 // Coach items depend on the backend's capabilities, and unavailable items are never working links (FR-075).
-// Interim (Increment 2): "My Coach Profile" (`/coach/profile`) is not offered until that page exists (Increment 3).
+// Overview needs `view_dashboard`, My Coach Profile needs `view_profile`; Services to Earnings stay Coming soon (FR-077).
 const coachNav = (coach: CoachStatus | null): Nav => ({
   label: "Coach workspace",
-  primary: coach?.capabilities.view_dashboard ? [{ href: "/coach/dashboard", label: "Overview", icon: "dashboard" }] : [],
+  primary: [
+    ...(coach?.capabilities.view_dashboard ? [{ href: "/coach/dashboard", label: "Overview", icon: "dashboard" as const }] : []),
+    ...(coach?.capabilities.view_profile ? [{ href: "/coach/profile", label: "My Coach Profile", icon: "profile" as const }] : []),
+  ],
   upcoming: [
     { label: "My Services", icon: "services" },
     { label: "Bookings", icon: "bookings" },

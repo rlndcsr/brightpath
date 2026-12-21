@@ -74,7 +74,7 @@ const STEPS: { title: string; short: string; intro: string }[] = [
 ];
 
 /** Error keys in on-screen order, for focus and the summary. */
-const ERROR_ORDER: ErrorKey[] = [
+export const ERROR_ORDER: ErrorKey[] = [
   "photo",
   "headline",
   "introduction",
@@ -927,7 +927,7 @@ function Stepper({ step, canSelect, onSelect }: { step: number; canSelect: (i: n
 
 type StepProps = { values: DraftForm; errors: FieldErrors; update: (patch: Partial<DraftForm>) => void };
 
-function ProfileStep({
+export function ProfileStep({
   values,
   errors,
   update,
@@ -1001,7 +1001,7 @@ function ProfileStep({
 // ---------------------------------------------------------------------------------------------------------------
 // Step 2 — Expertise and skills
 
-function ExpertiseStep({ values, errors, update, setFieldError }: StepProps & { setFieldError: (key: ErrorKey, message: string | null) => void }) {
+export function ExpertiseStep({ values, errors, update, setFieldError }: StepProps & { setFieldError: (key: ErrorKey, message: string | null) => void }) {
   const has = (skill: string) => values.skills.some((s) => skillKey(s) === skillKey(skill));
   const full = values.skills.length >= LIMITS.skills;
   const suggestions = values.learningAreas.flatMap((c) => SUGGESTED_SKILLS[c] ?? []).filter((s, i, all) => all.indexOf(s) === i);
@@ -1135,7 +1135,7 @@ function ExpertiseStep({ values, errors, update, setFieldError }: StepProps & { 
 // ---------------------------------------------------------------------------------------------------------------
 // Step 3 — Experience and qualifications (all optional, self-reported)
 
-function ExperienceStep({ values, errors, update }: StepProps) {
+export function ExperienceStep({ values, errors, update }: StepProps) {
   const setLink = (i: number, value: string) => update({ links: values.links.map((l, j) => (j === i ? value : l)) });
   const inputClass = (bad: boolean) =>
     `h-12 w-full rounded-full! border bg-white pl-11 pr-5 text-[15px] text-navy caret-navy outline-transparent! transition-[border-color,box-shadow] duration-150 placeholder:text-ink/80 ${

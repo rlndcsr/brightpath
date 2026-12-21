@@ -25,17 +25,29 @@ type DialogProps = {
   descriptionId?: string;
   /** Receives focus when the dialog opens. */
   initialFocus?: React.RefObject<HTMLElement | null>;
+  /** `wide` is a form dialog: full screen below the small breakpoint (FR-044). */
+  size?: "default" | "wide";
+  /**
+   * When true, an unexpected close (for example a repeated Escape) re-opens the dialog with `showModal()` before the
+   * dismissal request, so the owner can ask for confirmation without losing the dialog (ui-routes §6.1).
+   */
+  reopenOnClose?: boolean;
   children: React.ReactNode;
 };
 
-export function Dialog({ open, onDismiss, dismissible = true, titleId, descriptionId, initialFocus, children }: DialogProps) {
+const SIZE = {
+  default: "m-auto max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))] rounded-[28px]",
+  wide: "m-0 h-dvh max-h-dvh w-screen max-w-none rounded-none sm:m-auto sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-[min(48rem,calc(100vw-2rem))] sm:rounded-[28px]",
+} as const;
+
+export function Dialog({ open, onDismiss, dismissible = true, titleId, descriptionId, initialFocus, size = "default", reopenOnClose = false, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement | null>(null);
-  const latest = useRef({ open, dismissible, onDismiss });
+  const latest = useRef({ open, dismissible, onDismiss, reopenOnClose });
   const opener = useRef<HTMLElement | null>(null);
 
   // Declared first, so the handlers below always see the current props before the open/close effect runs.
   useEffect(() => {
-    latest.current = { open, dismissible, onDismiss };
+    latest.current = { open, dismissible, onDismiss, reopenOnClose };
   });
 
   useEffect(() => {
@@ -68,7 +80,8 @@ export function Dialog({ open, onDismiss, dismissible = true, titleId, descripti
         // A close the owner asked for has already set `open` to false.
         if (!latest.current.open) return;
         if (latest.current.dismissible) {
-          restoreFocus(opener.current);
+          if (latest.current.reopenOnClose) ref.current?.showModal();
+          else restoreFocus(opener.current);
           latest.current.onDismiss();
         } else ref.current?.showModal();
       }}
@@ -78,7 +91,7 @@ export function Dialog({ open, onDismiss, dismissible = true, titleId, descripti
         const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
         if (!inside) requestDismiss();
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))] overflow-y-auto rounded-[28px] bg-white p-0 text-navy shadow-[0_12px_40px_rgb(27_37_80/0.22)] ring-1 ring-navy/8 backdrop:bg-navy/45"
+      className={`${SIZE[size]} overflow-y-auto bg-white p-0 text-navy shadow-[0_12px_40px_rgb(27_37_80/0.22)] ring-1 ring-navy/8 backdrop:bg-navy/45`}
     >
       <div className="p-6 sm:p-8">{children}</div>
     </dialog>

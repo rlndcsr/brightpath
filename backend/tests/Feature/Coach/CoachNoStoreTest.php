@@ -103,6 +103,39 @@ class CoachNoStoreTest extends TestCase
         $this->assertNoStore($this->api('POST', $uri, ['draft_id' => 'x', 'revision' => 1])->assertNotFound(), '404');
     }
 
+    public function test_the_profile_and_dashboard_routes_are_never_cacheable(): void
+    {
+        $profile = '/api/v1/coach/profile';
+        $dashboard = '/api/v1/coach/dashboard';
+
+        $this->assertNoStore($this->api('GET', $profile)->assertUnauthorized(), 'profile 401');
+        $this->assertNoStore($this->api('PATCH', $profile, [])->assertUnauthorized(), 'save 401');
+        $this->assertNoStore($this->api('GET', $dashboard)->assertUnauthorized(), 'dashboard 401');
+
+        $this->signedInCoach(CoachState::None);
+        $this->assertNoStore($this->api('GET', $profile)->assertNotFound(), 'profile 404');
+        $this->assertNoStore($this->api('PATCH', $profile, ['revision' => 1])->assertNotFound(), 'save 404');
+        $this->assertNoStore($this->api('GET', $dashboard)->assertNotFound(), 'dashboard 404');
+
+        foreach (CoachState::cases() as $state) {
+            if (! $state->hasProfile()) {
+                continue;
+            }
+            $this->jar = [];
+            $this->signedInCoach($state);
+            $this->assertNoStore($this->api('GET', $profile)->assertOk(), "profile 200 {$state->value}");
+            $editable = in_array($state, [CoachState::Active, CoachState::Paused], true);
+            $this->assertNoStore($this->api('GET', $dashboard)->assertStatus($editable ? 200 : 403), "dashboard {$state->value}");
+            if ($editable) {
+                $this->assertNoStore($this->api('PATCH', $profile, ['revision' => 1, 'fields' => ['headline' => 'Valid new headline']])->assertOk(), "save 200 {$state->value}");
+                $this->assertNoStore($this->api('PATCH', $profile, ['revision' => 99])->assertConflict(), "save 409 {$state->value}");
+                $this->assertNoStore($this->api('PATCH', $profile, ['revision' => 2, 'user_id' => 1])->assertUnprocessable(), "save 422 {$state->value}");
+            } else {
+                $this->assertNoStore($this->api('PATCH', $profile, ['revision' => 1])->assertForbidden(), "save 403 {$state->value}");
+            }
+        }
+    }
+
     public function test_the_photo_routes_and_image_bytes_are_never_cacheable(): void
     {
         $unknown = '/api/v1/coach/photos/01JF8Y3K2M7Q9T4V6W8X0Z1A2B';

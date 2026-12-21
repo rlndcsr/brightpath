@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import { useNavigation } from "@/components/navigation/NavigationBlocker";
 import type { CoachState, CoachStatus } from "@/lib/api";
 import { useCoachStatus } from "./CoachStatusProvider";
-import { StatusPanel } from "./StatusPanel";
 
 /**
  * Backend-confirmed entry for the Coach pages (FR-073, FR-076; contracts/ui-routes.md §2 and §2.1).
@@ -12,16 +11,16 @@ import { StatusPanel } from "./StatusPanel";
  * Renders the page only when it is the allowed page for the state from `GET /api/v1/coach`; otherwise it redirects
  * with `forceNavigate()` (never blocked by unsaved changes) and renders nothing private meanwhile.
  *
- * Interim rule (Increments 2 and 3): the gate never redirects to a route that does not exist yet. Until
- * `/coach/profile` exists, `deactivated`, `suspended` and `ineligible` get the interim status view in place, with no
- * Coach action.
+ * `/coach/profile` exists since Increment 3, so `deactivated`, `suspended` and `ineligible` are redirected there
+ * (ui-routes §2, §2.1). The page offers no action beyond the backend's `capabilities`.
  */
 
-export type CoachPage = "onboarding" | "dashboard";
+export type CoachPage = "onboarding" | "dashboard" | "profile";
 
 const ALLOWED: Record<CoachPage, CoachState[]> = {
   onboarding: ["none", "draft"],
   dashboard: ["active", "paused"],
+  profile: ["active", "paused", "ineligible", "deactivated", "suspended"],
 };
 
 const ENTRY: Partial<Record<CoachState, string>> = {
@@ -29,6 +28,9 @@ const ENTRY: Partial<Record<CoachState, string>> = {
   draft: "/coach/onboarding",
   active: "/coach/dashboard",
   paused: "/coach/dashboard",
+  ineligible: "/coach/profile",
+  deactivated: "/coach/profile",
+  suspended: "/coach/profile",
 };
 
 /** Where the gate sends a state that may not see `page`; null when it renders in place. */
@@ -64,7 +66,7 @@ export function CoachGate({ page, children }: { page: CoachPage; children: (coac
   }
 
   if (phase !== "ready" || !coach || target) return <CoachSkeleton />;
-  if (!ALLOWED[page].includes(coach.state)) return <StatusPanel coach={coach} />;
+  if (!ALLOWED[page].includes(coach.state)) return <CoachSkeleton />;
   return <>{children(coach)}</>;
 }
 

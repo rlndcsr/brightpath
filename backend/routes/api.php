@@ -5,7 +5,9 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Coach\ActivateCoachController;
+use App\Http\Controllers\Api\V1\Coach\CoachDashboardController;
 use App\Http\Controllers\Api\V1\Coach\CoachPhotoController;
+use App\Http\Controllers\Api\V1\Coach\CoachProfileController;
 use App\Http\Controllers\Api\V1\Coach\CoachStatusController;
 use App\Http\Controllers\Api\V1\Coach\DiscardCoachPhotoController;
 use App\Http\Controllers\Api\V1\Coach\DiscardOnboardingDraftController;
@@ -66,6 +68,11 @@ Route::prefix('v1/coach')
 
         // Initial activation (contracts §3).
         Route::post('onboarding-draft/activate', ActivateCoachController::class)->middleware('throttle:coach-activate');
+
+        // Professional profile (contracts §4) and Dashboard (contracts §6).
+        Route::get('profile', [CoachProfileController::class, 'show'])->middleware('throttle:coach-read');
+        Route::patch('profile', [CoachProfileController::class, 'update'])->middleware('throttle:coach-write');
+        Route::get('dashboard', CoachDashboardController::class)->middleware('throttle:coach-read');
 
         // Professional photo (contracts §5). {photo} is an opaque ULID resolved by an owner-scoped query, never bound.
         Route::post('photos', [CoachPhotoController::class, 'store'])->middleware('throttle:coach-photo-upload');

@@ -1,19 +1,22 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { Icon, type IconName } from "@/components/dashboard/icons";
-import type { CoachStatus } from "@/lib/api";
+import { GuardedLink } from "@/components/navigation/NavigationBlocker";
+import { ApiError, coachApi, type CoachDashboardData, type CoachStatus } from "@/lib/api";
 import { initials } from "@/lib/initials";
 import { CoachGate } from "./CoachGate";
-import { useOneTimeNotice } from "./CoachStatusProvider";
+import { useCoachStatus, useOneTimeNotice } from "./CoachStatusProvider";
+import { useObjectUrls, useSavedPhotoUrl } from "./PhotoField";
 
 /**
- * Interim Coach Dashboard (Increment 2; contracts/ui-routes.md §2.1; FR-077, OD-4c, SC-006). Built only from the
- * backend-confirmed `GET /api/v1/coach` state that `CoachGate` passes in, plus the confirmed account name.
+ * Coach Dashboard (`GET /api/v1/coach/dashboard`; contracts/ui-routes.md §5; FR-064 to FR-070, FR-077, OD-4c).
  *
- * Profile completeness, the readiness checklist, verification and the four metrics are honest "Coming soon"
- * placeholders: no number, no 0 or ₱0.00, no percentage, no badge and no completed milestone. It calls no
- * `GET /dashboard`; the real Dashboard replaces this view in Increment 3. Unbuilt actions are inert and labelled.
+ * Everything shown comes from the backend: the profile summary, the completeness percentage (text and a progressbar),
+ * the next suggestion, the readiness checklist and the verification rows. Active Services, Upcoming Sessions, Booking
+ * Requests and Total Earnings are fixed "Coming soon" content: no value, no 0 and no ₱0.00. No rating, badge or
+ * completed future milestone is ever shown. Verification is private to the Coach and carries no badge.
  */
 
 const card = "rounded-[28px] bg-white ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)]";
@@ -27,19 +30,86 @@ const METRICS: { label: string; icon: IconName; tint: string }[] = [
 
 const STATUS_LABEL: Record<string, string> = { active: "Active", paused: "Paused" };
 
+const CHECKLIST_LABEL: Record<string, string> = {
+  profile_setup: "Set up your Coach profile",
+  identity_verification: "Verify your identity",
+  first_service: "Create your first service",
+  availability: "Set your availability",
+};
+
+const VERIFICATION_LABEL: Record<string, string> = {
+  identity: "Identity verification",
+  credential: "Credential verification",
+  mobile: "Mobile number verification",
+  financial: "Financial verification",
+};
+
+const SUGGESTION_LABEL: Record<string, string> = {
+  headline: "Add a professional headline",
+  introduction: "Write a professional introduction",
+  languages: "Choose the languages you coach in",
+  learning_areas: "Choose your learning areas",
+  skills: "Add your subjects and skills",
+  photo: "Add a profile photo",
+  experience: "Add your relevant experience",
+  education: "Add your education",
+  certifications: "Add your certifications",
+  portfolio_links: "Add a portfolio or professional link",
+};
+
 /** `/coach/dashboard`: the gate admits Active and Paused only (contracts/ui-routes.md §2). */
 export function CoachDashboardPage() {
   return <CoachGate page="dashboard">{(coach) => <CoachDashboard coach={coach} />}</CoachGate>;
 }
 
+type Phase = "loading" | "ready" | "error";
+
 export function CoachDashboard({ coach }: { coach: CoachStatus }) {
-  const { user } = useAuth();
+  const auth = useAuth();
+  const { user } = auth;
+  const coachStatus = useCoachStatus();
+  const urls = useObjectUrls();
   // The activation confirmation is taken once and shown on this page only.
   const { message, announced } = useOneTimeNotice("dashboard");
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [data, setData] = useState<CoachDashboardData | null>(null);
+  const sequence = useRef(0);
+  const photoUrl = useSavedPhotoUrl(data?.summary.photo?.id ?? null, urls);
+
+  async function load() {
+    const id = ++sequence.current;
+    try {
+      const response = await coachApi.dashboard();
+      if (id !== sequence.current) return;
+      setData(response.data);
+      setPhase("ready");
+    } catch (error) {
+      if (id !== sequence.current) return;
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        // Contracts §0.4: re-check the session first, then the Coach state (the gate follows a state change).
+        const status = await auth.refresh();
+        if (id !== sequence.current) return;
+        if (status === "authenticated") void coachStatus.refresh();
+      } else if (error instanceof ApiError && error.status === 404) void coachStatus.refresh();
+      // A failed reload keeps the confirmed data on screen; a failed first load shows the error card.
+      setPhase((current) => (current === "ready" ? current : "error"));
+    }
+  }
+  const loadRef = useRef(load);
+  useEffect(() => {
+    loadRef.current = load;
+  });
+
+  // Loads on arrival and again when the backend-confirmed state or status revision changes.
+  const { state, status_revision: statusRevision } = coach;
+  useEffect(() => {
+    void loadRef.current();
+  }, [state, statusRevision]);
 
   if (!user) return null;
-  const firstName = user.profile?.first_name ?? "";
-  const lastName = user.profile?.last_name ?? "";
+  const summary = data?.summary;
+  const firstName = summary?.account_name.first_name ?? user.profile?.first_name ?? "";
+  const lastName = summary?.account_name.last_name ?? user.profile?.last_name ?? "";
   const status = STATUS_LABEL[coach.state] ?? "";
   const paused = coach.state === "paused";
 
@@ -77,15 +147,24 @@ export function CoachDashboard({ coach }: { coach: CoachStatus }) {
               <Icon name="plus" size={18} />
               Create a Service
             </SoonButton>
-            <SoonButton className="btn gap-2 text-white ring-1 ring-white/35 focus-visible:outline-sky!">View Coach Profile</SoonButton>
+            {coach.capabilities.view_profile && (
+              <GuardedLink href="/coach/profile" className="btn gap-2 text-white ring-1 ring-white/35 focus-visible:outline-sky!">
+                View Coach Profile
+              </GuardedLink>
+            )}
           </div>
         </div>
       </section>
 
       {paused && (
-        <p className="mt-6 flex items-start gap-2.5 rounded-2xl bg-sun-soft/60 px-4 py-3 text-[15px] font-medium leading-snug text-navy ring-1 ring-sun/60">
-          <Icon name="info" size={18} className="mt-px shrink-0" />
-          Your Coach participation is paused.
+        <p className="mt-6 flex flex-wrap items-start gap-x-2.5 gap-y-1 rounded-2xl bg-sun-soft/60 px-4 py-3 text-[15px] font-medium leading-snug text-navy ring-1 ring-sun/60">
+          <span className="flex items-start gap-2.5">
+            <Icon name="info" size={18} className="mt-px shrink-0" />
+            Your Coach participation is paused.
+          </span>
+          <GuardedLink href="/coach/profile#lifecycle" className="rounded font-semibold text-navy underline underline-offset-4">
+            Go to your Coach status
+          </GuardedLink>
         </p>
       )}
 
@@ -106,128 +185,152 @@ export function CoachDashboard({ coach }: { coach: CoachStatus }) {
         ))}
       </section>
 
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <section aria-labelledby="checklist-heading" className={`${card} p-6 sm:p-8`}>
-          <h2 id="checklist-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
-            Getting started
-          </h2>
-          <ComingSoonNote icon="check">Your readiness checklist will appear here.</ComingSoonNote>
-        </section>
+      {phase === "loading" && <DashboardSkeleton />}
 
-        <section aria-labelledby="profile-heading" className={`${card} p-6 sm:p-8`}>
-          <h2 id="profile-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
-            Your Coach profile
-          </h2>
-          <div className="mt-5 flex items-center gap-4">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-pale text-[20px] font-semibold text-navy"
-            >
-              {initials(firstName, lastName) || <Icon name="profile" />}
-            </span>
-            <div className="min-w-0">
-              <p className="text-[17px] font-semibold text-navy wrap-anywhere">
-                {firstName} {lastName}
-              </p>
-              <p className="mt-0.5 text-[14px] leading-snug text-ink">Coach status: {status}</p>
-            </div>
+      {phase === "error" && (
+        <div className={`${card} mt-6 p-8 text-center`}>
+          <p role="alert" className="text-[16px] leading-[1.55] text-navy">
+            We couldn&apos;t load your Coach dashboard details. Check your connection and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setPhase("loading");
+              void load();
+            }}
+            className="btn btn-primary mt-6"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {phase === "ready" && data && (
+        <>
+          <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <section aria-labelledby="checklist-heading" className={`${card} p-6 sm:p-8`}>
+              <h2 id="checklist-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+                Getting started
+              </h2>
+              <ul className="mt-5 grid gap-3">
+                {data.checklist.map((item) => {
+                  // Only profile setup can ever be complete; the other items are future milestones (FR-069).
+                  const complete = item.key === "profile_setup" && item.state === "complete";
+                  return (
+                    <li key={item.key} className="flex items-center gap-3 rounded-2xl bg-canvas px-4 py-3 ring-1 ring-navy/8">
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex size-8 shrink-0 items-center justify-center rounded-full ${complete ? "bg-navy text-white" : "bg-white text-navy/60 ring-1 ring-navy/12"}`}
+                      >
+                        {complete ? <Icon name="check" size={18} /> : <Icon name="clock" size={18} />}
+                      </span>
+                      <span className="min-w-0 flex-1 text-[15px] font-semibold text-navy">{CHECKLIST_LABEL[item.key] ?? item.key}</span>
+                      <span className="shrink-0 text-[14px] font-semibold text-ink">{complete ? "Complete" : "Coming soon"}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+
+            <section aria-labelledby="profile-heading" className={`${card} p-6 sm:p-8`}>
+              <h2 id="profile-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+                Your Coach profile
+              </h2>
+              <div className="mt-5 flex items-center gap-4">
+                <span className="inline-flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-pale text-[20px] font-semibold text-navy">
+                  {photoUrl ? (
+                    // A local object URL from the owner-only endpoint; next/image adds nothing for an in-memory blob.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={photoUrl} alt="Your Coach profile photo" className="size-full object-cover" />
+                  ) : (
+                    <span aria-hidden="true">{initials(firstName, lastName) || <Icon name="profile" />}</span>
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[17px] font-semibold text-navy wrap-anywhere">{`${firstName} ${lastName}`.trim()}</p>
+                  <p className="mt-0.5 text-[14px] leading-snug text-ink wrap-anywhere">{data.summary.headline?.trim() || "No headline yet"}</p>
+                </div>
+              </div>
+
+              {data.summary.skills.length > 0 && (
+                <ul aria-label="Your top subjects and skills" className="mt-4 flex flex-wrap gap-2">
+                  {data.summary.skills.slice(0, 5).map((skill) => (
+                    <li key={skill} className="inline-flex min-h-8 max-w-full items-center rounded-full bg-sky-pale px-3 text-[13px] font-medium text-navy wrap-anywhere">
+                      {skill}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="mt-6 border-t border-navy/8 pt-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p id="completeness-label" className="text-[14px] font-semibold text-navy">
+                    Profile completeness
+                  </p>
+                  <p className="text-[14px] font-semibold tabular-nums text-navy">{data.completeness.percent}% complete</p>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-labelledby="completeness-label"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={data.completeness.percent}
+                  aria-valuetext={`${data.completeness.percent}% complete`}
+                  className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-navy/10"
+                >
+                  <div className="h-full rounded-full bg-navy" style={{ width: `${Math.min(100, Math.max(0, data.completeness.percent))}%` }} />
+                </div>
+                {data.completeness.suggestions.length > 0 && (
+                  <p className="mt-3 text-[14px] leading-snug text-ink">
+                    Next suggestion:{" "}
+                    <span className="font-semibold text-navy">
+                      {SUGGESTION_LABEL[data.completeness.suggestions[0]] ?? "Complete your profile"}
+                    </span>
+                    {coach.capabilities.edit_profile && (
+                      <>
+                        {" "}
+                        <GuardedLink href="/coach/profile" className="rounded font-semibold text-navy underline underline-offset-4">
+                          Open My Coach Profile
+                        </GuardedLink>
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
+            </section>
           </div>
-          <dl className="mt-6 grid gap-1 border-t border-navy/8 pt-4">
-            <dt className="text-[14px] font-semibold text-navy">Profile completeness</dt>
-            <dd className="text-[14px] text-ink">Coming soon</dd>
-          </dl>
-        </section>
-      </div>
 
-      <section aria-labelledby="verification-heading" className={`${card} mt-6 p-6 sm:p-8`}>
-        <h2 id="verification-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
-          Verification
-        </h2>
-        <ComingSoonNote icon="lock">
-          Verification isn&apos;t available yet, so nothing on your Coach profile is verified. Only you can see this.
-        </ComingSoonNote>
-      </section>
-
-      <div className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-        <Panel id="sessions" title="Upcoming sessions" icon="bookings" action={<SoonButton className={panelAction}>View Bookings</SoonButton>}>
-          <Empty icon="bookings" title="No upcoming sessions">
-            Sessions you arrange with learners will appear here.
-          </Empty>
-        </Panel>
-        <Panel id="requests" title="Booking requests" icon="inbox">
-          <Empty icon="inbox" title="No booking requests yet">
-            New requests from learners will appear here for you to review.
-          </Empty>
-        </Panel>
-        <Panel
-          id="services"
-          title="My Services"
-          icon="services"
-          className="md:col-span-2 xl:col-span-1"
-          action={<SoonButton className={panelAction}>Create a Service</SoonButton>}
-        >
-          <Empty icon="services" title="Create your first service">
-            Describe what you offer so learners understand how you can help them.
-          </Empty>
-        </Panel>
-      </div>
+          <section aria-labelledby="verification-heading" className={`${card} mt-6 p-6 sm:p-8`}>
+            <h2 id="verification-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+              Verification
+            </h2>
+            <p className="mt-2 flex items-start gap-2 text-[14px] leading-snug text-ink">
+              <Icon name="lock" size={18} className="mt-px shrink-0" />
+              Verification isn&apos;t available yet, so nothing on your Coach profile is verified. Only you can see this.
+            </p>
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+              {data.verification.map((row) => (
+                <li key={row.type} className="flex items-center justify-between gap-3 rounded-2xl bg-canvas px-4 py-3 ring-1 ring-navy/8">
+                  <span className="text-[15px] font-semibold text-navy">{VERIFICATION_LABEL[row.type] ?? row.type}</span>
+                  <span className="shrink-0 text-[14px] font-semibold text-ink">{row.available ? "Not verified" : "Coming soon"}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
     </div>
   );
 }
 
-function ComingSoonNote({ icon, children }: { icon: IconName; children: React.ReactNode }) {
+function DashboardSkeleton() {
   return (
-    <div className="mt-4 flex items-start gap-3 rounded-2xl bg-canvas px-4 py-4 ring-1 ring-navy/8">
-      <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-navy/70 ring-1 ring-navy/8">
-        <Icon name={icon} size={18} />
-      </span>
-      <div className="min-w-0">
-        <p className="text-[15px] font-semibold text-navy">Coming soon</p>
-        <p className="mt-0.5 text-[14px] leading-snug text-ink">{children}</p>
+    <div aria-busy="true" aria-live="polite" className="mt-6">
+      <span className="sr-only">Loading your Coach dashboard…</span>
+      <div aria-hidden="true" className="grid animate-pulse gap-6 motion-reduce:animate-none lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="h-64 rounded-[28px] bg-white ring-1 ring-navy/8" />
+        <div className="h-64 rounded-[28px] bg-white ring-1 ring-navy/8" />
       </div>
-    </div>
-  );
-}
-
-const panelAction = "inline-flex items-center rounded-full! px-3 py-1.5 text-[14px] font-semibold text-navy hover:bg-navy/5";
-
-function Panel({
-  id,
-  title,
-  icon,
-  action,
-  className = "",
-  children,
-}: {
-  id: string;
-  title: string;
-  icon: IconName;
-  action?: React.ReactNode;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section aria-labelledby={`${id}-heading`} className={`${card} flex flex-col p-6 ${className}`}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 id={`${id}-heading`} className="flex items-center gap-2.5 text-[17px] font-semibold text-navy">
-          <Icon name={icon} size={20} className="text-ink" />
-          {title}
-        </h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Empty({ icon, title, children }: { icon: IconName; title: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center px-2 py-8 text-center">
-      <span aria-hidden="true" className="inline-flex size-12 items-center justify-center rounded-full bg-canvas text-navy/70 ring-1 ring-navy/8">
-        <Icon name={icon} />
-      </span>
-      <p className="mt-3 text-[15px] font-semibold text-navy">{title}</p>
-      <p className="mt-1 max-w-[280px] text-[14px] leading-snug text-ink">{children}</p>
     </div>
   );
 }

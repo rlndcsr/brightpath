@@ -101,6 +101,21 @@ class CoachCsrfTest extends TestCase
         $this->api('POST', '/api/v1/coach/onboarding-draft/activate', $this->draftTokens($user))->assertCreated();
     }
 
+    public function test_a_profile_save_without_a_token_is_refused_and_writes_nothing(): void
+    {
+        $user = $this->signedInCoach(CoachState::Active);
+        $before = $this->coachRows($user);
+        $body = ['revision' => 1, 'fields' => ['headline' => 'Forged headline']];
+
+        $this->api('PATCH', '/api/v1/coach/profile', $body, [], false)->assertStatus(419)->assertExactJson(self::EXPIRED);
+        $this->api('PATCH', '/api/v1/coach/profile', $body, ['X-CSRF-TOKEN' => 'not-the-session-token'])->assertStatus(419)->assertExactJson(self::EXPIRED);
+
+        $this->assertSame($before, $this->coachRows($user));
+
+        // With the token from the CSRF cookie it succeeds.
+        $this->api('PATCH', '/api/v1/coach/profile', $body)->assertOk();
+    }
+
     public function test_a_wrong_token_is_refused(): void
     {
         $user = $this->signedInCoach(CoachState::Draft);

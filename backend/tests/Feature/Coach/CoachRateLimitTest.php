@@ -5,6 +5,7 @@ namespace Tests\Feature\Coach;
 use App\Enums\CoachState;
 use App\Models\CoachOnboardingDraft;
 use App\Models\CoachPhoto;
+use App\Models\CoachProfile;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -102,6 +103,9 @@ class CoachRateLimitTest extends TestCase
         'POST api/v1/coach/photos' => 'coach-photo-upload',
         'GET api/v1/coach/photos/01JF8Y3K2M7Q9T4V6W8X0Z1A2B' => 'coach-photo-read',
         'POST api/v1/coach/photos/01JF8Y3K2M7Q9T4V6W8X0Z1A2B/discard' => 'coach-write',
+        'GET api/v1/coach/profile' => 'coach-read',
+        'PATCH api/v1/coach/profile' => 'coach-write',
+        'GET api/v1/coach/dashboard' => 'coach-read',
     ];
 
     public function test_the_11th_upload_in_a_minute_and_the_51st_in_a_day_are_limited(): void
@@ -173,6 +177,36 @@ class CoachRateLimitTest extends TestCase
         $this->jar = [];
         $this->signedInCoach(CoachState::None);
         $this->api('POST', '/api/v1/coach/onboarding-draft', [])->assertCreated();
+    }
+
+    public function test_the_31st_profile_write_in_a_minute_is_limited_and_reads_have_their_own_budget(): void
+    {
+        $user = $this->signedInCoach(CoachState::Active);
+
+        for ($i = 1; $i <= 30; $i++) {
+            $this->api('PATCH', '/api/v1/coach/profile', ['revision' => $i, 'fields' => ['headline' => "Headline number {$i}"]])->assertOk();
+        }
+
+        $before = CoachProfile::query()->where('user_id', $user->id)->first()->getAttributes();
+        $this->api('PATCH', '/api/v1/coach/profile', ['revision' => 31, 'fields' => ['headline' => 'Limited headline']])
+            ->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->assertSame($before, CoachProfile::query()->where('user_id', $user->id)->first()->getAttributes());
+
+        // Profile and dashboard reads share the read budget, not the write budget.
+        $this->api('GET', '/api/v1/coach/profile')->assertOk();
+        $this->api('GET', '/api/v1/coach/dashboard')->assertOk();
+    }
+
+    public function test_the_121st_dashboard_or_profile_read_in_a_minute_is_limited(): void
+    {
+        $this->signedInCoach(CoachState::Active);
+
+        for ($i = 0; $i < 120; $i++) {
+            $this->api('GET', $i % 2 === 0 ? '/api/v1/coach/dashboard' : '/api/v1/coach/profile')->assertOk();
+        }
+
+        $this->api('GET', '/api/v1/coach/dashboard')->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->api('GET', '/api/v1/coach/profile')->assertTooManyRequests();
     }
 
     public function test_one_accounts_limit_never_limits_another(): void

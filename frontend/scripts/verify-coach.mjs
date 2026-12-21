@@ -1,5 +1,5 @@
-// BrightPath — Feature 002, Increment 2: Coach onboarding browser harness (task T066; quickstart §5;
-// TR-015, TR-017 to TR-019, TR-023).
+// BrightPath — Feature 002: Coach browser harness (Increment 2, task T066; extended in Increment 3, task T079;
+// quickstart §5; TR-015 to TR-021, TR-023).
 //
 // Drives a headless Chromium-based browser over the DevTools Protocol with Node's built-in WebSocket and fetch
 // (Node 22 or later; no dependencies), against the isolated browser-test instances (research R17):
@@ -18,8 +18,19 @@
 // State: the journeys change the fixture accounts (start, save, discard and activate drafts; upload photos), so they
 // run ONCE, IN ORDER, right after a fresh `-Reset`. A second run without a reset fails by design (for example,
 // bt.ready is already Active). Accounts (CoachStateFixtureSeeder): bt.none (J6 none, J1), bt.draft (J6 draft, resume
-// on a second profile), bt.none2 (J2, J8 after Sign Out), bt.photo (J5), bt.ready (J3 activation, J8 session
-// expiry), bt.notlisted (J3 denial), bt.deactivated and bt.ineligible (J6 interim status view).
+// on a second profile), bt.none2 (J2, J8 after Sign Out), bt.photo (J5 onboarding path), bt.ready (J3 activation and
+// the Increment 3 part, J8 session expiry), bt.notlisted (J3 denial), bt.deactivated and bt.ineligible (J6, now
+// redirected to /coach/profile), bt.active (J6 active, J5 profile path, J9, J10), bt.paused (J6 paused, J9) and
+// bt.editor (J4 profile modal, including the simulated edit-permission revocation).
+//
+// Journeys: HTTP, J8 (guests, signed out, session expiry), J1, J2, J3 (Increment 2 part and Increment 3 part, SC-001),
+// J4 (profile modal; T079), J5 (onboarding path and profile path), J6 (every entry state delivered so far), J9
+// (honesty scans of every Coach page and form), J10 (320 to 1440 px, keyboard-only editor). J7 is Increment 4.
+//
+// Simulated server responses: no route or fixture can revoke edit permission during Increment 3, so J4 uses CDP Fetch
+// interception of the browser's own requests (a 403 on PATCH /api/v1/coach/profile; a rewritten GET /api/v1/coach with
+// capabilities.edit_profile false) to exercise the editor's revocation path. Each such record says "simulated server
+// response"; the interception is removed afterwards. Real server enforcement is covered by PHPUnit.
 //
 // Safety:
 // - Fictional fixture accounts on the reserved browser-test.example domain only; the isolated browser-test backend
@@ -77,6 +88,9 @@ const PHOTO = acct("photo", "Ella", "Lopez");
 const NOTLISTED = acct("notlisted", "Fe", "Torres");
 const DEACTIVATED = acct("deactivated", "Gino", "Ramos");
 const INELIGIBLE = acct("ineligible", "Hana", "Flores");
+const ACTIVE = acct("active", "Ivy", "Mendoza");
+const PAUSED = acct("paused", "Jun", "Bautista");
+const EDITOR = acct("editor", "Kim", "Navarro");
 
 // UI facts (contracts/ui-routes.md §2 to §4; components/coach/*).
 const T = {
@@ -201,6 +215,7 @@ class Conn {
     this.msgId = 0;
     this.dialogs = []; // native JavaScript dialogs (beforeunload), recorded then accepted
     this.blocked = new Set();
+    this.rules = []; // simulated server responses (see simulate())
   }
   async open() {
     this.ws = new WebSocket(this.url);
@@ -275,20 +290,61 @@ function capture(conn) {
       conn.dialogs.push({ type: p.type, t: Date.now() });
       conn.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
     } else if (m.method === "Fetch.requestPaused") {
-      // Simulated backend outage for chosen API paths: matching requests fail as if the connection were refused.
-      const hit = [...conn.blocked].some((f) => p.request.url.includes(f));
-      const command = hit ? conn.send("Fetch.failRequest", { requestId: p.requestId, errorReason: "ConnectionRefused" }) : conn.send("Fetch.continueRequest", { requestId: p.requestId });
+      // Simulated server responses for chosen paths (J4), then the simulated backend outage for chosen API paths:
+      // matching requests fail as if the connection were refused.
+      const atResponse = p.responseStatusCode !== undefined && p.responseStatusCode !== null;
+      const { pathname } = new URL(p.request.url);
+      const rule = conn.rules.find((r) => r.path === pathname && (!r.method || r.method === p.request.method) && r.stage === (atResponse ? "Response" : "Request"));
+      if (rule) {
+        rule.hits += 1;
+        rule.respond(conn, p).catch(() => conn.send(atResponse ? "Fetch.continueResponse" : "Fetch.continueRequest", { requestId: p.requestId }).catch(() => {}));
+        return;
+      }
+      const hit = !atResponse && [...conn.blocked].some((f) => p.request.url.includes(f));
+      const command = hit ? conn.send("Fetch.failRequest", { requestId: p.requestId, errorReason: "ConnectionRefused" }) : conn.send(atResponse ? "Fetch.continueResponse" : "Fetch.continueRequest", { requestId: p.requestId });
       command.catch(() => {});
     }
   });
 }
+async function applyFetch() {
+  const patterns = [...cur.blocked].map((f) => ({ urlPattern: `*${f}*` }));
+  for (const r of cur.rules) patterns.push({ urlPattern: `*${r.path}*`, requestStage: r.stage });
+  if (patterns.length === 0) await send("Fetch.disable");
+  else await send("Fetch.enable", { patterns });
+}
 async function block(fragment) {
   cur.blocked.add(fragment);
-  await send("Fetch.enable", { patterns: [...cur.blocked].map((f) => ({ urlPattern: `*${f}*` })) });
+  await applyFetch();
 }
 async function unblockAll() {
   cur.blocked.clear();
-  await send("Fetch.disable");
+  await applyFetch();
+}
+// Simulated server responses (J4 edit-permission revocation): the page's own request is answered by the harness.
+const CORS = () => [
+  { name: "Access-Control-Allow-Origin", value: BASE },
+  { name: "Access-Control-Allow-Credentials", value: "true" },
+  { name: "Content-Type", value: "application/json" },
+];
+/** Answers a matching request with `status` and a JSON body, without sending it to the backend. */
+const fulfil = (status, body) => (conn, p) => conn.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: status, responseHeaders: CORS(), body: Buffer.from(JSON.stringify(body)).toString("base64") });
+/** Lets the request reach the backend, then edits its JSON response before the page sees it. */
+const rewrite = (mutate) => async (conn, p) => {
+  const { body, base64Encoded } = await conn.send("Fetch.getResponseBody", { requestId: p.requestId });
+  const json = JSON.parse(base64Encoded ? Buffer.from(body, "base64").toString("utf8") : body);
+  mutate(json);
+  const headers = (p.responseHeaders ?? []).filter((h) => !/^(content-length|content-encoding|transfer-encoding)$/i.test(h.name));
+  await conn.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: p.responseStatusCode, responseHeaders: headers, body: Buffer.from(JSON.stringify(json)).toString("base64") });
+};
+async function simulate(rule) {
+  const r = { hits: 0, stage: "Request", ...rule };
+  cur.rules.push(r);
+  await applyFetch();
+  return r;
+}
+async function clearSimulations() {
+  cur.rules.length = 0;
+  await applyFetch();
 }
 
 /** A new page (tab). Without `contextId` it opens a new browser context: a separate "browser profile". */
@@ -393,13 +449,13 @@ async function navSample(p, sampleExpr, until, timeout = 15_000) {
   return samples;
 }
 /** Sample until `until` holds; reports whether any dialog was open meanwhile, and how long it took. */
-async function watchUntil(until, timeout = 15_000) {
+async function watchUntil(until, timeout = 15_000, seen = `!!document.querySelector('dialog[open]')`) {
   const t0 = Date.now();
   let dialogSeen = false;
   let ok = false;
   while (Date.now() - t0 < timeout) {
     try {
-      if (await ev(`!!document.querySelector('dialog[open]')`)) dialogSeen = true;
+      if (await ev(seen)) dialogSeen = true;
       if (await ev(until)) {
         ok = true;
         break;
@@ -411,11 +467,18 @@ async function watchUntil(until, timeout = 15_000) {
   }
   return { ok, dialogSeen, ms: Date.now() - t0 };
 }
-async function key(k) {
+async function key(k, { shift = false } = {}) {
   const map = { Tab: [9, "Tab", ""], Enter: [13, "Enter", "\r"], Escape: [27, "Escape", ""] };
   const [vk, code, text] = map[k];
-  const base = { key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk };
+  const base = { key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: shift ? 8 : 0 };
   await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...base, text });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+  await sleep(40);
+}
+/** Select all in the focused field through the keyboard shortcut's editing command. */
+async function selectAllKey() {
+  const base = { key: "a", code: "KeyA", windowsVirtualKeyCode: 65, nativeVirtualKeyCode: 65, modifiers: 2 };
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...base, commands: ["selectAll"] });
   await send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
   await sleep(40);
 }
@@ -595,6 +658,162 @@ async function saveAndExitMain() {
   return { status: r?.status ?? (r?.failed || "none"), home, flash };
 }
 
+// ---------------------------------------------------------------- Increment 3 helpers (profile, dashboard, editor)
+
+const PROFILE_PATH = "/api/v1/coach/profile";
+const DASH_PATH = "/api/v1/coach/dashboard";
+const STATUS_PATH = "/api/v1/coach";
+const REVOKED = "Your changes couldn't be saved.";
+const SAVED = "Profile saved.";
+const SIM_403 = "This isn't available for your Coach profile right now."; // the contract's capabilityDenied message
+
+const dashReady = `location.pathname === '/coach/dashboard' && !!document.querySelector('[role=progressbar]')`;
+const profReady = `location.pathname === '/coach/profile' && document.querySelector('main h1')?.textContent.trim() === 'My Coach Profile' && !!document.querySelector('section[aria-labelledby=profile-heading] dl')`;
+const editorUp = `[...document.querySelectorAll('dialog[open]')].some(d => d.querySelector('#profile-editor-title'))`;
+const confirmTitle = /Discard your changes\?|You have unsaved changes/;
+/** Either confirmation (the editor's own, or the application-controlled navigation one) is open. */
+const anyConfirm = `[...document.querySelectorAll('dialog[open]')].some(d => ${confirmTitle}.test(d.textContent) && !d.querySelector('#profile-editor-title'))`;
+const discardConfirm = `[...document.querySelectorAll('dialog[open]')].some(d => d.textContent.includes('Discard your changes?') && !d.querySelector('#profile-editor-title'))`;
+const noDialog = `!document.querySelector('dialog[open]')`;
+const onEditButton = `document.activeElement?.textContent.trim() === 'Edit profile'`;
+
+const openProfile = async () => {
+  await go("/coach/profile");
+  return waitFor(profReady, 20_000);
+};
+const openDashboard = async () => {
+  await go("/coach/dashboard");
+  return waitFor(dashReady, 20_000);
+};
+const hasEdit = () => ev(`[...document.querySelectorAll('main button')].some(b => b.textContent.trim() === 'Edit profile')`);
+async function openEditor() {
+  await clickText("main button", "Edit profile");
+  return waitFor(`${editorUp} && document.activeElement?.id === 'profile-editor-title'`, 6000);
+}
+const editorButton = (text) => clickText("dialog[open] button", text);
+/** Cancel and, when asked, Discard changes; leaves no dialog open. */
+async function discardEditor() {
+  if (!(await ev(editorUp))) return;
+  await editorButton("Cancel");
+  if (await waitFor(discardConfirm, 1500)) await editorButton("Discard changes");
+  await waitFor(noDialog, 5000);
+}
+/** Saved values as the profile page shows them. */
+const profFacts = () =>
+  ev(`(() => { const rows = {}; for (const dt of document.querySelectorAll('section[aria-labelledby=profile-heading] dl dt')) { const dd = dt.nextElementSibling; const items = [...dd.querySelectorAll('li')]; rows[dt.textContent.trim()] = items.length ? items.map(li => li.textContent.replace(/\\(opens in a new tab\\)/, '').trim()) : dd.textContent.trim(); } return rows; })()`);
+const dashFacts = () =>
+  ev(`(() => { const sec = document.querySelector('section[aria-labelledby=profile-heading]'); const bar = document.querySelector('[role=progressbar]'); return { percent: Number(bar?.getAttribute('aria-valuenow')), text: bar?.getAttribute('aria-valuetext'), headline: sec?.querySelector('.min-w-0 p:nth-child(2)')?.textContent.trim(), skills: [...document.querySelectorAll('ul[aria-label="Your top subjects and skills"] li')].map(li => li.textContent.trim()), img: !!sec?.querySelector('img'), initials: sec?.querySelector('span[aria-hidden=true]')?.textContent.trim() ?? null }; })()`);
+const areasOn = () => ev(`[...document.querySelectorAll('#co-learning-areas button[aria-pressed=true] span.block:first-of-type')].map(s => s.textContent.trim())`);
+const skillNames = () => ev(`[...document.querySelectorAll('ul[aria-label="Selected subjects and skills"] li')].map(li => li.querySelector('span')?.textContent.trim())`);
+const linkValues = () => ev(`[...document.querySelectorAll('#co-links input')].map(i => i.value.trim()).filter(Boolean)`);
+/** Type and size of the photo shown on the profile page, read from its owner-only object URL. */
+const photoSig = () => ev(`(async () => { const img = document.querySelector('section[aria-labelledby=profile-heading] img'); if (!img) return null; const b = await (await fetch(img.src)).blob(); return b.type + ':' + b.size; })()`);
+const focusInfo = () => ev(`({ tag: document.activeElement?.tagName, id: document.activeElement?.id || '', text: document.activeElement?.textContent.trim().slice(0, 40) || '', inDialog: !!document.activeElement?.closest('dialog'), inMain: !!document.activeElement?.closest('main, header, aside, nav') && !document.activeElement?.closest('dialog'), body: document.activeElement === document.body })`);
+const noteTexts = async () => (await statusTexts()).join(" | ");
+const sameSet = (a, b) => J([...a].sort()) === J([...b].sort());
+async function viewport(width, height = 900) {
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  await sleep(200);
+}
+async function pressUntil(k, until, max = 80, opts) {
+  for (let i = 0; i < max; i++) {
+    if (await ev(until)) return i;
+    await key(k, opts);
+  }
+  return (await ev(until)) ? max : -1;
+}
+
+// J9 honesty scans: every Coach page and form records what it shows; the checks are reported once at the end.
+const honesty = [];
+async function scanHonesty(label, { metrics = false, dashboard = false } = {}) {
+  const s = await ev(`(() => {
+    const parts = [document.querySelector('main')?.innerText ?? '', ...[...document.querySelectorAll('dialog[open]')].map(d => d.innerText)];
+    const controls = [...document.querySelectorAll('main input, main textarea, main select, dialog input, dialog textarea, dialog select')].map(c => ({ type: c.type, id: c.id, accept: c.accept || '', label: ((c.labels && c.labels[0] && c.labels[0].textContent) || c.getAttribute('aria-label') || c.placeholder || c.name || '').trim() }));
+    const labels = [...document.querySelectorAll('main label, dialog label, main legend, dialog legend, main h2, main h3, dialog h2, dialog h3')].map(l => l.textContent.trim());
+    const rows = (sel) => [...document.querySelectorAll(sel)].map(li => li.textContent.trim());
+    return { text: parts.join('\\n'), controls, labels, checkboxes: document.querySelectorAll('main [type=checkbox], dialog [type=checkbox], main [role=checkbox], dialog [role=checkbox]').length, checklist: rows('section[aria-labelledby=checklist-heading] li'), verification: rows('section[aria-labelledby=verification-heading] li') };
+  })()`);
+  const all = `${s.text}\n${s.labels.join("\n")}\n${s.controls.map((c) => c.label).join("\n")}`;
+  const entry = {
+    page: label,
+    zero: metrics && /(^|\s)0(\s|$)/m.test(s.text),
+    peso: /₱/.test(all),
+    rating: /\b(ratings?|rated|stars?|badges?|top[- ]rated)\b|★|⭐/i.test(all),
+    milestone: false,
+    collect: /date of birth|birth ?date|birthday|\bdob\b|\bage\b|\bgender\b|identity (document|card|number)|government|passport|driver|national id|\bssn\b|id (card|document)|proof of|qualification evidence|upload (a |your )?(certificate|diploma|credential|document|id)\b/i.test(all),
+    files: s.controls.filter((c) => c.type === "file" && !(c.id === "co-photo" && /image/.test(c.accept) && !/pdf|doc/.test(c.accept))).length,
+    legal: /\bterms\b|terms of (service|use)|agreement|consent|privacy policy|\bi agree\b|\bi accept\b|conditions|\blegal\b/i.test(all) || s.checkboxes > 0,
+  };
+  if (dashboard) {
+    const done = s.checklist.filter((r) => /Complete$/.test(r));
+    const soon = s.checklist.filter((r) => /Coming soon$/.test(r));
+    entry.milestone = !(s.checklist.length === 4 && done.length === 1 && /^Set up your Coach profile/.test(done[0]) && soon.length === 3) || s.verification.some((r) => !/(Coming soon|Not verified)$/.test(r));
+    entry.checklist = s.checklist;
+  }
+  honesty.push(entry);
+}
+function honestyReport() {
+  const pages = honesty.map((h) => h.page);
+  const need = ["dashboard (active)", "profile (active)", "editor (active)", "dashboard (paused)", "onboarding introduction"];
+  const covered = need.every((n) => pages.includes(n)) && pages.filter((p) => /^onboarding step/.test(p)).length >= 4;
+  const bad = (key) => honesty.filter((h) => h[key]).map((h) => h.page);
+  rec(`J9a no 0, ₱, rating, badge or completed future milestone on any Coach page (${honesty.length} pages scanned; SC-006, TR-021)`, covered && !bad("zero").length && !bad("peso").length && !bad("rating").length && !bad("milestone").length, { covered, pages, zero: bad("zero"), peso: bad("peso"), rating: bad("rating"), milestone: bad("milestone") });
+  rec("J9b no date-of-birth, age, identity-document or qualification-evidence field or upload on any Coach form; the only file input is the photo (FR-012)", covered && !bad("collect").length && honesty.every((h) => h.files === 0), { collect: bad("collect"), fileInputs: honesty.filter((h) => h.files).map((h) => h.page) });
+  rec("J9c no Terms, Coach agreement, consent or legal-policy wording and no checkbox on any Coach page (FR-099)", covered && !bad("legal").length, { legal: bad("legal") });
+}
+
+/** The draft's values as the wizard shows them (J3: read before activation, and walks every onboarding step). */
+async function captureDraft() {
+  const d = {};
+  await toStep(1);
+  await scanHonesty("onboarding step 1");
+  d.headline = (await valueOf("co-headline")).trim();
+  d.introduction = (await valueOf("co-introduction")).trim();
+  d.languages = await pressed("co-languages");
+  await click(continueBtn);
+  await waitFor(stepIs(T.step[1]), 10_000);
+  await scanHonesty("onboarding step 2");
+  d.areas = await areasOn();
+  d.skills = await skillNames();
+  await click(continueBtn);
+  await waitFor(stepIs(T.step[2]), 10_000);
+  await scanHonesty("onboarding step 3");
+  d.experience = (await valueOf("co-experience"))?.trim() ?? "";
+  d.education = (await valueOf("co-education"))?.trim() ?? "";
+  d.certifications = (await valueOf("co-certifications"))?.trim() ?? "";
+  d.links = await linkValues();
+  await click(continueBtn);
+  await waitFor(stepIs(T.step[3]), 10_000);
+  await scanHonesty("onboarding step 4 (review)");
+  return d;
+}
+/** Mismatches between the wizard's draft values and what the Dashboard and the profile page show. */
+function savedMismatches({ dash, prof }, d) {
+  const miss = [];
+  const text = (v) => (v && v !== "Not provided" ? v : "");
+  if (dash.percent !== 70) miss.push(`dashboard percent ${dash.percent}`);
+  if (dash.headline !== d.headline) miss.push("dashboard headline");
+  if (!sameSet(dash.skills, d.skills.slice(0, 5))) miss.push("dashboard skills");
+  if (prof["Professional headline"] !== d.headline) miss.push("headline");
+  if (prof["Professional introduction"] !== d.introduction) miss.push("introduction");
+  if (!sameSet(String(prof.Languages).split(", "), d.languages)) miss.push("languages");
+  if (!sameSet(String(prof["Learning areas"]).split(", "), d.areas)) miss.push("learning areas");
+  if (!sameSet(Array.isArray(prof["Subjects and skills"]) ? prof["Subjects and skills"] : [], d.skills)) miss.push("skills");
+  if (text(prof["Experience (self-reported)"]) !== d.experience) miss.push("experience");
+  if (text(prof["Education (self-reported)"]) !== d.education) miss.push("education");
+  if (text(prof["Certifications (self-reported)"]) !== d.certifications) miss.push("certifications");
+  const links = prof["Portfolio or professional links (self-reported)"];
+  if (!sameSet(Array.isArray(links) ? links : [], d.links)) miss.push("links");
+  return miss;
+}
+async function readSaved() {
+  const dashOk = await openDashboard();
+  const dash = await dashFacts();
+  const profOk = await openProfile();
+  const prof = await profFacts();
+  return { dashOk, profOk, dash, prof };
+}
+
 // ---------------------------------------------------------------- checks
 
 async function httpChecks() {
@@ -643,6 +862,7 @@ async function j1Onboarding() {
   const sinceIntro = Date.now();
   await go("/coach/dashboard");
   const toIntro = await waitFor(`location.pathname === '/coach/onboarding' && ${introShown}`, 20_000);
+  await scanHonesty("onboarding introduction");
   rec("J6b none: /coach/dashboard → /coach/onboarding introduction; no Coach status shown; no draft created", toIntro && !(await bodyHas("Coach status")) && apiReq(DRAFT_PATH, sinceIntro, "POST").length === 0 && apiReq("/api/v1/coach/dashboard", sinceIntro).length === 0, { toIntro, path: await path_() });
 
   // ----- J1a Get started creates the draft; focus moves to the step heading
@@ -1094,24 +1314,30 @@ async function j5Photo() {
 
 /** J3 Increment 2 part: activation (bt.ready) and the honest denial (bt.notlisted); J8 session expiry on Coach. */
 async function j3Activation() {
-  focusPage(await newPage("ready"));
+  const main = focusPage(await newPage("ready"));
   await signIn(READY);
   const card = await homeCard();
   await clickText("section[aria-labelledby=coach-heading] a", "Continue Coach setup");
   await waitFor(stepIs(T.step[3]), 20_000);
+  // Increment 3 part, step 1: the draft's values as the wizard shows them (also the J9 scan of every onboarding step).
+  const draftBefore = await captureDraft();
   const btn = await ev(`(() => { const b = document.querySelector(${J(continueBtn)}); return { text: b?.textContent.trim(), disabled: b?.getAttribute('aria-disabled'), note: !!document.getElementById('co-activate-note'), selfReported: document.querySelector('main')?.innerText.includes('(self-reported)') }; })()`);
   const since = Date.now();
   await click(continueBtn);
   const r = await waitFinal(`${DRAFT_PATH}/activate`, since, "POST");
   const dash = await watchUntil(`location.pathname === '/coach/dashboard' && /^Welcome, /.test(document.querySelector('main h1')?.textContent ?? '')`, 20_000);
+  await waitFor(`!!document.querySelector('[role=progressbar]')`, 20_000);
   await sleep(300);
-  const d = await ev(`(() => { const m = document.querySelector('main'); const t = m?.innerText ?? ''; return { h1: m?.querySelector('h1')?.textContent.trim(), status: [...m.querySelectorAll('[role=status]')].map(s => s.textContent.trim()).filter(Boolean), active: t.includes('Coach status: Active'), comingSoon: (t.match(/Coming soon/g) || []).length, digits: (t.match(/\\d+/g) || []), peso: t.includes('₱'), percent: t.includes('%'), current: document.querySelector('nav[aria-label="Switch workspace"] [aria-current]')?.textContent.trim() ?? null }; })()`);
+  const d = await ev(`(() => { const m = document.querySelector('main'); const t = m?.innerText ?? ''; const overview = m.querySelector('section[aria-label="Overview"]'); return { h1: m?.querySelector('h1')?.textContent.trim(), status: [...m.querySelectorAll('[role=status]')].map(s => s.textContent.trim()).filter(Boolean), active: t.includes('Coach status: Active'), comingSoon: (t.match(/Coming soon/g) || []).length, metricDigits: ((overview?.innerText ?? '').match(/\\d+/g) || []), peso: t.includes('₱'), current: document.querySelector('nav[aria-label="Switch workspace"] [aria-current]')?.textContent.trim() ?? null }; })()`);
+  await scanHonesty("dashboard (ready, after activation)", { metrics: true, dashboard: true });
   rec(
     "J3a allowlisted: Review shows an enabled Activate; activation → 201 → /coach/dashboard, Active confirmed and announced; switcher marks Coach current",
     card === "Continue Coach setup" && btn.text === "Activate Coach profile" && !btn.disabled && !btn.note && btn.selfReported && r?.status === 201 && dash.ok && !dash.dialogSeen && d.h1 === `Welcome, ${READY.first}` && d.active && d.status.includes(T.activated) && d.current === "Coach (current workspace)",
     { card, button: btn, status: r?.status, ...d },
   );
-  rec("J3b interim dashboard shows no figure: Coming soon placeholders, no digit, no ₱, no % (SC-006, TR-021)", d.comingSoon >= 4 && d.digits.length === 0 && !d.peso && !d.percent, { comingSoon: d.comingSoon, digits: d.digits, peso: d.peso, percent: d.percent });
+  // Superseded in Increment 3 (T079): the interim dashboard had no digit and no %; the Dashboard now shows the backend
+  // completeness percentage (J3f). What stays asserted: the four metric tiles show no figure and no ₱ appears.
+  rec("J3b dashboard metric tiles show no figure: Coming soon placeholders, no digit in the Overview tiles, no ₱ (SC-006, TR-021; the interim 'no %' check is superseded by the completeness percentage, J3f)", d.comingSoon >= 4 && d.metricDigits.length === 0 && !d.peso, { comingSoon: d.comingSoon, metricDigits: d.metricDigits, peso: d.peso });
 
   await reload();
   const reloaded = await waitFor(`location.pathname === '/coach/dashboard' && (document.querySelector('main')?.innerText ?? '').includes('Coach status: Active')`, 20_000);
@@ -1123,6 +1349,31 @@ async function j3Activation() {
   const card2 = await homeCard();
   const side2 = await sidebarLinks();
   rec("J3c reload restores Active from the backend (notice not repeated); /coach/onboarding → /coach/dashboard (no repeated onboarding); Home card Go to Coach workspace, no Become a Coach", reloaded && !announcedAgain && noRepeat && card2 === "Go to Coach workspace" && !side2.some((s) => s.startsWith("Become a Coach")), { reloaded, announcedAgain, noRepeat, card2, side2 });
+
+  // ----- J3f Increment 3 part (SC-001): 70% and 100% of the saved values on the Dashboard and /coach/profile, after a
+  // reload and in a second browser context.
+  const first = await readSaved();
+  await reload();
+  await waitFor(profReady, 20_000);
+  const afterProfileReload = { prof: await profFacts() };
+  await go("/coach/dashboard");
+  await waitFor(dashReady, 20_000);
+  const afterDashReload = { dash: await dashFacts() };
+  await reload();
+  await waitFor(dashReady, 20_000);
+  const reloadedDash = await dashFacts();
+  const second = focusPage(await newPage("ready-2"));
+  await signIn(READY);
+  const other = await readSaved();
+  await storageCheck("ready-2");
+  await closePage(second);
+  focusPage(main);
+  const m1 = savedMismatches(first, draftBefore);
+  const m2 = savedMismatches({ dash: reloadedDash, prof: afterProfileReload.prof }, draftBefore);
+  const m3 = savedMismatches(other, draftBefore);
+  rec("J3f Dashboard shows 70% completeness (progressbar, text) and 100% of the saved profile values match the wizard's draft on the Dashboard and /coach/profile", first.dashOk && first.profOk && m1.length === 0 && first.dash.text === "70% complete", { mismatches: m1, percent: first.dash.percent, text: first.dash.text });
+  rec("J3g after a reload (profile page and Dashboard): the same saved values and 70%", m2.length === 0 && afterDashReload.dash.percent === 70, { mismatches: m2 });
+  rec("J3h second browser context (separate cookies): the same saved values and 70% on the Dashboard and /coach/profile (SC-001)", other.dashOk && other.profOk && m3.length === 0, { mismatches: m3, percent: other.dash.percent });
 
   // J8d session expiry on a Coach page: reload → /login, nothing painted.
   await go("/coach/dashboard");
@@ -1158,10 +1409,15 @@ async function j3Activation() {
   await closePage(cur);
 }
 
-/** J6 interim status view: Deactivated and eligibility lost (ui-routes §2.1). */
+/**
+ * J6 Deactivated and eligibility lost. Superseded in Increment 3 (T079): the Increment 2 interim status view at
+ * /coach/dashboard is replaced by /coach/profile (ui-routes §2, §2.1), where the same two states land read-only.
+ */
 async function j6StatusView() {
+  const statusRead = () =>
+    ev(`(() => { const m = document.querySelector('main'); const rows = {}; for (const dt of m.querySelectorAll('#coach-status-heading ~ dl dt')) rows[dt.textContent.trim()] = dt.nextElementSibling?.textContent.trim(); const panel = document.querySelector('#coach-status-heading')?.closest('section'); return { path: location.pathname, h1: m.querySelector('h1')?.textContent.trim(), panelH: document.querySelector('#coach-status-heading')?.tagName, panelText: panel?.innerText ?? '', rows, text: m.innerText, buttons: [...m.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.textContent.trim()) }; })()`);
   for (const [account, label, expectText, statusRow] of [
-    [DEACTIVATED, "deactivated", null, "Deactivated"],
+    [DEACTIVATED, "deactivated", "Your Coach participation is deactivated.", "Deactivated"],
     [INELIGIBLE, "ineligible", T.unavailable, null],
   ]) {
     focusPage(await newPage(label));
@@ -1169,26 +1425,27 @@ async function j6StatusView() {
     const card = await homeCard();
     const side = await sidebarLinks();
     await clickText("section[aria-labelledby=coach-heading] a", "Go to Coach workspace");
-    await waitFor(`document.querySelector('main h1')?.textContent.trim() === ${J(T.statusHeading)}`, 20_000);
-    await sleep(800); // a redirect would happen within this time
-    const v = await ev(`(() => { const m = document.querySelector('main'); const rows = {}; for (const dt of m.querySelectorAll('dl dt')) rows[dt.textContent.trim()] = dt.nextElementSibling?.textContent.trim(); return { path: location.pathname, text: m.innerText, rows, buttons: [...m.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.textContent.trim()), links: [...m.querySelectorAll('a')].filter(a => a.offsetParent).map(a => a.textContent.trim() + '→' + a.getAttribute('href')) }; })()`);
-    const coachLinks = [...side, ...v.links].filter((l) => /→\/coach\//.test(l) && !/→\/coach\/(dashboard|onboarding)$/.test(l));
+    await waitFor(profReady, 20_000);
+    await sleep(500);
+    const v = await statusRead();
+    await scanHonesty(`profile (${label})`, { metrics: true });
     const ok =
       card === "Go to Coach workspace" &&
       !side.some((s) => s.startsWith("Become a Coach")) &&
-      v.path === "/coach/dashboard" &&
-      (statusRow ? v.rows.Status === statusRow : v.text.includes(expectText) && !v.rows.Status) &&
-      v.buttons.length === 0 &&
-      v.links.join("|") === "Go to Home→/home" &&
-      coachLinks.length === 0;
-    rec(`J6e ${label}: Home card Go to Coach workspace → interim status view (Your Coach status, ${statusRow ?? "unavailable"}), no Coach action, only Go to Home, no redirect, no link to a missing route`, ok, { card, side, path: v.path, rows: v.rows, buttons: v.buttons, links: v.links, coachLinks });
+      v.path === "/coach/profile" &&
+      v.panelH === "H2" &&
+      v.panelText.includes(expectText) &&
+      (statusRow ? v.rows.Status === statusRow : !v.rows.Status) &&
+      !v.buttons.includes("Edit profile") &&
+      !/suspend|restrict/i.test(v.panelText);
+    rec(`J6e ${label}: Home card Go to Coach workspace → /coach/profile (superseded: no interim status view), read-only: Your Coach status (${statusRow ?? "unavailable"}) panel, no Edit profile button, no restriction details`, ok, { card, side, path: v.path, rows: v.rows, panel: v.panelText.slice(0, 160), buttons: v.buttons });
+    await go("/coach/dashboard");
+    const dashRedirect = await waitFor(profReady, 20_000);
     await go("/coach/onboarding");
-    await waitFor(`document.querySelector('main h1')?.textContent.trim() === ${J(T.statusHeading)}`, 20_000);
-    await sleep(800);
-    const onb = { path: await path_(), h1: await ev(`document.querySelector('main h1')?.textContent.trim()`) };
-    await clickText("main a", "Go to Home");
+    const onbRedirect = await waitFor(profReady, 20_000);
+    await clickText('nav[aria-label="Switch workspace"] a', "Learner");
     const home = await waitFor(homeReady, 10_000);
-    rec(`J6f ${label}: /coach/onboarding shows the same status view (no onboarding, no redirect); Go to Home → /home`, onb.path === "/coach/onboarding" && onb.h1 === T.statusHeading && home, { ...onb, home });
+    rec(`J6f ${label}: /coach/dashboard and /coach/onboarding → /coach/profile (no dashboard, no onboarding); the Learner switcher → /home`, dashRedirect && onbRedirect && home, { dashRedirect, onbRedirect, home });
     if (label === "deactivated") {
       await go("/become-a-coach");
       // The page shows Sign In and Sign Up while the session is still being checked; wait for the signed-in action.
@@ -1201,12 +1458,605 @@ async function j6StatusView() {
   }
 }
 
+/** Runs a sub-journey; a harness error is recorded and the next one still runs. */
+async function sub(name, fn) {
+  try {
+    await fn();
+  } catch (e) {
+    rec(`HARNESS ERROR in ${name}`, false, e?.stack || String(e));
+  }
+}
+
+/** J4 profile modal (quickstart J4; FR-045, FR-108 as clarified by D-TECH.11; TR-016), bt.editor. */
+async function j4Editor() {
+  const A = focusPage(await newPage("editor"));
+  await signIn(EDITOR);
+  await openProfile();
+  const H0 = (await profFacts())["Professional headline"];
+
+  await sub("J4 open and Cancel", async () => {
+    const since = Date.now();
+    await openEditor();
+    const o = await ev(`(() => { const d = [...document.querySelectorAll('dialog[open]')].find(d => d.querySelector('#profile-editor-title')); return { title: document.getElementById(d.getAttribute('aria-labelledby'))?.textContent.trim(), described: !!document.getElementById(d.getAttribute('aria-describedby') || ''), focus: document.activeElement?.id, headline: document.getElementById('co-headline')?.value, modal: d.matches(':modal'), buttons: [...d.querySelectorAll('button')].map(b => b.textContent.trim()).filter(Boolean) }; })()`);
+    rec("J4a Edit profile opens a labelled, described modal with the saved values; focus on its title; no request sent", o.title === "Edit your Coach profile" && o.described && o.modal && o.focus === "profile-editor-title" && o.headline === H0 && o.buttons.includes("Cancel") && o.buttons.includes("Save changes") && apiReq(PROFILE_PATH, since, "PATCH").length === 0, o);
+    await editorButton("Cancel");
+    const closed = await waitFor(noDialog, 4000);
+    const back = await waitFor(onEditButton, 3000);
+    rec("J4b Cancel with nothing changed closes at once (no confirmation); focus returns to Edit profile", closed && back, { closed, focus: await focusInfo() });
+
+    const U1 = `Unsaved cancel ${RUN}`;
+    await openEditor();
+    await setText("co-headline", U1);
+    await editorButton("Cancel");
+    const asked = await waitFor(discardConfirm, 4000);
+    const dlg = await ev(`(() => { const d = [...document.querySelectorAll('dialog[open]')].find(d => d.textContent.includes('Discard your changes?') && !d.querySelector('#profile-editor-title')); return { described: !!document.getElementById(d.getAttribute('aria-describedby') || ''), buttons: [...d.querySelectorAll('button')].map(b => b.textContent.trim()), focus: document.activeElement?.textContent.trim(), editorStillOpen: ${editorUp} }; })()`);
+    await editorButton("Keep editing");
+    const kept = { confirmGone: !(await ev(discardConfirm)), editorOpen: await ev(editorUp), value: await valueOf("co-headline"), focus: await focusInfo() };
+    await editorButton("Cancel");
+    await waitFor(discardConfirm, 3000);
+    await editorButton("Discard changes");
+    const allClosed = await waitFor(noDialog, 5000);
+    const focusBack = await waitFor(onEditButton, 3000);
+    const viewHeadline = (await profFacts())["Professional headline"];
+    await openEditor();
+    const reopened = await valueOf("co-headline");
+    await discardEditor();
+    rec("J4c Cancel with changes asks 'Discard your changes?' (focus Keep editing); Keep editing returns with the input and focus in the editor; Discard changes closes both, restores the saved value, focus on Edit profile", asked && dlg.described && dlg.focus === "Keep editing" && dlg.buttons.join("|") === "Keep editing|Discard changes" && dlg.editorStillOpen && kept.confirmGone && kept.editorOpen && kept.value === U1 && kept.focus.inDialog && allClosed && focusBack && viewHeadline === H0 && reopened === H0, { dlg, kept, allClosed, focusBack, viewHeadline, reopened });
+  });
+
+  await sub("J4 Escape", async () => {
+    await openEditor();
+    await key("Escape");
+    const closed = await waitFor(noDialog, 3000);
+    const back = await waitFor(onEditButton, 3000);
+    rec("J4d(1) a single Escape with nothing changed closes the editor; focus returns to Edit profile", closed && back, { closed, focus: await focusInfo() });
+
+    const U2 = `Unsaved escape ${RUN}`;
+    await openEditor();
+    await setText("co-headline", U2);
+    const steps = [];
+    for (let i = 1; i <= 4; i++) {
+      // Escape only: no click, no typing between presses, so the browser grants no user activation (ui-routes §6.1).
+      await key("Escape");
+      await sleep(350);
+      steps.push({ press: i, editorOpen: await ev(editorUp), confirm: await ev(discardConfirm), value: await valueOf("co-headline"), viewHeadline: (await profFacts())["Professional headline"] });
+    }
+    const first = steps[0];
+    rec("J4d(2) Escape with unsaved changes: the editor stays open and asks for confirmation; repeated Escape (4 presses, no interaction between) never closes the editor or loses the input; the saved profile is unchanged", first.editorOpen && first.confirm && steps.every((x) => x.editorOpen && x.value === U2 && x.viewHeadline === H0), steps);
+    if (await ev(discardConfirm)) await editorButton("Keep editing");
+    await discardEditor();
+    await waitFor(onEditButton, 3000);
+  });
+
+  await sub("J4 backdrop", async () => {
+    const backdrop = () => mouse({ x: 6, y: 450 });
+    await openEditor();
+    await backdrop();
+    const closed = await waitFor(noDialog, 3000);
+    const back = await waitFor(onEditButton, 3000);
+    rec("J4e(1) a backdrop click with nothing changed closes the editor at once; focus returns to Edit profile", closed && back, { closed, focus: await focusInfo() });
+    const U3 = `Unsaved backdrop ${RUN}`;
+    await openEditor();
+    await setText("co-headline", U3);
+    await backdrop();
+    const asked = await waitFor(discardConfirm, 3000);
+    await editorButton("Keep editing");
+    const after = { editorOpen: await ev(editorUp), value: await valueOf("co-headline"), confirmGone: !(await ev(discardConfirm)) };
+    rec("J4e(2) a backdrop click with unsaved changes asks for confirmation; Keep editing returns with the input kept", asked && after.editorOpen && after.value === U3 && after.confirmGone, { asked, ...after });
+    await discardEditor();
+  });
+
+  await sub("J4 focus containment", async () => {
+    await openEditor();
+    const seen = [];
+    for (let i = 0; i < 45; i++) {
+      await key("Tab");
+      seen.push(await focusInfo());
+    }
+    for (let i = 0; i < 12; i++) {
+      await key("Tab", { shift: true });
+      seen.push(await focusInfo());
+    }
+    const escaped = seen.filter((f) => f.inMain);
+    const inside = seen.filter((f) => f.inDialog).length;
+    const outsideBody = seen.filter((f) => f.body).length;
+    rec("J4f focus containment: 45 Tab and 12 Shift+Tab presses never reach the page behind the modal (the browser's own interface may take focus; recorded)", escaped.length === 0 && inside > 20, { inside, outsideBody, escaped: escaped.slice(0, 3) });
+    await discardEditor();
+    const back = await waitFor(onEditButton, 3000);
+    rec("J4g after the final close, focus is on the Edit profile button (FR-051)", back, await focusInfo());
+  });
+
+  await sub("J4 client validation and 422", async () => {
+    await openEditor();
+    await setText("co-headline", "ab");
+    const since = Date.now();
+    await editorButton("Save changes");
+    await sleep(500);
+    const e = await ev(`({ invalid: document.getElementById('co-headline')?.getAttribute('aria-invalid'), focus: document.activeElement?.id, summary: [...document.querySelectorAll('dialog[open] [role=status]')].map(s => s.textContent.trim().replace(/\\s+/g, ' ')).join(' | '), described: (document.getElementById('co-headline')?.getAttribute('aria-describedby') || '').split(' ').map(id => document.getElementById(id)?.textContent.trim()).join(' | ') })`);
+    rec("J4h client validation: Save with a too-short headline keeps the modal open, shows the linked error and summary, focuses the headline, sends no request", e.invalid === "true" && e.focus === "co-headline" && /5 to 80/.test(e.described) && /needs? attention/.test(e.summary) && apiReq(PROFILE_PATH, since, "PATCH").length === 0 && (await ev(editorUp)), e);
+
+    // 422 path: the real backend applies the same strict rules as the client, so the server's 422 is answered here.
+    const U4 = `Valid headline for 422 ${RUN}`;
+    await setText("co-headline", U4);
+    const rule = await simulate({ path: PROFILE_PATH, method: "PATCH", respond: fulfil(422, { message: "The given data was invalid.", errors: { "fields.headline": ["Use 5 to 80 characters for your headline."] } }) });
+    const s2 = Date.now();
+    await editorButton("Save changes");
+    const r = await waitFinal(PROFILE_PATH, s2, "PATCH");
+    await sleep(500);
+    const f = await ev(`({ invalid: document.getElementById('co-headline')?.getAttribute('aria-invalid'), focus: document.activeElement?.id, value: document.getElementById('co-headline')?.value, editorOpen: ${editorUp}, error: document.getElementById('co-headline-error')?.textContent.trim() ?? '' })`);
+    await clearSimulations();
+    rec("J4i 422 (simulated server response): the modal stays open, the field error is shown on the headline, focus on it, the input is kept", rule.hits === 1 && r?.status === 422 && f.editorOpen && f.invalid === "true" && f.focus === "co-headline" && f.value === U4 && /5 to 80/.test(f.error), { hits: rule.hits, status: r?.status, ...f });
+    await discardEditor();
+  });
+
+  await sub("J4 save", async () => {
+    await openEditor();
+    const NEW = `Algebra and geometry coach ${RUN}`;
+    await setText("co-headline", NEW);
+    const since = Date.now();
+    await editorButton("Save changes");
+    const r = await waitFinal(PROFILE_PATH, since, "PATCH");
+    const closed = await waitFor(noDialog, 8000);
+    const announced = await waitFor(`[...document.querySelectorAll('[role=status]')].some(s => s.textContent.trim() === ${J(SAVED)})`, 5000);
+    const view = (await profFacts())["Professional headline"];
+    const back = await waitFor(onEditButton, 3000);
+    let body = {};
+    try {
+      body = JSON.parse(r?.post || "{}");
+    } catch {
+      // reported below
+    }
+    rec("J4j Save changes → PATCH 200 (revision and only the changed field) → editor closes, 'Profile saved.' announced (role=status), the view shows the new value, focus on Edit profile", r?.status === 200 && typeof body.revision === "number" && J(Object.keys(body.fields ?? {})) === '["headline"]' && !("photo_id" in body) && closed && announced && view === NEW && back, { status: r?.status, keys: Object.keys(body), closed, announced, view, back, focus: await focusInfo(), editButton: await hasEdit() });
+    await reload();
+    await waitFor(profReady, 20_000);
+    const again = (await noteTexts()).includes(SAVED);
+    rec("J4k after a reload the saved value is shown by the backend; the announcement is not repeated; no editor is open", (await profFacts())["Professional headline"] === NEW && !again && (await ev(noDialog)), { again });
+  });
+
+  const SAVED_HEADLINE = async () => (await profFacts())["Professional headline"];
+
+  await sub("J4 conflict", async () => {
+    await openProfile();
+    await openEditor();
+    const MINE = `Mine, not yet saved ${RUN}`;
+    await setText("co-headline", MINE);
+    const B = focusPage(await newPage("editor-2"));
+    await signIn(EDITOR);
+    await openProfile();
+    await openEditor();
+    const THEIRS = `Saved in profile two ${RUN}`;
+    await setText("co-headline", THEIRS);
+    const sb = Date.now();
+    await editorButton("Save changes");
+    const rb = await waitFinal(PROFILE_PATH, sb, "PATCH");
+    await waitFor(noDialog, 8000);
+    focusPage(A);
+    const sa = Date.now();
+    await editorButton("Save changes");
+    const ra = await waitFinal(PROFILE_PATH, sa, "PATCH");
+    const shown = await waitFor(`[...document.querySelectorAll('dialog[open] button')].some(b => b.textContent.trim() === 'Load latest version')`, 8000);
+    const c = await ev(`({ text: document.querySelector('dialog[open] [role=status]')?.innerText ?? '', value: document.getElementById('co-headline')?.value, editorOpen: ${editorUp} })`);
+    rec("J4l conflict (two contexts): the older context's Save → 409; 'Your profile was changed elsewhere.' with Load latest version; the modal stays open and the input is kept", rb?.status === 200 && ra?.status === 409 && shown && /changed elsewhere/.test(c.text) && c.value === MINE && c.editorOpen, { b: rb?.status, a: ra?.status, ...c });
+    await editorButton("Load latest version");
+    await waitFor(`document.getElementById('co-headline')?.value === ${J(THEIRS)}`, 8000);
+    const l = await ev(`({ value: document.getElementById('co-headline')?.value, note: document.querySelector('dialog[open] [role=status]')?.innerText ?? '', editorOpen: ${editorUp} })`);
+    await editorButton("Cancel");
+    const closed = await waitFor(noDialog, 4000);
+    rec("J4m Load latest version replaces the input with the other context's saved value (announced) and nothing is lost on the backend; Cancel then closes at once", l.value === THEIRS && /latest saved version/.test(l.note) && l.editorOpen && closed && (await SAVED_HEADLINE()) === THEIRS, { ...l, closed, view: await SAVED_HEADLINE() });
+    await closePage(B);
+    focusPage(A);
+  });
+
+  await sub("J4 unsaved (a), (b), (c)", async () => {
+    await openProfile();
+    const saved = await SAVED_HEADLINE();
+    const UA = `Unsaved navigation ${RUN}`;
+    await openEditor();
+    await setText("co-headline", UA);
+    // (a) While the modal is open the page is inert: the sidebar, account menu and Sign Out cannot be operated. A real
+    // click on them lands on the backdrop, which asks for confirmation; nothing navigates and nobody is signed out.
+    const surfaces = [
+      ["sidebar Overview", `document.querySelector('nav[aria-label="Coach workspace"] a[href="/coach/dashboard"], aside a[href="/coach/dashboard"]')`],
+      ["account menu", `document.querySelector(${J(AVATAR)})`],
+      ["logo", `document.querySelector('header a[aria-label="BrightPath home"]')`],
+    ];
+    const a = [];
+    for (const [name, find] of surfaces) {
+      const since = Date.now();
+      const box = await ev(`(() => { const el = ${find}; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      if (!box) {
+        a.push({ name, reachable: false });
+        continue;
+      }
+      await mouse(box);
+      const asked = await waitFor(discardConfirm, 2500);
+      if (asked) await editorButton("Keep editing");
+      a.push({ name, asked, path: await path_(), value: await valueOf("co-headline"), menuOpen: await ev(`document.querySelector(${J(AVATAR)})?.getAttribute('aria-expanded') === 'true'`), navigated: apiReq(/logout/, since).length > 0 });
+    }
+    rec("J4n(a) unsaved edits: a click on the sidebar, account menu or logo (the page is inert behind the modal) asks for confirmation and neither navigates nor signs out; Sign Out cannot be reached; the input is kept", a.every((x) => x.asked && x.path === "/coach/profile" && x.value === UA && !x.menuOpen && !x.navigated), a);
+    // Application navigation started by script (a link activated programmatically) must not leave silently either.
+    await ev(`document.querySelector('aside a[href="/coach/dashboard"], nav a[href="/coach/dashboard"]')?.click()`);
+    await sleep(900);
+    const prog = { path: await path_(), unsavedDialog: await ev(`[...document.querySelectorAll('dialog[open]')].some(d => d.textContent.includes('You have unsaved changes'))`), editorOpen: await ev(editorUp), value: await valueOf("co-headline") };
+    if (prog.unsavedDialog) await clickText("dialog[open] button", "Stay");
+    rec("J4o(a) a programmatically activated sidebar link with unsaved edits does not leave without confirmation (route unchanged, editor and input intact)", prog.path === "/coach/profile" && prog.editorOpen && prog.value === UA, prog);
+
+    // (b) browser-controlled navigation: recorded, never asserted as a dialog or warning.
+    const d0 = cur.dialogs.length;
+    await reload();
+    await waitFor(profReady, 20_000);
+    info("J4p(b)(1) reload with unsaved edits in the editor (Chromium headless): beforeunload warning requested?", { beforeunloadDialogs: cur.dialogs.slice(d0).map((d) => d.type), editorOpenAfter: await ev(editorUp) });
+    rec("J4q(c)(1) after the reload the saved profile is unchanged and the unsaved edit is not shown", (await SAVED_HEADLINE()) === saved && !(await bodyHas(UA)) && !(await ev(editorUp)), { headline: await SAVED_HEADLINE() });
+    await openDashboard();
+    await go("/coach/profile");
+    await waitFor(profReady, 20_000);
+    await openEditor();
+    const UB = `Unsaved history ${RUN}`;
+    await setText("co-headline", UB);
+    const d1 = cur.dialogs.length;
+    await ev("history.back()").catch(() => {});
+    const back = await watchUntil(`location.pathname !== '/coach/profile'`, 5000, anyConfirm);
+    const backPath = await path_();
+    await ev("history.forward()").catch(() => {});
+    await waitFor(`location.pathname === '/coach/profile'`, 10_000);
+    await sleep(600);
+    info("J4p(b)(2) browser Back then Forward with unsaved edits (expected: no dialog or warning required)", { backPath, confirmShown: back.dialogSeen, beforeunloadDialogs: cur.dialogs.slice(d1).map((d) => d.type), forwardPath: await path_(), editorOpenAfterForward: await ev(editorUp), unsavedShownAfterForward: await bodyHas(UB) });
+    await reload();
+    await waitFor(profReady, 20_000);
+    rec("J4q(c)(2) after Back and Forward a fresh load shows the saved profile unchanged", (await SAVED_HEADLINE()) === saved && !(await bodyHas(UB)), { headline: await SAVED_HEADLINE() });
+  });
+
+  await sub("J4 forced redirect", async () => {
+    await openProfile();
+    const saved = await SAVED_HEADLINE();
+    const UD = `Unsaved expiry ${RUN}`;
+    await openEditor();
+    await setText("co-headline", UD);
+    const had = await expireSession();
+    await editorButton("Save changes");
+    const w = await watchUntil(`location.pathname === '/login'`, 15_000, anyConfirm);
+    rec("J4r(d)(1) forced redirect (session expired): the next Save → /login, the editor closes without its confirmation, promptly", had && w.ok && !w.dialogSeen && w.ms < 10_000, { sessionCookieDeleted: had, ...w });
+    await signIn(EDITOR);
+    const leak = await bodyHas(UD);
+    await openProfile();
+    rec("J4s(d)(2) after signing in again the unsaved edits are not shown anywhere and the saved profile is unchanged; no editor is open", !leak && !(await bodyHas(UD)) && (await SAVED_HEADLINE()) === saved && !(await ev(editorUp)), { leak, headline: await SAVED_HEADLINE() });
+    await openEditor();
+    rec("J4s(d)(3) re-opening the editor shows the saved values, not the unsaved edit", (await valueOf("co-headline")) === saved, { value: await valueOf("co-headline") });
+    await discardEditor();
+  });
+
+  await sub("J4 revocation (i) 403", async () => {
+    await openProfile();
+    const saved = await SAVED_HEADLINE();
+    const UR = `Unsaved revoked 403 ${RUN}`;
+    await openEditor();
+    await setText("co-headline", UR);
+    const rule = await simulate({ path: PROFILE_PATH, method: "PATCH", respond: fulfil(403, { message: SIM_403 }) });
+    const since = Date.now();
+    await editorButton("Save changes");
+    const w = await watchUntil(noDialog, 12_000, anyConfirm);
+    const r = await waitFinal(PROFILE_PATH, since, "PATCH");
+    await sleep(500);
+    const notice = await noteTexts();
+    const afterEdit = await hasEdit();
+    await clearSimulations();
+    const text = await ev(`document.body.innerText`);
+    rec("J4t(i) edit permission revoked: a 403 on Save (simulated server response) closes the editor with no unsaved-changes confirmation and says only that the changes couldn't be saved", rule.hits === 1 && r?.status === 403 && w.ok && !w.dialogSeen && notice.includes(REVOKED), { hits: rule.hits, status: r?.status, closed: w.ok, confirmSeen: w.dialogSeen, notice });
+    rec("J4u(i) after the simulated 403: the unsaved input is not shown, no restriction details (the server's message is not echoed), the dirty registration is cleared (sidebar leaves without a dialog), the saved profile is unchanged", !text.includes(UR) && !text.includes(SIM_403) && !/restrict|suspend|violation/i.test(text) && (await SAVED_HEADLINE()) === saved, { editButtonStillShown: afterEdit, headline: await SAVED_HEADLINE() });
+    if (afterEdit) {
+      await openEditor();
+      rec("J4v(i) re-opening the editor (the real backend still permits editing, so Edit remains) shows the saved values, not the revoked input", (await valueOf("co-headline")) === saved, { value: await valueOf("co-headline") });
+      await discardEditor();
+    }
+    await clickText("aside nav a, nav a", "Overview");
+    const left = await watchUntil(`location.pathname === '/coach/dashboard'`, 10_000, anyConfirm);
+    rec("J4w(i) after the revocation, application navigation leaves without any unsaved-changes dialog (dirty state cleared)", left.ok && !left.dialogSeen, left);
+  });
+
+  await sub("J4 revocation (ii) refreshed state", async () => {
+    await openProfile();
+    const UR = `Unsaved revoked state ${RUN}`;
+    await openEditor();
+    await setText("co-headline", UR);
+    // Another context saves, so this context's Save gets a stale-revision 409, which refreshes GET /api/v1/coach.
+    const B = focusPage(await newPage("editor-3"));
+    await signIn(EDITOR);
+    await openProfile();
+    await openEditor();
+    await setText("co-headline", `Saved elsewhere ${RUN}`);
+    const sb = Date.now();
+    await editorButton("Save changes");
+    await waitFinal(PROFILE_PATH, sb, "PATCH");
+    await waitFor(noDialog, 8000);
+    const elsewhere = await SAVED_HEADLINE();
+    await closePage(B);
+    focusPage(A);
+    const rule = await simulate({
+      path: STATUS_PATH,
+      method: "GET",
+      stage: "Response",
+      respond: rewrite((json) => {
+        (json.data ?? json).capabilities.edit_profile = false;
+      }),
+    });
+    const since = Date.now();
+    await editorButton("Save changes");
+    const w = await watchUntil(noDialog, 12_000, anyConfirm);
+    await sleep(700);
+    const notice = await noteTexts();
+    const text = await ev(`document.body.innerText`);
+    const edit = await hasEdit();
+    const viewRefreshed = await waitFor(`[...document.querySelectorAll('section[aria-labelledby=profile-heading] dl dt')].find(dt => dt.textContent.trim() === 'Professional headline')?.nextElementSibling.textContent.trim() === ${J(elsewhere)}`, 5000);
+    const view = await SAVED_HEADLINE();
+    const status = apiReq(STATUS_PATH, since, "GET").map((r) => r.status);
+    await clearSimulations();
+    rec("J4x(ii) edit permission revoked by a refreshed state (simulated server response: GET /api/v1/coach with capabilities.edit_profile false after a stale-save 409): the editor closes with no unsaved-changes confirmation", rule.hits >= 1 && w.ok && !w.dialogSeen && notice.includes(REVOKED), { hits: rule.hits, closed: w.ok, confirmSeen: w.dialogSeen, notice, status });
+    rec("J4y(ii) after the simulated revocation: no Edit profile button, the unsaved input is not shown, no restriction details, the saved profile is the other context's value", !edit && !text.includes(UR) && !/restrict|suspend|violation|isn't available/i.test(text), { editButton: edit });
+    info("J4y(ii) whether the page view refreshed to the other context's saved value without a reload after the simulated revocation", { viewRefreshed, view, elsewhere });
+    await reload();
+    await waitFor(profReady, 20_000);
+    rec("J4z interception removed: after a reload the backend's saved profile is the other context's value (the revoked input was never saved) and the real state returns (Edit profile shown, no editor open, no unsaved input)", (await hasEdit()) && !(await ev(editorUp)) && !(await bodyHas(UR)) && (await SAVED_HEADLINE()) === elsewhere, { edit: await hasEdit(), headline: await SAVED_HEADLINE(), elsewhere });
+    notRun.push("J4 an open unsaved-changes confirmation closing on a revocation signal: the confirmation is modal and the revocation signals (a 403 or a refreshed state after Save) arrive only from Save, which cannot be pressed while it is open");
+  });
+  await storageCheck("editor");
+  await closePage(A);
+}
+
+
+/** J6 Active and Paused entry (FR-073), J9 scans of the Dashboard and profile pages. */
+async function j6ActivePaused() {
+  for (const [account, label, paused] of [
+    [ACTIVE, "active", false],
+    [PAUSED, "paused", true],
+  ]) {
+    focusPage(await newPage(label));
+    await signIn(account);
+    const card = await homeCard();
+    const side = await sidebarLinks();
+    await clickText("section[aria-labelledby=coach-heading] a", "Go to Coach workspace");
+    const onDash = await waitFor(dashReady, 20_000);
+    await sleep(300);
+    const d = await ev(`(() => { const m = document.querySelector('main'); const t = m.innerText; const banner = [...m.querySelectorAll('p')].find(p => p.textContent.includes('Your Coach participation is paused')); return { h1: m.querySelector('h1')?.textContent.trim(), status: t.includes('Coach status: ${paused ? "Paused" : "Active"}'), banner: !!banner, bannerLink: banner?.querySelector('a')?.getAttribute('href') ?? null, bannerLinkText: banner?.querySelector('a')?.textContent.trim() ?? null, nav: [...document.querySelectorAll('aside nav a, nav[aria-label$="workspace"] a')].filter(a => a.offsetParent).map(a => a.textContent.trim() + '→' + a.getAttribute('href')) }; })()`);
+    await scanHonesty(`dashboard (${label})`, { metrics: true, dashboard: true });
+    rec(`J6g ${label}: Home card Go to Coach workspace → /coach/dashboard with Coach status: ${paused ? "Paused" : "Active"}; sidebar has no Become a Coach; ${paused ? "the Paused banner links to /coach/profile#lifecycle" : "no Paused banner"}`, card === "Go to Coach workspace" && !side.some((s) => s.startsWith("Become a Coach")) && onDash && d.h1 === `Welcome, ${account.first}` && d.status && d.banner === paused && (!paused || (d.bannerLink === "/coach/profile#lifecycle" && d.bannerLinkText === "Go to your Coach status")), { card, side, ...d });
+    rec(`J6h ${label}: the Coach sidebar offers Overview and My Coach Profile`, d.nav.includes("Overview→/coach/dashboard") && d.nav.includes("My Coach Profile→/coach/profile"), d.nav);
+    await go("/coach/onboarding");
+    const redirected = await waitFor(dashReady, 20_000);
+    rec(`J6i ${label}: /coach/onboarding → /coach/dashboard (no repeated onboarding)`, redirected, { path: await path_() });
+    if (paused) {
+      await click('main a[href="/coach/profile#lifecycle"]');
+      await waitFor(profReady, 20_000);
+      const p = await ev(`({ path: location.pathname, hash: location.hash, status: document.querySelector('#coach-status-heading ~ dl dd')?.textContent.trim(), text: document.querySelector('#lifecycle')?.innerText ?? '', edit: [...document.querySelectorAll('main button')].some(b => b.textContent.trim() === 'Edit profile') })`);
+      await scanHonesty("profile (paused)", { metrics: true });
+      rec("J6j paused: the banner link opens /coach/profile#lifecycle showing Status Paused and the paused explanation", p.path === "/coach/profile" && p.hash === "#lifecycle" && p.status === "Paused" && p.text.includes("Your Coach participation is paused."), p);
+      info("J6k paused: whether the backend lets a Paused Coach edit the profile (capabilities.edit_profile)", { editButtonShown: p.edit });
+    }
+    await storageCheck(label);
+    await closePage(cur);
+  }
+}
+
+/** J5 photo (profile path, ui-routes §6.2), J9 scans of the profile page and editor, J10 responsive and keyboard; bt.active. */
+async function jActive() {
+  const A = focusPage(await newPage("active"));
+  await signIn(ACTIVE);
+  await openProfile();
+  await waitFor(`!!document.querySelector('section[aria-labelledby=profile-heading] img')`, 15_000);
+
+  await sub("J9 Active pages", async () => {
+    await scanHonesty("profile (active)", { metrics: true });
+    await openEditor();
+    await scanHonesty("editor (active)");
+    await discardEditor();
+    await openDashboard();
+    await scanHonesty("dashboard (active)", { metrics: true, dashboard: true });
+    await openProfile();
+  });
+
+  const sigs = {};
+  await sub("J5 profile path", async () => {
+    await waitFor(`!!document.querySelector('section[aria-labelledby=profile-heading] img')`, 15_000);
+    sigs.fixture = await photoSig();
+    const view = await ev(`({ img: !!document.querySelector('section[aria-labelledby=profile-heading] img'), initials: document.querySelector('section[aria-labelledby=profile-heading] span[aria-hidden=true]')?.textContent.trim() ?? null })`);
+    rec("J5p-a saved photo: the profile page shows the attached photo (owner-only GET → local blob URL), not the initials", !!sigs.fixture && view.img && !view.initials, { sig: sigs.fixture, ...view });
+
+    await openEditor();
+    const saved = await photoField();
+    // client rejection: wrong type, then over 2 MB; neither is uploaded
+    const s1 = Date.now();
+    await chooseFile(IMG.text);
+    await waitFor(`!!document.getElementById('co-photo-error')`, 5000);
+    const wrong = await photoField();
+    await chooseFile(IMG.big);
+    await waitFor(`document.getElementById('co-photo-error')?.textContent.includes(${J(T.photoSize)})`, 5000);
+    const big = await photoField();
+    rec("J5p-b editor: the saved photo is shown with Change photo; a wrong type and an over-2 MB file are refused with the documented messages and are not uploaded", saved?.img?.startsWith("blob:") && saved.button === "Change photo" && wrong.error?.includes(T.photoType) && big.error?.includes(T.photoSize) && apiReq(PHOTOS, s1, "POST").length === 0, { saved, wrong: wrong.error, big: big.error });
+
+    // preview of a staged upload
+    const s2 = Date.now();
+    await chooseFile(IMG.a);
+    const up = await waitFinal(PHOTOS, s2, "POST", 30_000);
+    await waitFor(`document.getElementById('co-photo-label')?.parentElement.querySelector('img')?.getAttribute('src') !== ${J(saved.img)}`, 10_000);
+    const prev = await photoField();
+    rec("J5p-c a valid file is staged (2xx) and previewed locally (a new blob, not the saved photo); announced; the error is cleared", up?.status >= 200 && up.status < 300 && prev.img?.startsWith("blob:") && prev.img !== saved.img && prev.status === T.photoUploaded && !prev.error, { status: up?.status, ...prev });
+
+    // Cancel discards the staged upload
+    const s3 = Date.now();
+    await editorButton("Cancel");
+    const asked = await waitFor(discardConfirm, 4000);
+    await editorButton("Discard changes");
+    const closed = await waitFor(noDialog, 5000);
+    const discard = await waitFinal(PHOTO_DISCARD, s3, "POST", 10_000);
+    const sigAfter = await photoSig();
+    rec("J5p-d a staged photo counts as unsaved; Cancel → Discard changes calls POST …/discard and the saved photo is unchanged", asked && closed && !!discard && apiReq(PROFILE_PATH, s3, "PATCH").length === 0 && sigAfter === sigs.fixture, { asked, discard: discard?.status, same: sigAfter === sigs.fixture });
+
+    // Save attaches the staged photo
+    await openEditor();
+    await chooseFile(IMG.a);
+    await waitFinal(PHOTOS, Date.now() - 1, "POST", 30_000).catch(() => null);
+    await waitFor(`(document.getElementById('co-photo-label')?.parentElement.querySelector('img')?.getAttribute('src') ?? '').startsWith('blob:') && document.getElementById('co-photo-button')?.textContent.trim() === 'Change photo' && !document.querySelector('#co-photo:disabled')`, 15_000);
+    await sleep(500);
+    const s4 = Date.now();
+    await editorButton("Save changes");
+    const r4 = await waitFinal(PROFILE_PATH, s4, "PATCH");
+    const closed4 = await waitFor(noDialog, 8000);
+    const announced = await waitFor(`[...document.querySelectorAll('[role=status]')].some(s => s.textContent.trim() === ${J(SAVED)})`, 5000);
+    await reload();
+    await waitFor(profReady, 20_000);
+    await waitFor(`!!document.querySelector('section[aria-labelledby=profile-heading] img')`, 15_000);
+    sigs.a = await photoSig();
+    rec("J5p-e Save changes sends photo_id → 200 → 'Profile saved.'; after a reload the new photo is shown from the backend (it differs from the previous photo)", r4?.status === 200 && /"photo_id":"/.test(r4.post) && closed4 && announced && !!sigs.a && sigs.a !== sigs.fixture, { status: r4?.status, closed4, announced, before: sigs.fixture, after: sigs.a });
+
+    // Replace: a second selection replaces the first; Save keeps the latest
+    await openEditor();
+    await chooseFile(IMG.a);
+    await waitFor(`(document.getElementById('co-photo-label')?.parentElement.querySelector('img')?.getAttribute('src') ?? '').startsWith('blob:') && document.getElementById('co-photo-button')?.textContent.trim() === 'Change photo'`, 15_000);
+    await sleep(600);
+    const p1 = await photoField();
+    await chooseFile(IMG.b);
+    await waitFor(`document.getElementById('co-photo-label')?.parentElement.querySelector('img')?.getAttribute('src') !== ${J(p1.img)} && !document.querySelector('#co-photo:disabled')`, 15_000);
+    await sleep(600);
+    const p2 = await photoField();
+    const s5 = Date.now();
+    await editorButton("Save changes");
+    const r5 = await waitFinal(PROFILE_PATH, s5, "PATCH");
+    await waitFor(noDialog, 8000);
+    await reload();
+    await waitFor(profReady, 20_000);
+    await waitFor(`!!document.querySelector('section[aria-labelledby=profile-heading] img')`, 15_000);
+    sigs.b = await photoSig();
+    rec("J5p-f replace: choosing a second file replaces the staged preview (earlier staged photo superseded); Save attaches the latest, which differs from the first", p2.img?.startsWith("blob:") && p2.img !== p1.img && r5?.status === 200 && !!sigs.b && sigs.b !== sigs.a, { status: r5?.status, changed: p2.img !== p1.img, a: sigs.a, b: sigs.b });
+  });
+
+  await sub("J5 two contexts", async () => {
+    await openProfile();
+    await openEditor();
+    const KEEP = `Keep this entry ${RUN}`;
+    await setText("co-headline", KEEP);
+    await chooseFile(IMG.a);
+    await waitFor(`(document.getElementById('co-photo-label')?.parentElement.querySelector('img')?.getAttribute('src') ?? '').startsWith('blob:') && document.getElementById('co-photo-button')?.textContent.trim() === 'Change photo' && !document.querySelector('#co-photo:disabled')`, 15_000);
+    await sleep(500);
+    const B = focusPage(await newPage("active-2"));
+    await signIn(ACTIVE);
+    await openProfile();
+    await openEditor();
+    const sb = Date.now();
+    await chooseFile(IMG.b);
+    await waitFinal(PHOTOS, sb, "POST", 30_000);
+    await waitFor(`document.getElementById('co-photo-button')?.textContent.trim() === 'Change photo' && !document.querySelector('#co-photo:disabled') && (document.getElementById('co-photo-label')?.parentElement.querySelector('img')?.getAttribute('src') ?? '').startsWith('blob:')`, 15_000);
+    await sleep(500);
+    focusPage(A);
+    const sa = Date.now();
+    await editorButton("Save changes");
+    const ra = await waitFinal(PROFILE_PATH, sa, "PATCH");
+    await waitFor(`document.getElementById('co-photo-error')?.textContent.includes(${J(T.photoUnusable)})`, 10_000);
+    const older = { status: ra?.status, field: await photoField(), headline: await valueOf("co-headline"), editorOpen: await ev(editorUp) };
+    rec("J5p-g two contexts: the older context's Save with a superseded staged photo → 409 with 'This photo can't be used. Upload it again.'; the selection clears (the saved photo is shown again) and the other input is kept; the editor stays open", older.status === 409 && older.field?.error?.includes(T.photoUnusable) && older.field.button === "Change photo" && older.headline === KEEP && older.editorOpen, older);
+    await discardEditor();
+    focusPage(B);
+    const sb2 = Date.now();
+    await editorButton("Save changes");
+    const rb = await waitFinal(PROFILE_PATH, sb2, "PATCH");
+    const okB = await waitFor(noDialog, 8000);
+    const announcedB = await waitFor(`[...document.querySelectorAll('[role=status]')].some(s => s.textContent.trim() === ${J(SAVED)})`, 5000);
+    rec("J5p-h the newer context saves its photo (200, 'Profile saved.')", rb?.status === 200 && okB && announcedB, { status: rb?.status, okB, announcedB });
+    await storageCheck("active-2");
+    await closePage(B);
+    focusPage(A);
+  });
+
+  await sub("J5 remove", async () => {
+    await openProfile();
+    await waitFor(`!!document.querySelector('section[aria-labelledby=profile-heading] img')`, 15_000);
+    await openEditor();
+    await waitFor(`!!document.getElementById('co-photo-label')?.parentElement.querySelector('img')`, 10_000);
+    await editorButton("Remove photo");
+    await sleep(250);
+    const removed = await photoField();
+    const s = Date.now();
+    await editorButton("Save changes");
+    const r = await waitFinal(PROFILE_PATH, s, "PATCH");
+    await waitFor(noDialog, 8000);
+    await reload();
+    await waitFor(profReady, 20_000);
+    await sleep(500);
+    const view = await ev(`({ img: !!document.querySelector('section[aria-labelledby=profile-heading] img'), initials: document.querySelector('section[aria-labelledby=profile-heading] span[aria-hidden=true]')?.textContent.trim() ?? null })`);
+    await openDashboard();
+    const dash = await dashFacts();
+    rec("J5p-i Remove photo → announced, initials (IM) in the editor; Save sends photo_id null → 200; after a reload the profile page and the Dashboard show the initials fallback, no photo", removed?.initials === "IM" && /removed/i.test(removed.status) && r?.status === 200 && /"photo_id":null/.test(r.post) && !view.img && view.initials === "IM" && !dash.img && dash.initials === "IM", { removed, status: r?.status, view, dash: { img: dash.img, initials: dash.initials } });
+  });
+
+  // ---------------------------------------------------------------- J10 responsive and keyboard
+  await sub("J10 responsive", async () => {
+    for (const width of [320, 375, 768, 1024, 1440]) {
+      await viewport(width, width < 768 ? 700 : 900);
+      const over = async () => ev(`({ doc: document.documentElement.scrollWidth - window.innerWidth, body: document.body.scrollWidth - window.innerWidth, dialog: (() => { const d = document.querySelector('dialog[open]'); return d ? d.scrollWidth - d.clientWidth : 0; })() })`);
+      await openDashboard();
+      await sleep(300);
+      const dash = await over();
+      await openProfile();
+      await sleep(300);
+      const prof = await over();
+      await openEditor();
+      await sleep(300);
+      const ed = await over();
+      const box = await ev(`(() => { const d = document.querySelector('dialog[open]').getBoundingClientRect(); return { w: Math.round(d.width), h: Math.round(d.height) }; })()`);
+      await discardEditor();
+      const worst = Math.max(dash.doc, dash.body, prof.doc, prof.body, ed.doc, ed.body, ed.dialog);
+      rec(`J10 ${width} px: no horizontal overflow on the Dashboard, the profile page and the open editor`, worst <= 0, { dash, prof, editor: ed, dialog: box });
+    }
+    await viewport(1440, 900);
+  });
+
+  await sub("J10 keyboard", async () => {
+    await openProfile();
+    const KB = `Keyboard headline ${RUN}`;
+    const toEdit = await pressUntil("Tab", onEditButton, 90);
+    await key("Enter");
+    const opened = await waitFor(`${editorUp} && document.activeElement?.id === 'profile-editor-title'`, 5000);
+    const toHeadline = await pressUntil("Tab", `document.activeElement?.id === 'co-headline'`, 40);
+    await selectAllKey();
+    await type(KB);
+    const toSave = await pressUntil("Tab", `document.activeElement?.textContent.trim() === 'Save changes'`, 80);
+    const s = Date.now();
+    await key("Enter");
+    const r = await waitFinal(PROFILE_PATH, s, "PATCH");
+    const closed = await waitFor(noDialog, 8000);
+    const announced = await waitFor(`[...document.querySelectorAll('[role=status]')].some(s => s.textContent.trim() === ${J(SAVED)})`, 5000);
+    const back = await waitFor(onEditButton, 3000);
+    const view = (await profFacts())["Professional headline"];
+    rec("J10 keyboard-only: Tab to Edit profile, Enter opens the editor (focus on its title), Tab to the headline, type, Tab to Save changes, Enter → 200, 'Profile saved.', focus returns to Edit profile", toEdit >= 0 && opened && toHeadline >= 0 && toSave >= 0 && r?.status === 200 && closed && announced && back && view === KB, { toEdit, opened, toHeadline, toSave, status: r?.status, closed, announced, back, view, focus: await focusInfo(), editButton: await hasEdit() });
+
+    // Keyboard only: if focus was not returned to Edit profile (recorded above), Tab to it again.
+    await pressUntil("Tab", onEditButton, 90);
+    await key("Enter");
+    await waitFor(`${editorUp} && document.activeElement?.id === 'profile-editor-title'`, 5000);
+    await pressUntil("Tab", `document.activeElement?.id === 'co-headline'`, 40);
+    await selectAllKey();
+    await type(`Keyboard discard ${RUN}`);
+    const toCancel = await pressUntil("Tab", `document.activeElement?.textContent.trim() === 'Cancel'`, 80);
+    await key("Enter");
+    const asked = await waitFor(discardConfirm, 4000);
+    const initial = await ev(`document.activeElement?.textContent.trim()`);
+    await key("Tab");
+    const second = await ev(`document.activeElement?.textContent.trim()`);
+    await key("Enter");
+    const closed2 = await waitFor(noDialog, 5000);
+    const back2 = await waitFor(onEditButton, 3000);
+    const view2 = (await profFacts())["Professional headline"];
+    rec("J10 keyboard-only: edit, Tab to Cancel, Enter asks to discard (focus Keep editing), Tab to Discard changes, Enter closes both; focus returns to Edit profile; the saved value is unchanged", toCancel >= 0 && asked && initial === "Keep editing" && second === "Discard changes" && closed2 && back2 && view2 === KB, { toCancel, asked, initial, second, closed2, back2, view2 });
+  });
+  await storageCheck("active");
+  await closePage(A);
+}
+
 function privacyChecks() {
   const apiPaths = [...new Set(requests.filter((r) => r.url.startsWith(API)).map(apiPath))];
   const allowed = (p) =>
-    ["/sanctum/csrf-cookie", "/api/v1/auth/me", "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/profile", "/api/v1/coach", DRAFT_PATH, `${DRAFT_PATH}/discard`, `${DRAFT_PATH}/activate`, PHOTOS].includes(p) || PHOTO_ID.test(p) || PHOTO_DISCARD.test(p);
+    ["/sanctum/csrf-cookie", "/api/v1/auth/me", "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/profile", "/api/v1/coach", PROFILE_PATH, DASH_PATH, DRAFT_PATH, `${DRAFT_PATH}/discard`, `${DRAFT_PATH}/activate`, PHOTOS].includes(p) || PHOTO_ID.test(p) || PHOTO_DISCARD.test(p);
   const unexpected = apiPaths.filter((p) => !allowed(p));
-  rec("Browser called only documented backend paths; never GET /api/v1/coach/dashboard (Increment 2)", unexpected.length === 0 && !apiPaths.includes("/api/v1/coach/dashboard"), unexpected.join(", ") || apiPaths.map((p) => p.replace(/photos\/[^/]+/, "photos/{id}")).filter((p, i, a) => a.indexOf(p) === i).join(", "));
+  // Superseded in Increment 3: the profile and dashboard endpoints are now documented paths the pages call.
+  rec("Browser called only documented backend paths (Increment 3 adds the profile and dashboard endpoints; the Increment 2 'never the dashboard' check is superseded)", unexpected.length === 0, unexpected.join(", ") || apiPaths.map((p) => p.replace(/photos\/[^/]+/, "photos/{id}")).filter((p, i, a) => a.indexOf(p) === i).join(", "));
   rec("Web Storage unused in every profile (no draft input in localStorage or sessionStorage)", storageSeen.length > 0 && storageSeen.every((s) => s.ls === 0 && s.ss === 0), storageSeen);
   const inUrls = requests.filter((r) => r.url.includes(PASSWORD) || r.url.includes(encodeURIComponent(PASSWORD))).length;
   const inBodies = requests.filter((r) => r.post.includes(PASSWORD) && apiPath(r) !== "/api/v1/auth/login").length;
@@ -1244,8 +2094,13 @@ try {
     ["J5", j5Photo],
     ["J3", j3Activation],
     ["J6 status view", j6StatusView],
+    ["J6 active and paused", j6ActivePaused],
+    ["J4 profile modal", j4Editor],
+    ["J5 profile path, J9, J10", jActive],
   ];
+  const only = option("only", "VERIFY_ONLY"); // debugging aid: comma-separated journey names to run (a full run leaves it unset)
   for (const [name, fn] of journeys) {
+    if (only && !only.split(",").includes(name)) continue;
     try {
       await fn();
     } catch (e) {
@@ -1253,6 +2108,7 @@ try {
       for (const c of [...conns]) if (c !== browser) await closePage(c).catch(() => {});
     }
   }
+  honestyReport();
   privacyChecks();
 } catch (e) {
   rec("HARNESS ERROR", false, e?.stack || String(e));
