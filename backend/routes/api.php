@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\Coach\CoachStatusController;
 use App\Http\Controllers\Api\V1\Coach\DiscardCoachPhotoController;
 use App\Http\Controllers\Api\V1\Coach\DiscardOnboardingDraftController;
 use App\Http\Controllers\Api\V1\Coach\OnboardingDraftController;
+use App\Http\Controllers\Api\V1\Coach\ParticipationController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -73,6 +74,11 @@ Route::prefix('v1/coach')
         Route::get('profile', [CoachProfileController::class, 'show'])->middleware('throttle:coach-read');
         Route::patch('profile', [CoachProfileController::class, 'update'])->middleware('throttle:coach-write');
         Route::get('dashboard', CoachDashboardController::class)->middleware('throttle:coach-read');
+
+        // Lifecycle actions (contracts §7). The capability is derived from the action method, never from the body.
+        foreach (['pause', 'resume', 'deactivate', 'reactivate'] as $action) {
+            Route::post("participation/{$action}", [ParticipationController::class, $action])->middleware('throttle:coach-lifecycle');
+        }
 
         // Professional photo (contracts §5). {photo} is an opaque ULID resolved by an owner-scoped query, never bound.
         Route::post('photos', [CoachPhotoController::class, 'store'])->middleware('throttle:coach-photo-upload');

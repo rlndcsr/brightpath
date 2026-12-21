@@ -3,8 +3,12 @@
 namespace Database\Seeders\BrowserTest;
 
 use App\Coach\Actions\UpdateCoachProfile;
+use App\Coach\CoachRestrictionService;
 use App\Coach\Photos\CoachPhotoProcessor;
 use App\Coach\Photos\CoachPhotoStore;
+use App\Enums\AccountStatus;
+use App\Enums\CoachActorType;
+use App\Enums\RestrictionReasonCategory;
 use App\Models\CoachOnboardingDraft;
 use App\Models\CoachProfile;
 use App\Models\User;
@@ -19,7 +23,8 @@ use RuntimeException;
  * Runs only through the guarded launcher (`backend/scripts/browser-test-backend.ps1 -Reset`), right after
  * `migrate:fresh` on brightpath_browser_test. It takes no account argument and cannot target any other account, so
  * it is a controlled fixture, not an operational tool (FR-106, TR-028). Increment 2 states, extended with the
- * Increment 3 Active and Paused profiles (T079); Increment 4 adds the restricted states (T088).
+ * Increment 3 Active and Paused profiles (T079) and the Increment 4 restricted, eligibility-lost, account-not-active and
+ * lifecycle fixtures (T088).
  *
  * Every address is on the reserved `browser-test.example` domain. The shared password is a fixture value for these
  * fictional accounts on an isolated local database only; it protects nothing real.
@@ -46,6 +51,18 @@ class CoachStateFixtureSeeder extends Seeder
         'active' => ['bt.active@browser-test.example', 'Ivy', 'Mendoza', true],
         'paused' => ['bt.paused@browser-test.example', 'Jun', 'Bautista', true],
         'editor' => ['bt.editor@browser-test.example', 'Kim', 'Navarro', true],
+        // Increment 4 (T088). Suspended over each underlying status (allowlisted, so the restriction is shown to take
+        // precedence over eligibility); eligibility lost after activation while Paused; account not active; J7
+        // lifecycle walk-through, stale Pause and a Deactivated Coach without eligibility; J2(d)/J4(d) revocation.
+        'suspactive' => ['bt.suspactive@browser-test.example', 'Lea', 'Aquino', true],
+        'susppaused' => ['bt.susppaused@browser-test.example', 'Mon', 'Castillo', true],
+        'suspdeact' => ['bt.suspdeact@browser-test.example', 'Nia', 'Villanueva', true],
+        'inelpaused' => ['bt.inelpaused@browser-test.example', 'Oscar', 'Domingo', false],
+        'inactive' => ['bt.inactive@browser-test.example', 'Pia', 'Salazar', true],
+        'lifecycle' => ['bt.lifecycle@browser-test.example', 'Quin', 'Morales', true],
+        'stale' => ['bt.stale@browser-test.example', 'Rosa', 'Pascual', true],
+        'deactnl' => ['bt.deactnl@browser-test.example', 'Sam', 'Ocampo', false],
+        'revoke' => ['bt.revoke@browser-test.example', 'Tess', 'Marquez', true],
     ];
 
     public function run(): void
@@ -105,6 +122,30 @@ class CoachStateFixtureSeeder extends Seeder
         CoachProfile::factory()->for($users['editor'])->create([
             'headline' => 'Algebra and geometry coach',
             'introduction' => 'I help learners build strong algebra and geometry foundations with clear, worked steps.',
+        ]);
+
+        // Increment 4 (T088). Restrictions go through CoachRestrictionService only (actor: system fixture), so the
+        // underlying participation status is preserved under the overlay and the records are real.
+        $restrictions = app(CoachRestrictionService::class);
+        foreach (['suspactive' => null, 'susppaused' => 'paused', 'suspdeact' => 'deactivated'] as $key => $underlying) {
+            $factory = CoachProfile::factory()->for($users[$key]);
+            $factory = match ($underlying) {
+                'paused' => $factory->paused(),
+                'deactivated' => $factory->deactivated(),
+                default => $factory,
+            };
+            $restrictions->apply($factory->create(), RestrictionReasonCategory::Policy, CoachActorType::System);
+        }
+
+        CoachProfile::factory()->for($users['inelpaused'])->paused()->create();
+        CoachProfile::factory()->for($users['inactive'])->create();
+        $users['inactive']->forceFill(['status' => AccountStatus::Suspended->value])->save();
+        CoachProfile::factory()->for($users['lifecycle'])->create();
+        CoachProfile::factory()->for($users['stale'])->create();
+        CoachProfile::factory()->for($users['deactnl'])->deactivated()->create();
+        CoachProfile::factory()->for($users['revoke'])->create([
+            'headline' => 'Chemistry and biology coach',
+            'introduction' => 'I help senior high learners connect chemistry and biology ideas through everyday examples.',
         ]);
 
         $this->command?->info('Browser-test fixtures seeded: '.count(self::ACCOUNTS).' fictional accounts.');

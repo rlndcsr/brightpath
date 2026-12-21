@@ -37,7 +37,7 @@ class RouteInventoryTest extends TestCase
         ], $routes);
     }
 
-    /** Feature 002: the Coach routes registered so far (contracts §10; 16 when Feature 002 is complete). */
+    /** Feature 002: the 16 Coach routes (contracts §10). */
     private const COACH_ROUTES = [
         'GET api/v1/coach',
         // Increment 2 (contracts §2, §3, §5).
@@ -49,10 +49,15 @@ class RouteInventoryTest extends TestCase
         'POST api/v1/coach/photos',
         'GET api/v1/coach/photos/{photo}',
         'POST api/v1/coach/photos/{photo}/discard',
-        // Increment 3 (contracts §4, §6). The lifecycle routes (§7) arrive in Increment 4.
+        // Increment 3 (contracts §4, §6).
         'GET api/v1/coach/profile',
         'PATCH api/v1/coach/profile',
         'GET api/v1/coach/dashboard',
+        // Increment 4 (contracts §7).
+        'POST api/v1/coach/participation/pause',
+        'POST api/v1/coach/participation/resume',
+        'POST api/v1/coach/participation/deactivate',
+        'POST api/v1/coach/participation/reactivate',
     ];
 
     /**

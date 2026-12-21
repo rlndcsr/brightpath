@@ -21,13 +21,19 @@
 // on a second profile), bt.none2 (J2, J8 after Sign Out), bt.photo (J5 onboarding path), bt.ready (J3 activation and
 // the Increment 3 part, J8 session expiry), bt.notlisted (J3 denial), bt.deactivated and bt.ineligible (J6, now
 // redirected to /coach/profile), bt.active (J6 active, J5 profile path, J9, J10), bt.paused (J6 paused, J9) and
-// bt.editor (J4 profile modal, including the simulated edit-permission revocation).
+// bt.editor (J4 profile modal, including the simulated edit-permission revocation). Increment 4 (T088): bt.suspactive,
+// bt.susppaused and bt.suspdeact (J6 Suspended over Active, Paused and Deactivated), bt.inelpaused (J6 ineligible over
+// Paused), bt.inactive (J6 account not active: sign-in refused), bt.lifecycle (J7 walk-through: Pause, Resume,
+// Deactivate, Reactivate, each cancelled first, and J10 for the lifecycle panel), bt.stale (J7 stale Pause from a second
+// tab), bt.deactnl (J7 Deactivated without eligibility) and bt.revoke (J2(d) and J4(d): a real Coach-state change and a
+// real loss of edit permission, a 403 from the backend).
 //
 // Journeys: HTTP, J8 (guests, signed out, session expiry), J1, J2, J3 (Increment 2 part and Increment 3 part, SC-001),
-// J4 (profile modal; T079), J5 (onboarding path and profile path), J6 (every entry state delivered so far), J9
-// (honesty scans of every Coach page and form), J10 (320 to 1440 px, keyboard-only editor). J7 is Increment 4.
+// J4 (profile modal; T079), J5 (onboarding path and profile path), J6 (every FR-073 entry state; T088), J7 (lifecycle:
+// confirm, cancel, denied, stale; T088), J2(d) and J4(d) real revocation (T088), J9 (honesty scans of every Coach page and
+// form), J10 (320 to 1440 px, keyboard-only editor, lifecycle panel and confirmation).
 //
-// Simulated server responses: no route or fixture can revoke edit permission during Increment 3, so J4 uses CDP Fetch
+// Simulated server responses: Increment 3 had no route that could revoke edit permission, so J4 uses CDP Fetch
 // interception of the browser's own requests (a 403 on PATCH /api/v1/coach/profile; a rewritten GET /api/v1/coach with
 // capabilities.edit_profile false) to exercise the editor's revocation path. Each such record says "simulated server
 // response"; the interception is removed afterwards. Real server enforcement is covered by PHPUnit.
@@ -91,6 +97,16 @@ const INELIGIBLE = acct("ineligible", "Hana", "Flores");
 const ACTIVE = acct("active", "Ivy", "Mendoza");
 const PAUSED = acct("paused", "Jun", "Bautista");
 const EDITOR = acct("editor", "Kim", "Navarro");
+// Increment 4 (T088).
+const SUSPACTIVE = acct("suspactive", "Lea", "Aquino");
+const SUSPPAUSED = acct("susppaused", "Mon", "Castillo");
+const SUSPDEACT = acct("suspdeact", "Nia", "Villanueva");
+const INELPAUSED = acct("inelpaused", "Oscar", "Domingo");
+const INACTIVE = acct("inactive", "Pia", "Salazar");
+const LIFECYCLE = acct("lifecycle", "Quin", "Morales");
+const STALE = acct("stale", "Rosa", "Pascual");
+const DEACTNL = acct("deactnl", "Sam", "Ocampo");
+const REVOKE = acct("revoke", "Tess", "Marquez");
 
 // UI facts (contracts/ui-routes.md §2 to §4; components/coach/*).
 const T = {
@@ -1206,7 +1222,7 @@ async function j2Unsaved() {
   const ws = await watchUntil(introShown, 10_000);
   const notice = (await statusTexts()).join(" | ");
   rec("J2d(3) Coach state change (draft discarded in another tab): the next save → introduction with the notice, no dialog, unsaved input not shown", rd?.status === 200 && ws.ok && !ws.dialogSeen && notice.includes(T.discardedElsewhere) && !(await bodyHas(U7)), { discard: rd?.status, ...ws, notice });
-  notRun.push("J2d account deactivated mid-session: Feature 001 has no deactivation action and no Increment 2 fixture deactivates an account during a session");
+  notRun.push("J2d account deactivated mid-session (Feature 001 account status): no endpoint or fixture changes an account's status during a session; the Coach-state change cases are covered by J2d(3) and J2d(4 real), and a non-active account is refused at sign-in in J6 (account not active)");
   await storageCheck("none2");
   await closePage(main);
 }
@@ -1417,7 +1433,7 @@ async function j6StatusView() {
   const statusRead = () =>
     ev(`(() => { const m = document.querySelector('main'); const rows = {}; for (const dt of m.querySelectorAll('#coach-status-heading ~ dl dt')) rows[dt.textContent.trim()] = dt.nextElementSibling?.textContent.trim(); const panel = document.querySelector('#coach-status-heading')?.closest('section'); return { path: location.pathname, h1: m.querySelector('h1')?.textContent.trim(), panelH: document.querySelector('#coach-status-heading')?.tagName, panelText: panel?.innerText ?? '', rows, text: m.innerText, buttons: [...m.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.textContent.trim()) }; })()`);
   for (const [account, label, expectText, statusRow] of [
-    [DEACTIVATED, "deactivated", "Your Coach participation is deactivated.", "Deactivated"],
+    [DEACTIVATED, "deactivated", "Your Coach profile is deactivated.", "Deactivated"],
     [INELIGIBLE, "ineligible", T.unavailable, null],
   ]) {
     focusPage(await newPage(label));
@@ -1439,6 +1455,10 @@ async function j6StatusView() {
       !v.buttons.includes("Edit profile") &&
       !/suspend|restrict/i.test(v.panelText);
     rec(`J6e ${label}: Home card Go to Coach workspace → /coach/profile (superseded: no interim status view), read-only: Your Coach status (${statusRow ?? "unavailable"}) panel, no Edit profile button, no restriction details`, ok, { card, side, path: v.path, rows: v.rows, panel: v.panelText.slice(0, 160), buttons: v.buttons });
+    const lc = label === "ineligible"
+      ? v.buttons.includes("Pause participation") && v.buttons.includes("Deactivate Coach profile") && !v.buttons.includes("Resume participation") && !v.buttons.includes("Reactivate Coach profile")
+      : !v.buttons.includes("Pause participation") && !v.buttons.includes("Resume participation") && !v.buttons.includes("Deactivate Coach profile") && (v.buttons.includes("Reactivate Coach profile") !== v.panelText.includes("Reactivation isn't available for your account right now."));
+    rec(`J6e2 ${label}: offered lifecycle actions match the state (${label === "ineligible" ? "Pause and Deactivate, no Resume or Reactivate" : "no Pause, Resume or Deactivate; Reactivate offered, or the not-available note shown, never both"})`, lc, { buttons: v.buttons });
     await go("/coach/dashboard");
     const dashRedirect = await waitFor(profReady, 20_000);
     await go("/coach/onboarding");
@@ -1836,6 +1856,344 @@ async function j6ActivePaused() {
   }
 }
 
+// ---------------------------------------------------------------- Increment 4 (T088): J6 all states, J7, J2(d) and J4(d) real
+
+const PARTICIPATION = /^\/api\/v1\/coach\/participation\/(pause|resume|deactivate|reactivate)$/;
+const partPath = (action) => `/api/v1/coach/participation/${action}`;
+const STATUS_CHANGED = "Your Coach status changed. Review it and try again.";
+const GENERIC_RESTRICTED = "Your Coach participation is restricted. Some Coach features are unavailable.";
+const NO_CHANGES = "No participation changes are available right now.";
+const NO_REACTIVATION = "Reactivation isn't available for your account right now.";
+const LIFECYCLE_LABELS = ["Pause participation", "Resume participation", "Deactivate Coach profile", "Reactivate Coach profile"];
+/** The lifecycle buttons on the page (not the confirmation dialog's own buttons). */
+const OPENER = "#lifecycle button:not(dialog *)";
+const lcReady = `location.pathname === '/coach/profile' && document.querySelector('main h1')?.textContent.trim() === 'My Coach Profile' && !!document.getElementById('coach-status-heading') && !document.querySelector('main [aria-busy=true]')`;
+const lcStatusIs = (status) => `document.querySelector('#coach-status-heading ~ dl dd')?.textContent.trim() === ${J(status)}`;
+const lcAnnounced = (text) => `[...document.querySelectorAll('[role=status]')].some(x => x.textContent.trim() === ${J(text)})`;
+const openLifecycle = async () => {
+  await go("/coach/profile");
+  return waitFor(lcReady, 20_000);
+};
+/** What the status panel and its lifecycle section show right now. */
+const lcRead = () =>
+  ev(`(() => { const sec = document.getElementById('lifecycle'); const dd = sec?.querySelector('#coach-status-heading ~ dl dd'); return { path: location.pathname, status: dd?.textContent.trim() ?? null, panel: sec?.innerText ?? '', lifecycleHeading: [...(sec?.querySelectorAll('h3') ?? [])].map(h => h.textContent.trim()), buttons: [...(sec?.querySelectorAll('button') ?? [])].filter(b => b.offsetParent && !b.closest('dialog')).map(b => b.textContent.trim()), edit: [...document.querySelectorAll('main button')].some(b => b.textContent.trim() === 'Edit profile'), main: document.querySelector('main')?.innerText ?? '', mainHtml: document.querySelector('main')?.innerHTML ?? '' }; })()`);
+/** An authenticated GET from the signed-in page (same session as the user; response bodies for the SC-016 check). */
+const apiBody = (p) =>
+  ev(`(async () => { const r = await fetch(${J(API + p)}, { credentials: 'include', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }); return { status: r.status, text: await r.text() }; })()`);
+
+// Confidential Suspended-interface text (SC-016, FR-090): no reason category, no actor, no dates, no underlying status.
+const CONF_WORDS = /\b(policy|safety|security|fraud|reasons?|administrators?|admin|moderat\w*|violations?|investigat\w*|audit)\b/i;
+const DATE_TEXT = /\b(19|20)\d{2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2}\b/i;
+const STATUS_WORDS = /\b(paused|deactivated|active)\b/i;
+const CONF_JSON = /status_revision|restricted_at|reason|actor|audit|underlying|category|"event/i;
+
+/** J6 (T088): suspended ×3, ineligible over Paused, and an account that is not active. */
+async function j6Restricted() {
+  const readLifecycle = async () => (await waitFor(lcReady, 20_000), await sleep(500), lcRead());
+
+  for (const [account, label, underlying] of [
+    [SUSPACTIVE, "suspended over Active", "active"],
+    [SUSPPAUSED, "suspended over Paused", "paused"],
+    [SUSPDEACT, "suspended over Deactivated", "deactivated"],
+  ]) {
+    await sub(`J6 ${label}`, async () => {
+      focusPage(await newPage(`susp-${underlying}`));
+      await signIn(account);
+      const card = await homeCard();
+      const side = await sidebarLinks();
+      await clickText("section[aria-labelledby=coach-heading] a", "Go to Coach workspace");
+      const v = await readLifecycle();
+      await scanHonesty(`profile (${label})`, { metrics: true });
+      const noLifecycle = v.lifecycleHeading.length === 0 && v.buttons.length === 0 && LIFECYCLE_LABELS.every((t) => !v.main.includes(t)) && !v.panel.includes("Coach participation\n");
+      rec(`J6l ${label}: Home card → /coach/profile; status panel shows Status Suspended, the generic explanation and the unavailable capabilities; no Edit profile, no lifecycle section or action`, card === "Go to Coach workspace" && !side.some((s) => s.startsWith("Become a Coach")) && v.path === "/coach/profile" && v.status === "Suspended" && v.panel.includes(GENERIC_RESTRICTED) && v.panel.includes("Currently unavailable") && v.panel.includes("Editing your Coach profile") && v.panel.includes("Changing your professional photo") && v.panel.includes("The Coach Dashboard") && !v.edit && noLifecycle, { card, side, status: v.status, buttons: v.buttons, headings: v.lifecycleHeading, edit: v.edit, panel: v.panel.slice(0, 260) });
+      // Confidential text (SC-016, TR-029): nothing beyond the allowlist, on screen, in the markup, or in the API bodies.
+      const shown = v.main.replace(GENERIC_RESTRICTED, "");
+      const leaks = [CONF_WORDS, DATE_TEXT, STATUS_WORDS].map((re) => shown.match(re)?.[0] ?? null).filter(Boolean);
+      rec(`J6m ${label}: no confidential text in the Suspended interface (no reason category, actor, date, underlying status or revision; SC-016)`, leaks.length === 0 && !/status_revision|revision/i.test(v.mainHtml), { leaks });
+      const apis = [];
+      for (const p of [STATUS_PATH, PROFILE_PATH]) {
+        const r = await apiBody(p);
+        let d = {};
+        try {
+          const j = JSON.parse(r.text);
+          d = j.data ?? j;
+        } catch {
+          // reported below
+        }
+        const caps = Object.entries(d.capabilities ?? {});
+        apis.push({
+          path: p,
+          status: r.status,
+          jsonLeak: r.text.match(CONF_JSON)?.[0] ?? null,
+          wordLeak: r.text.replace(GENERIC_RESTRICTED, "").match(CONF_WORDS)?.[0] ?? null,
+          dateLeak: r.text.replace(GENERIC_RESTRICTED, "").match(DATE_TEXT)?.[0] ?? null,
+          statusLeak: r.text.match(/"(active|paused|deactivated)"/i)?.[0] ?? null,
+          revision: "status_revision" in d,
+          suspended: p === STATUS_PATH ? d.state === "suspended" && d.lifecycle_status === "suspended" : true,
+          capsOk: p === STATUS_PATH ? caps.length > 0 && caps.every(([k, val]) => (k === "view_profile" ? val === true : val === false)) : true,
+        });
+      }
+      rec(`J6n ${label}: GET /api/v1/coach and GET /api/v1/coach/profile contain only the Suspended allowlist (no revision, reason, actor, date or underlying status; every capability but view_profile false)`, apis.every((a) => a.status === 200 && !a.jsonLeak && !a.wordLeak && !a.dateLeak && !a.statusLeak && !a.revision && a.suspended && a.capsOk), apis);
+      if (underlying === "active") {
+        await viewport(320, 700);
+        const w = await ev(`({ doc: document.documentElement.scrollWidth - window.innerWidth, body: document.body.scrollWidth - window.innerWidth })`);
+        await viewport(1440, 900);
+        rec("J10 320 px: no horizontal overflow on the Suspended status page", w.doc <= 0 && w.body <= 0, w);
+      }
+      await go("/coach/dashboard");
+      const dashRedirect = await waitFor(lcReady, 20_000);
+      await go("/coach/onboarding");
+      const onbRedirect = await waitFor(lcReady, 20_000);
+      await clickText('nav[aria-label="Switch workspace"] a', "Learner");
+      const home = await waitFor(homeReady, 10_000);
+      rec(`J6o ${label}: /coach/dashboard and /coach/onboarding → /coach/profile; the Learner switcher → /home`, dashRedirect && onbRedirect && home, { dashRedirect, onbRedirect, home });
+      await storageCheck(`susp-${underlying}`);
+      await closePage(cur);
+    });
+  }
+
+  await sub("J6 ineligible over Paused", async () => {
+    focusPage(await newPage("inelpaused"));
+    await signIn(INELPAUSED);
+    const card = await homeCard();
+    await clickText("section[aria-labelledby=coach-heading] a", "Go to Coach workspace");
+    const v = await readLifecycle();
+    await scanHonesty("profile (ineligible, persisted Paused)", { metrics: true });
+    rec("J6p ineligible over Paused: 'Coach features are currently unavailable.' with no Status line and no claim of paused, deactivated or suspended; Deactivate offered; Pause, Resume and Reactivate not offered; no Edit profile (FR-087)", card === "Go to Coach workspace" && v.path === "/coach/profile" && v.panel.includes(T.unavailable) && v.status === null && !/paused|deactivated|suspend|restrict/i.test(v.panel) && J(v.buttons) === J(["Deactivate Coach profile"]) && !v.edit, { card, status: v.status, buttons: v.buttons, panel: v.panel.slice(0, 200) });
+    await go("/coach/dashboard");
+    const dashRedirect = await waitFor(lcReady, 20_000);
+    await go("/coach/onboarding");
+    const onbRedirect = await waitFor(lcReady, 20_000);
+    rec("J6q ineligible over Paused: /coach/dashboard and /coach/onboarding → /coach/profile", dashRedirect && onbRedirect, { dashRedirect, onbRedirect });
+    await storageCheck("inelpaused");
+    await closePage(cur);
+  });
+
+  await sub("J6 account not active", async () => {
+    focusPage(await newPage("inactive"));
+    await go("/login");
+    await waitFor(`!!document.querySelector('form button[type=submit]') && !document.querySelector('form button[type=submit]').disabled`);
+    await fill("Email address", INACTIVE.email);
+    await fill("Password", PASSWORD);
+    await slot("login", 25);
+    const since = Date.now();
+    await click("form button[type=submit]");
+    const noticeRe = "/can't be used|incorrect|couldn't|not be used/i";
+    await waitFor(`location.pathname !== '/login' || ${noticeRe}.test(document.body.innerText)`, 15_000);
+    await sleep(500);
+    const o = await ev(`({ path: location.pathname, notice: document.body.innerText.split('\\n').map(l => l.trim()).find(l => ${noticeRe}.test(l)) ?? null, home: ${homeReady} })`);
+    const coachCalls = apiReq(STATUS_PATH, since, "GET").concat(apiReq(PROFILE_PATH, since, "GET")).map((r) => r.status);
+    info("J6r account not active: the sign-in outcome observed for an account with status suspended (Feature 001 handling)", o);
+    await go("/coach/profile");
+    const guest = await watchUntil(`location.pathname === '/login'`, 15_000);
+    const painted = await ev(coachPainted);
+    rec("J6r account not active (an Active Coach profile under a suspended account): sign-in is refused with the account-not-usable message, the user stays on /login, no Coach information is requested or reachable (/coach/profile → /login)", o.path === "/login" && !o.home && !!o.notice && coachCalls.length === 0 && guest.ok && !painted, { ...o, coachCalls, guest: guest.ok, painted });
+    await storageCheck("inactive");
+    await closePage(cur);
+  });
+}
+
+/** J7 lifecycle (T088): every permitted transition cancelled then confirmed, denied transitions, stale Pause; J10 panel. */
+async function j7Lifecycle() {
+  await sub("J7 walk-through (bt.lifecycle)", async () => {
+    const A = focusPage(await newPage("lifecycle"));
+    await signIn(LIFECYCLE);
+    await openLifecycle();
+    await waitFor(profReady, 20_000);
+    const facts0 = await profFacts();
+    const start = await lcRead();
+    rec("J7a Active: Status Active; Pause participation and Deactivate Coach profile offered; Resume and Reactivate not offered; Edit profile available", start.status === "Active" && J(start.buttons) === J(["Pause participation", "Deactivate Coach profile"]) && start.edit && start.lifecycleHeading.includes("Coach participation"), { status: start.status, buttons: start.buttons, edit: start.edit });
+    await scanHonesty("profile (lifecycle, Active)", { metrics: true });
+
+    // J10 (320 and 1440 px): the lifecycle panel and a confirmation dialog.
+    await sub("J10 lifecycle responsive", async () => {
+      for (const width of [320, 1440]) {
+        await viewport(width, width < 768 ? 700 : 900);
+        await sleep(300);
+        const page = await ev(`({ doc: document.documentElement.scrollWidth - window.innerWidth, body: document.body.scrollWidth - window.innerWidth })`);
+        await clickText(OPENER, "Pause participation");
+        await dialogOpen();
+        await sleep(300);
+        const d = await ev(`(() => { const d = document.querySelector('dialog[open]'); const r = d.getBoundingClientRect(); const bs = [...d.querySelectorAll('button')].map(b => b.getBoundingClientRect()); return { overflowX: d.scrollWidth - d.clientWidth, insideX: r.left >= 0 && r.right <= window.innerWidth, buttonsInside: bs.every(b => b.left >= 0 && b.right <= window.innerWidth), w: Math.round(r.width), h: Math.round(r.height), vh: window.innerHeight, focus: document.activeElement?.textContent.trim() }; })()`);
+        await clickText("dialog[open] button", "Cancel");
+        await dialogClosed();
+        rec(`J10 ${width} px: no horizontal overflow on the status panel with its lifecycle actions; the confirmation dialog fits the viewport with its buttons reachable and focus on Cancel`, page.doc <= 0 && page.body <= 0 && d.overflowX <= 0 && d.insideX && d.buttonsInside && d.focus === "Cancel", { page, dialog: d });
+      }
+      await viewport(1440, 900);
+    });
+
+    // Escape on a confirmation cancels it.
+    {
+      const since = Date.now();
+      await clickText(OPENER, "Pause participation");
+      await dialogOpen();
+      await scanHonesty("lifecycle confirmation (Pause)");
+      await key("Escape");
+      const closed = await dialogClosed(3000);
+      await sleep(250);
+      const s = await lcRead();
+      rec("J7b Escape on the Pause confirmation cancels it: the dialog closes, no request is sent, the status is unchanged", closed && apiReq(PARTICIPATION, since, "POST").length === 0 && s.status === "Active", { closed, status: s.status });
+    }
+
+    const steps = [
+      { action: "pause", label: "Pause participation", title: "Pause your Coach participation?", confirm: "Pause participation", message: "Coach participation paused.", status: "Paused", buttons: ["Resume participation", "Deactivate Coach profile"], edit: null, revision: true },
+      { action: "resume", label: "Resume participation", title: "Resume your Coach participation?", confirm: "Resume participation", message: "Coach participation resumed.", status: "Active", buttons: ["Pause participation", "Deactivate Coach profile"], edit: true, revision: true },
+      { action: "deactivate", label: "Deactivate Coach profile", title: "Deactivate your Coach profile?", confirm: "Deactivate profile", message: "Coach profile deactivated.", status: "Deactivated", buttons: ["Reactivate Coach profile"], edit: false, revision: false },
+      { action: "reactivate", label: "Reactivate Coach profile", title: "Reactivate your Coach profile?", confirm: "Reactivate profile", message: "Coach profile reactivated.", status: "Active", buttons: ["Pause participation", "Deactivate Coach profile"], edit: true, revision: true },
+    ];
+    let n = 0;
+    for (const s of steps) {
+      n += 1;
+      const before = await lcRead();
+      // Cancel first: nothing is sent and nothing changes.
+      let since = Date.now();
+      await clickText(OPENER, s.label);
+      const opened = await dialogOpen();
+      const d = await dialogInfo();
+      await clickText("dialog[open] button", "Cancel");
+      const closed = await dialogClosed();
+      await sleep(250);
+      const afterCancel = await lcRead();
+      rec(`J7c${n} ${s.action}: the confirmation '${s.title}' opens (labelled, described, focus on Cancel); Cancel closes it, sends no request and leaves the status and offered actions unchanged`, opened && d.title === s.title && d.described && d.focus === "Cancel" && d.buttons.includes("Cancel") && d.buttons.includes(s.confirm) && closed && apiReq(PARTICIPATION, since, "POST").length === 0 && afterCancel.status === before.status && J(afterCancel.buttons) === J(before.buttons), { dialog: d, closed, before: before.status, after: afterCancel.status, buttons: afterCancel.buttons, focus: await focusInfo() });
+      // Confirm.
+      since = Date.now();
+      await clickText(OPENER, s.label);
+      await dialogOpen();
+      await clickText("dialog[open] button", s.confirm);
+      const r = await waitFinal(partPath(s.action), since, "POST");
+      const changed = await waitFor(lcStatusIs(s.status), 8000);
+      const gone = await dialogClosed(5000);
+      const announced = await waitFor(lcAnnounced(s.message), 5000);
+      let body = null;
+      try {
+        body = JSON.parse(r?.post || "{}");
+      } catch {
+        // reported below
+      }
+      const bodyOk = body && (s.revision ? J(Object.keys(body)) === '["status_revision"]' && typeof body.status_revision === "number" : Object.keys(body).length === 0);
+      await sleep(300);
+      // Edit profile depends on the profile reload that follows the state change (GET /coach/profile): wait for it.
+      if (s.edit !== null) {
+        await waitFor(`[...document.querySelectorAll('main button')].some(b => b.textContent.trim() === 'Edit profile') === ${s.edit}`, 8000);
+      }
+      const after = await lcRead();
+      const editOk = s.edit === null ? true : after.edit === s.edit;
+      if (s.edit === null) info("J7 paused: whether Edit profile is shown to a Paused Coach after Pause (capabilities.edit_profile)", { edit: after.edit });
+      rec(`J7d${n} ${s.action}: Confirm → POST ${partPath(s.action)} → 200 (${s.revision ? "status_revision only" : "empty body"}, sent once); the dialog closes; Status ${s.status}; '${s.message}' announced (role=status); offered actions: ${s.buttons.join(", ")}${s.edit === false ? "; Edit profile gone" : ""}`, r?.status === 200 && apiReq(PARTICIPATION, since, "POST").length === 1 && bodyOk && changed && gone && announced && J(after.buttons) === J(s.buttons) && editOk, { status: r?.status, body: r?.post, changed, gone, announced, buttons: after.buttons, edit: after.edit, notes: await noteTexts(), focus: await focusInfo() });
+      if (s.action === "deactivate") {
+        await go("/coach/dashboard");
+        const dash = await waitFor(lcReady, 20_000);
+        const deactState = await lcRead();
+        rec("J7e Deactivated: /coach/dashboard → /coach/profile (read-only); the profile and its status remain visible", dash && deactState.status === "Deactivated" && !deactState.edit, { dash, status: deactState.status, edit: deactState.edit });
+      }
+    }
+    await reload();
+    await waitFor(profReady, 20_000);
+    const facts1 = await profFacts();
+    const end = await lcRead();
+    rec("J7f after Reactivate and a reload the status is Active and the same profile data is shown (reactivation reuses the profile, no onboarding)", end.status === "Active" && J(facts1) === J(facts0) && Object.keys(facts0).length > 0, { status: end.status, same: J(facts1) === J(facts0), keys: Object.keys(facts0).length });
+    await storageCheck("lifecycle");
+    await closePage(A);
+  });
+
+  await sub("J7 stale Pause (bt.stale)", async () => {
+    const A = focusPage(await newPage("stale-a"));
+    await signIn(STALE);
+    await openLifecycle();
+    const B = focusPage(await newPage("stale-b", A.contextId));
+    await openLifecycle();
+    const bBefore = await lcRead();
+    focusPage(A);
+    let since = Date.now();
+    await clickText(OPENER, "Pause participation");
+    await dialogOpen();
+    await clickText("dialog[open] button", "Pause participation");
+    const ra = await waitFinal(partPath("pause"), since, "POST");
+    const aPaused = await waitFor(lcStatusIs("Paused"), 8000);
+    focusPage(B);
+    const stillOffered = (await lcRead()).buttons.includes("Pause participation") && (await lcRead()).status === "Active";
+    since = Date.now();
+    await clickText(OPENER, "Pause participation");
+    await dialogOpen();
+    await clickText("dialog[open] button", "Pause participation");
+    const rb = await waitFinal(partPath("pause"), since, "POST");
+    const changed = await waitFor(lcStatusIs("Paused"), 8000);
+    const announced = await waitFor(lcAnnounced(STATUS_CHANGED), 5000);
+    await dialogClosed(5000);
+    await sleep(500);
+    const bAfter = await lcRead();
+    rec("J7g stale Pause from a second tab: tab A pauses (200); tab B, still showing Pause, confirms → 409 (sent once), 'Your Coach status changed. Review it and try again.' is announced, and tab B then shows Paused with Resume and Deactivate offered", bBefore.status === "Active" && ra?.status === 200 && aPaused && stillOffered && rb?.status === 409 && apiReq(partPath("pause"), since, "POST").length === 1 && announced && changed && J(bAfter.buttons) === J(["Resume participation", "Deactivate Coach profile"]) && !(await ev(`!!document.querySelector('dialog[open]')`)), { before: bBefore.status, a: ra?.status, aPaused, stillOffered, b: rb?.status, announced, changed, buttons: bAfter.buttons, notes: await noteTexts() });
+    await storageCheck("stale-b");
+    await closePage(B);
+    focusPage(A);
+    await storageCheck("stale-a");
+    await closePage(A);
+  });
+
+  await sub("J7 Deactivated without eligibility (bt.deactnl)", async () => {
+    const A = focusPage(await newPage("deactnl"));
+    const since = Date.now();
+    await signIn(DEACTNL);
+    await openLifecycle();
+    await waitFor(profReady, 20_000);
+    await sleep(400);
+    const v = await lcRead();
+    await scanHonesty("profile (deactivated, no eligibility)", { metrics: true });
+    rec("J7h Deactivated and not eligible: Status Deactivated; Reactivate not offered (no lifecycle action at all); 'Reactivation isn't available for your account right now.' and 'No participation changes are available right now.' shown; read-only; no request possible", v.status === "Deactivated" && v.buttons.length === 0 && v.panel.includes(NO_REACTIVATION) && v.panel.includes(NO_CHANGES) && !v.edit && apiReq(PARTICIPATION, since, "POST").length === 0, { status: v.status, buttons: v.buttons, edit: v.edit, panel: v.panel.slice(0, 300) });
+    await storageCheck("deactnl");
+    await closePage(A);
+  });
+}
+
+/** J2(d) and J4(d) (T088): a real Coach-state change from a second tab removes edit permission during unsaved editing. */
+async function jRevocation() {
+  const A = focusPage(await newPage("revoke"));
+  await signIn(REVOKE);
+  await openProfile();
+  const H0 = (await profFacts())["Professional headline"];
+  const U = `Unsaved real revocation ${RUN}`;
+  await openEditor();
+  await setText("co-headline", U);
+
+  // Tab B (same browser profile) deactivates the Coach profile through the lifecycle UI.
+  const B = focusPage(await newPage("revoke-b", A.contextId));
+  await openLifecycle();
+  await waitFor(profReady, 20_000);
+  const sb = Date.now();
+  await clickText(OPENER, "Deactivate Coach profile");
+  await dialogOpen();
+  await clickText("dialog[open] button", "Deactivate profile");
+  const rd = await waitFinal(partPath("deactivate"), sb, "POST");
+  const deact = await waitFor(lcStatusIs("Deactivated"), 8000);
+  await closePage(B);
+  focusPage(A);
+
+  const stillOpen = await ev(editorUp);
+  const since = Date.now();
+  await editorButton("Save changes");
+  const w = await watchUntil(noDialog, 12_000, anyConfirm);
+  const r = await waitFinal(PROFILE_PATH, since, "PATCH");
+  const noticeShown = await waitFor(`[...document.querySelectorAll('[role=status]')].some(s => s.textContent.trim() === ${J(REVOKED)})`, 5000);
+  await sleep(600);
+  const notice = await noteTexts();
+  const refreshed = await waitFor(`${lcStatusIs("Deactivated")} && ![...document.querySelectorAll('main button')].some(b => b.textContent.trim() === 'Edit profile')`, 8000);
+  const v = await lcRead();
+  const text = await ev(`document.body.innerText`);
+  rec("J4d real revocation (a 403 from the backend): the Coach profile is deactivated in another tab (200); the next Save here → 403 → the editor closes with no unsaved-changes confirmation and 'Your changes couldn't be saved.' is shown", rd?.status === 200 && deact && stillOpen && r?.status === 403 && w.ok && !w.dialogSeen && noticeShown && notice.includes(REVOKED), { deactivate: rd?.status, stillOpen, patch: r?.status, closed: w.ok, confirmSeen: w.dialogSeen, notice });
+  rec("J4d real revocation: afterwards the unsaved input is not shown anywhere, no restriction details or server message are shown, the page is the read-only Deactivated mode (Status Deactivated, no Edit profile button, no editor open), and the saved headline is unchanged", refreshed && !text.includes(U) && !text.includes(SIM_403) && !/restrict|suspend|violation/i.test(text) && v.status === "Deactivated" && !v.edit && !(await ev(editorUp)) && (await profFacts())["Professional headline"] === H0, { refreshed, status: v.status, edit: v.edit, headline: (await profFacts())["Professional headline"], h0: H0 });
+  // J2(d): the same Coach-state change with the navigation guard: the dirty registration is cleared, so leaving is silent.
+  const left = await (async () => {
+    await clickText('nav[aria-label="Switch workspace"] a', "Learner");
+    return watchUntil(homeReady, 10_000, anyConfirm);
+  })();
+  rec("J2d(4 real) Coach state change (deactivated in another tab) with unsaved input: no unsaved-changes dialog at any point, the unsaved input is not retained, and application navigation then leaves without a dialog (dirty state cleared)", left.ok && !left.dialogSeen && !(await bodyHas(U)), left);
+  await openLifecycle();
+  await waitFor(profReady, 20_000);
+  rec("J4d real revocation: after navigating back and reloading, the backend's saved headline is unchanged, the unsaved text is shown nowhere, and Edit profile stays absent", !(await bodyHas(U)) && !(await hasEdit()) && (await profFacts())["Professional headline"] === H0, { headline: (await profFacts())["Professional headline"] });
+  await storageCheck("revoke");
+  await closePage(A);
+}
+
 /** J5 photo (profile path, ui-routes §6.2), J9 scans of the profile page and editor, J10 responsive and keyboard; bt.active. */
 async function jActive() {
   const A = focusPage(await newPage("active"));
@@ -2053,7 +2411,7 @@ async function jActive() {
 function privacyChecks() {
   const apiPaths = [...new Set(requests.filter((r) => r.url.startsWith(API)).map(apiPath))];
   const allowed = (p) =>
-    ["/sanctum/csrf-cookie", "/api/v1/auth/me", "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/profile", "/api/v1/coach", PROFILE_PATH, DASH_PATH, DRAFT_PATH, `${DRAFT_PATH}/discard`, `${DRAFT_PATH}/activate`, PHOTOS].includes(p) || PHOTO_ID.test(p) || PHOTO_DISCARD.test(p);
+    ["/sanctum/csrf-cookie", "/api/v1/auth/me", "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/profile", "/api/v1/coach", PROFILE_PATH, DASH_PATH, DRAFT_PATH, `${DRAFT_PATH}/discard`, `${DRAFT_PATH}/activate`, PHOTOS].includes(p) || PHOTO_ID.test(p) || PHOTO_DISCARD.test(p) || PARTICIPATION.test(p);
   const unexpected = apiPaths.filter((p) => !allowed(p));
   // Superseded in Increment 3: the profile and dashboard endpoints are now documented paths the pages call.
   rec("Browser called only documented backend paths (Increment 3 adds the profile and dashboard endpoints; the Increment 2 'never the dashboard' check is superseded)", unexpected.length === 0, unexpected.join(", ") || apiPaths.map((p) => p.replace(/photos\/[^/]+/, "photos/{id}")).filter((p, i, a) => a.indexOf(p) === i).join(", "));
@@ -2095,6 +2453,9 @@ try {
     ["J3", j3Activation],
     ["J6 status view", j6StatusView],
     ["J6 active and paused", j6ActivePaused],
+    ["J6 suspended, ineligible, account not active", j6Restricted],
+    ["J7 lifecycle", j7Lifecycle],
+    ["J2d J4d real revocation", jRevocation],
     ["J4 profile modal", j4Editor],
     ["J5 profile path, J9, J10", jActive],
   ];

@@ -278,7 +278,58 @@ owner's statement, 2026-12-21).
 
 ## Increment 4 — Coach lifecycle and restrictions
 
-All TR and SC evidence for this increment: **untested** (not started).
+Evidence below was **executed** by the implementation lead (2026-12-21) unless marked otherwise. **Status
+(2026-12-21)**: Increment 4 is **closed**: all 9 tasks (T081 to T089) are checked. The owner-run MySQL suite (AG-1)
+passed, and the project owner **accepted Increment 4**, including its documented limitations and deviations (SC-013,
+owner's statement, 2026-12-21).
+
+### Checks
+
+| Evidence | Status | Notes |
+|---|---|---|
+| `composer test` (SQLite `:memory:`, isolation preflight passed: config NOT CACHED, no `DB_*` variables, no `.env.testing`) | passed | **1,425 tests, 1,422 passed, 3 skipped (the Increment 1 symlink cases), 13,019 assertions, exit 0** (after the correction below) |
+| `vendor/bin/pint --test` | passed | Exit 0 |
+| New and completed endpoint tests: `CoachLifecycleTest` (71), `CoachRestrictionTest` (34), `RestrictionConfidentialityTest` (6, all 16 routes), `CoachEligibilityChangeTest` (22, HTTP level: flag disabled, designation removed, non-local environment × Active, Paused, Deactivated), `CapabilityMatrixTest` (69, lifecycle cells for every state incl. none/draft with and without eligibility, suspended, ineligible, account not active) | passed | Inside `composer test`. TR-011, TR-012, TR-027 (complete), TR-029, TR-030; FR-079 to FR-092, FR-102, FR-103, FR-105 to FR-107; SC-010, SC-014, SC-016 (backend part) |
+| Endpoint security set extended with the four lifecycle routes (`RouteInventoryTest` exactly 16 Coach routes, `CoachCsrfTest`, `CoachNoStoreTest`, `CoachRateLimitTest` (`coach-lifecycle` 10/min), `CoachOwnershipTest`, `StaleRequestTest` (stale Pause)) | passed | Inside `composer test`. No restriction, lift, audit or administrative route (FR-106, TR-028) |
+| `npm run lint`, `npx tsc --noEmit` | passed | Exit 0 |
+| `npm run build` (TR-014) | passed | Exit 0 |
+| `git diff --check`; untracked files checked separately for trailing whitespace | passed | Exit 0; 0 lines |
+| Browser-test environment: `-Reset` (20 fictional accounts: the Increment 4 fixtures Suspended over Active, Paused and Deactivated through `CoachRestrictionService`; eligibility lost while Paused; account not active; lifecycle, stale-Pause, deactivated-not-eligible and revocation accounts), `-Build`, `-Start`, `-Stop` | passed | Only `brightpath_browser_test`; `brightpath_dev` not accessed. The launcher allowlist was extended to match the fixture set (the seeder fails closed on drift). `-Stop` stopped only the recorded PIDs; ports 8001 and 3001 free afterwards |
+| `verify-coach.mjs` J1 to J10 (J6 all states, J7, J2(d) and J4(d) real revocation) | passed | Full run: **148/149 PASS, 9 INFO, 2 NOT RUN**, 525 s. The one failure (J7d4) was a harness timing defect (below); after the correction, J7 re-run on a fresh `-Reset`: **all 16 J7 records and both J10 lifecycle viewport records PASS** (J9a to J9c in that subset report `covered: false` only because a subset does not scan the onboarding and dashboard pages, a documented `--only` limitation; they passed in the full run, which scanned the J7 pages) |
+| J6 Suspended (×3 underlying statuses) | passed | Only the CR-1 allowlist on screen and in `GET /coach` and `GET /coach/profile`; no reason, category, actor, date, underlying status or `status_revision`; no Edit or lifecycle action; Dashboard and onboarding routed to `/coach/profile` (SC-016) |
+| J4(d)/J2(d) real edit-permission revocation | passed | Replaces the Increment 3 simulated-only evidence: tab B deactivates, tab A's Save gets a real 403, the editor closes without the confirmation, the unsaved input is discarded and the page shows the read-only Deactivated mode |
+| NOT RUN | not run | J2d account deactivated mid-session (no endpoint or fixture changes an account's status during a session; a non-active account is refused at sign-in in J6). An open unsaved-changes confirmation closing on a revocation signal (as Increment 3) |
+| Feature 001 `verify-auth.mjs` and `verify-profile.mjs` on the same instances (TR-022) | passed | **115/115** and **21/21** |
+| Focused security review | passed (lead review) | The new code is a thin controller and form request over the existing reviewed `ChangeParticipation` action: the capability comes from the route, never the body; no body or route parameter selects an account; no unlocked fast path, so restriction, stale token, eligibility and transition are decided from the locked rows in the contract's order; unknown keys rejected. No independent security-reviewer subagent was run for this increment |
+| T089 MySQL suite with the lifecycle and restriction worker scenarios (AG-1, TR-013) | passed (owner-run) | PHPUnit 12.5.45, PHP 8.3.30, `phpunit.mysql.xml`: **79/79 tests, 887 assertions**, 03:27.622, 62 MB, exit 0. Includes `LifecycleConcurrencyTest` and `RestrictionConcurrencyTest`. Run by the project owner from a trusted terminal (AG-1). Reported by the owner, not re-executed by the agent |
+| SC-013 developer acceptance of Increment 4 | passed | The project owner accepted Increment 4 on 2026-12-21, including its documented limitations and deviations (owner's statement) |
+
+### Corrections made during Increment 4 verification
+
+- `CapabilityMatrixTest`: a new test method took two arguments from a three-argument data provider, so PHPUnit raised
+  warnings and `composer test` exited 1 although every test passed. The method now accepts the third argument. Re-run:
+  exit 0.
+- Harness J7d: the Edit-profile check ran 300 ms after the transition, before the profile reload that follows a state
+  change; after Reactivate the button appears only when `GET /coach/profile` returns. The check now waits for it
+  (harness defect only; no product change).
+
+### Decisions and deviations
+
+- Lifecycle routes for an account without a Coach profile (`none`, `draft`) return the generic 403, not 404, per the
+  data-model §7 matrix and contracts §7 (the profile routes keep their 404).
+- A malformed `status_revision` returns 422 before the locked checks (contracts §0.3 step 7), including for a Suspended
+  Coach; the body reveals nothing.
+- Lifecycle buttons are rendered only when the capability is granted (ui-routes §6.3); a Deactivated Coach without
+  eligibility sees "Reactivation isn't available for your account right now." instead of a disabled button.
+- Process: T084 and T086 tests were written with the controller in place (the action pre-existed from Increment 1).
+
+### Limitations
+
+- The browser-test database holds post-harness state. Run `-Reset` before the next harness run.
+- Carried to Increment 5 (unchanged requirements): manual screen-reader and forced-colours checks of the lifecycle
+  confirmations and the Suspended interface (T093); the full MySQL suite with every quickstart §3 worker scenario and
+  the SC-003/SC-015 overlap evidence (T090); the full backend and frontend validation (T091); the full harness J1 to
+  J10 and Feature 001 harnesses (T092); the remaining T094 to T097 closure tasks.
 
 ## Increment 5 — Verification, acceptance and closure
 

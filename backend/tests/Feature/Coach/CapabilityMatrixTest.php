@@ -5,8 +5,10 @@ namespace Tests\Feature\Coach;
 use App\Coach\CoachAccess;
 use App\Enums\CoachState;
 use App\Models\CoachOnboardingDraft;
+use App\Models\CoachProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\InteractsWithAuthApi;
 use Tests\Concerns\InteractsWithCoach;
@@ -255,5 +257,87 @@ class CapabilityMatrixTest extends TestCase
 
         $access = app(CoachAccess::class);
         $this->assertFalse($access->eligibleForFutureDiscovery($access->state($user)));
+    }
+
+    /**
+     * The lifecycle-route cells (data-model §7: Pause, Resume, Deactivate, Reactivate) by direct request with a
+     * current token, in the contract's check order (§7): no profile or a restriction 403; eligibility for Resume and
+     * Reactivate 403; a transition not permitted from the committed status 409. Each is [pause, resume, deactivate,
+     * reactivate]. An account that is not active is the Feature 001 403 in every cell (see below).
+     *
+     * @return array<string, array{CoachState, bool, list<int>}>
+     */
+    public static function lifecycleRouteCells(): array
+    {
+        $denied = [403, 403, 403, 403];
+
+        return [
+            'none' => [CoachState::None, false, $denied],
+            'none, eligible' => [CoachState::None, true, $denied],
+            'draft' => [CoachState::Draft, false, $denied],
+            'draft, eligible' => [CoachState::Draft, true, $denied],
+            'active' => [CoachState::Active, true, [200, 409, 200, 409]],
+            'paused' => [CoachState::Paused, true, [409, 200, 200, 409]],
+            'deactivated' => [CoachState::Deactivated, true, [409, 409, 409, 200]],
+            'suspended' => [CoachState::Suspended, true, $denied],
+            'suspended, ineligible' => [CoachState::Suspended, false, $denied],
+            'ineligible active' => [CoachState::Active, false, [200, 403, 200, 403]],
+            'ineligible paused' => [CoachState::Paused, false, [409, 403, 200, 403]],
+            'ineligible deactivated' => [CoachState::Deactivated, false, [409, 403, 409, 403]],
+        ];
+    }
+
+    /** A fresh account in the state; "not eligible" removes the designation after the profile is made. */
+    private function lifecycleSubject(CoachState $state, bool $eligible): User
+    {
+        $this->jar = [];
+        $user = $this->makeCoach($state, ['password' => static::PASSWORD]);
+        if ($eligible) {
+            $this->enableCoachActivation($user);
+        } else {
+            $this->removeFromCoachAllowlist($user);
+        }
+        $this->signIn($user->email)->assertOk();
+
+        return $user;
+    }
+
+    #[DataProvider('lifecycleRouteCells')]
+    public function test_the_lifecycle_routes_enforce_their_matrix_cells(CoachState $state, bool $eligible, array $expected): void
+    {
+        $denied = ['message' => "This isn't available for your Coach profile right now."];
+        $notPermitted = ['message' => "This change can't be made from your current status."];
+        $bodies = [403 => $denied, 409 => $notPermitted];
+        $flagNames = ['pause', 'resume', 'deactivate', 'reactivate'];
+
+        foreach ($flagNames as $i => $action) {
+            $user = $this->lifecycleSubject($state, $eligible);
+            $flags = $this->api('GET', '/api/v1/coach')->assertOk()->json('data.capabilities');
+            $profile = CoachProfile::query()->where('user_id', $user->id)->first();
+            $body = $action === 'deactivate' ? [] : ['status_revision' => $profile?->status_revision ?? 1];
+
+            $response = $this->api('POST', "/api/v1/coach/participation/{$action}", $body)->assertStatus($expected[$i]);
+
+            if ($expected[$i] !== 200) {
+                $response->assertExactJson($bodies[$expected[$i]]);
+            }
+            // The flag shown is exactly what the route enforces: granted only when the request commits.
+            $this->assertSame($expected[$i] === 200, $flags[$action], "{$action} flag");
+        }
+    }
+
+    #[DataProvider('lifecycleRouteCells')]
+    public function test_an_account_that_is_not_active_is_the_feature_001_403_in_every_lifecycle_cell(CoachState $state, bool $eligible, array $cells): void
+    {
+        // $cells (the active-account outcomes) do not apply: account status is checked before any Coach logic.
+        unset($cells);
+
+        foreach (['pause', 'resume', 'deactivate', 'reactivate'] as $action) {
+            $user = $this->lifecycleSubject($state, $eligible);
+            DB::table('users')->where('id', $user->id)->update(['status' => 'suspended']);
+
+            $this->api('POST', "/api/v1/coach/participation/{$action}", $action === 'deactivate' ? [] : ['status_revision' => 1])
+                ->assertForbidden()->assertExactJson(['message' => "This account can't be used right now."]);
+        }
     }
 }

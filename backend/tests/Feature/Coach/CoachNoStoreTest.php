@@ -136,6 +136,32 @@ class CoachNoStoreTest extends TestCase
         }
     }
 
+    public function test_the_lifecycle_routes_are_never_cacheable(): void
+    {
+        $base = '/api/v1/coach/participation/';
+        $actions = ['pause', 'resume', 'deactivate', 'reactivate'];
+
+        foreach ($actions as $action) {
+            $this->assertNoStore($this->api('POST', $base.$action, [])->assertUnauthorized(), "{$action} 401");
+        }
+
+        $user = $this->signedInCoach(CoachState::Active);
+        $this->assertNoStore($this->api('POST', $base.'pause', [])->assertUnprocessable(), 'pause 422');
+        $this->assertNoStore($this->api('POST', $base.'pause', ['status_revision' => 99])->assertConflict(), 'pause 409 stale');
+        $this->assertNoStore($this->api('POST', $base.'resume', ['status_revision' => 1])->assertConflict(), 'resume 409');
+        $this->assertNoStore($this->api('POST', $base.'pause', ['status_revision' => 1])->assertOk(), 'pause 200');
+        $this->assertNoStore($this->api('POST', $base.'resume', ['status_revision' => 2])->assertOk(), 'resume 200');
+        $this->assertNoStore($this->api('POST', $base.'deactivate', [])->assertOk(), 'deactivate 200');
+        $this->assertNoStore($this->api('POST', $base.'reactivate', ['status_revision' => 4])->assertOk(), 'reactivate 200');
+
+        $this->disableCoachActivationFlag();
+        $this->api('POST', $base.'deactivate', [])->assertOk();
+        $this->assertNoStore($this->api('POST', $base.'reactivate', ['status_revision' => 6])->assertForbidden(), 'reactivate 403');
+
+        DB::table('users')->where('id', $user->id)->update(['status' => 'suspended']);
+        $this->assertNoStore($this->api('POST', $base.'pause', ['status_revision' => 1])->assertForbidden(), 'account 403');
+    }
+
     public function test_the_photo_routes_and_image_bytes_are_never_cacheable(): void
     {
         $unknown = '/api/v1/coach/photos/01JF8Y3K2M7Q9T4V6W8X0Z1A2B';

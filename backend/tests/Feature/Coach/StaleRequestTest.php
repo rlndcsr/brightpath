@@ -8,6 +8,7 @@ use App\Enums\CoachState;
 use App\Models\CoachOnboardingDraft;
 use App\Models\CoachPhoto;
 use App\Models\CoachProfile;
+use App\Models\CoachStatusEvent;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAuthApi;
@@ -116,6 +117,25 @@ class StaleRequestTest extends TestCase
 
         $this->assertNull($this->draftOf($user));
         $this->assertSame($profile, CoachProfile::query()->where('user_id', $user->id)->first()->getAttributes());
+    }
+
+    // ─── Lifecycle (contracts §7; TR-007; FR-109 case 6) ─────────────────────
+
+    public function test_a_stale_pause_from_an_old_tab_gets_409_and_writes_nothing(): void
+    {
+        $user = $this->signedInCoach(CoachState::Active);
+        $old = ['status_revision' => 1];
+
+        // Another tab pauses, then resumes: Active again, but the token moved on.
+        $this->api('POST', '/api/v1/coach/participation/pause', $old)->assertOk();
+        $this->api('POST', '/api/v1/coach/participation/resume', ['status_revision' => 2])->assertOk();
+        $profile = CoachProfile::query()->where('user_id', $user->id)->first()->getAttributes();
+        $events = CoachStatusEvent::query()->count();
+
+        $this->api('POST', '/api/v1/coach/participation/pause', $old)->assertConflict()->assertExactJson(self::STALE);
+
+        $this->assertSame($profile, CoachProfile::query()->where('user_id', $user->id)->first()->getAttributes());
+        $this->assertSame($events, CoachStatusEvent::query()->count());
     }
 
     // ─── Profile (contracts §4.2; TR-007; FR-109) ────────────────────────────

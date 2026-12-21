@@ -176,6 +176,36 @@ class CoachOwnershipTest extends TestCase
         }
     }
 
+    // ─── Lifecycle routes (Increment 4) ──────────────────────────────────────
+
+    public function test_lifecycle_actions_change_only_the_session_owners_profile(): void
+    {
+        $ana = $this->makeCoach(CoachState::Active);
+        $ben = $this->signedInCoach(CoachState::Active);
+        $anaProfile = CoachProfile::query()->where('user_id', $ana->id)->first()->getAttributes();
+
+        // No body key or query value selects an account.
+        foreach (['user_id', 'id', 'profile_id'] as $key) {
+            $this->api('POST', '/api/v1/coach/participation/pause', ['status_revision' => 1, $key => $ana->id])
+                ->assertUnprocessable()->assertJsonPath("errors.{$key}", ["This field can't be changed here."]);
+        }
+        $this->api('POST', "/api/v1/coach/participation/pause?user_id={$ana->id}", ['status_revision' => 1])->assertOk();
+
+        $this->assertSame($anaProfile, CoachProfile::query()->where('user_id', $ana->id)->first()->getAttributes());
+        $this->assertSame('paused', CoachProfile::query()->where('user_id', $ben->id)->first()->participation_status->value);
+        $this->api('POST', "/api/v1/coach/participation/{$ana->id}/pause", ['status_revision' => 1])->assertNotFound();
+    }
+
+    public function test_bearer_tokens_never_authenticate_the_lifecycle_routes(): void
+    {
+        $this->makeCoach(CoachState::Active);
+
+        foreach (['pause', 'resume', 'deactivate', 'reactivate'] as $action) {
+            $this->api('POST', "/api/v1/coach/participation/{$action}", [], ['Authorization' => 'Bearer 1|fictional-token-value'])
+                ->assertUnauthorized()->assertExactJson(['message' => 'Unauthenticated.']);
+        }
+    }
+
     // ─── Photo routes (Increment 2) ──────────────────────────────────────────
 
     public function test_photos_are_reachable_only_by_their_owner(): void

@@ -18,7 +18,7 @@ import { StatusPanel } from "./StatusPanel";
  * Professional profile (`/coach/profile`; contracts/ui-routes.md §6; US4, US5, US7 to US9; FR-044 to FR-052, FR-087).
  *
  * - View of every saved field, the photo (owner-only object URL) or initials, and the lifecycle status panel. The
- *   `#lifecycle` anchor is where the Paused banner leads; Increment 4 adds the lifecycle actions in that section.
+ *   `#lifecycle` anchor is where the Paused banner leads; the lifecycle actions (`LifecyclePanel`) live there.
  * - The Edit button exists only when the backend says so (`capabilities.edit_profile` and a non-read-only profile).
  *   The read-only modes (deactivated, suspended, ineligible) show no Edit button and no restriction details.
  * - Edit permission revoked (ui-routes §6.1): a 403 on Save or a refreshed state without `edit_profile` closes the
@@ -189,7 +189,7 @@ function CoachProfileScreen({ coach }: { coach: CoachStatus }) {
       </div>
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        {/* Lifecycle status first in reading order: it explains a read-only profile. Increment 4 adds its actions. */}
+        {/* Lifecycle status first in reading order: it explains a read-only profile and holds the lifecycle actions. */}
         <div id="lifecycle" className="scroll-mt-24 lg:col-start-2 lg:row-start-1">
           <StatusPanel coach={coach} embedded />
         </div>

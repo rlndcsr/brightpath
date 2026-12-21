@@ -116,6 +116,24 @@ class CoachCsrfTest extends TestCase
         $this->api('PATCH', '/api/v1/coach/profile', $body)->assertOk();
     }
 
+    public function test_lifecycle_actions_without_a_token_are_refused_and_write_nothing(): void
+    {
+        foreach (['pause' => CoachState::Active, 'resume' => CoachState::Paused, 'deactivate' => CoachState::Active, 'reactivate' => CoachState::Deactivated] as $action => $state) {
+            $this->jar = [];
+            $user = $this->signedInCoach($state);
+            $before = $this->coachRows($user);
+            $body = $action === 'deactivate' ? [] : ['status_revision' => 1];
+            $uri = "/api/v1/coach/participation/{$action}";
+
+            $this->api('POST', $uri, $body, [], false)->assertStatus(419)->assertExactJson(self::EXPIRED);
+            $this->api('POST', $uri, $body, ['X-CSRF-TOKEN' => 'not-the-session-token'])->assertStatus(419)->assertExactJson(self::EXPIRED);
+            $this->assertSame($before, $this->coachRows($user), $action);
+
+            // With the token from the CSRF cookie it succeeds.
+            $this->api('POST', $uri, $body)->assertOk();
+        }
+    }
+
     public function test_a_wrong_token_is_refused(): void
     {
         $user = $this->signedInCoach(CoachState::Draft);

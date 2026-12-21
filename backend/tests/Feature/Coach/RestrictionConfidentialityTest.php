@@ -130,4 +130,93 @@ class RestrictionConfidentialityTest extends TestCase
             $this->assertSame($byStatus['active'], $byStatus['deactivated'], "request {$i}");
         }
     }
+
+    /**
+     * Increment 4 (CR-1, SC-016): every one of the 16 Coach routes, successes, denials and errors alike, answers a
+     * Suspended Coach with a body that is identical for every underlying status and reveals neither the underlying
+     * status, status_revision, restricted_at, a reason or category, actor details nor event data.
+     */
+    public function test_all_sixteen_routes_reveal_nothing_to_a_suspended_coach_on_success_denial_or_error(): void
+    {
+        $draft = ['draft_id' => '01JF8XZ5AAAAAAAAAAAAAAAAAA', 'revision' => 1];
+        $photo = '01JF8Y3K2M7Q9T4V6W8X0Z1A2B';
+        $requests = [
+            ['GET', '/api/v1/coach', []],
+            ['GET', '/api/v1/coach/onboarding-draft', []],
+            ['POST', '/api/v1/coach/onboarding-draft', []],
+            ['POST', '/api/v1/coach/onboarding-draft', ['user_id' => 1]],
+            ['PATCH', '/api/v1/coach/onboarding-draft', $draft + ['step' => 1]],
+            ['POST', '/api/v1/coach/onboarding-draft/discard', $draft],
+            ['POST', '/api/v1/coach/onboarding-draft/activate', $draft],
+            ['POST', '/api/v1/coach/photos', []],
+            ['GET', "/api/v1/coach/photos/{$photo}", []],
+            ['GET', '/api/v1/coach/photos/not-a-ulid', []],
+            ['POST', "/api/v1/coach/photos/{$photo}/discard", []],
+            ['GET', '/api/v1/coach/profile', []],
+            ['PATCH', '/api/v1/coach/profile', ['revision' => 731, 'fields' => ['headline' => 'Not permitted here']]],
+            ['PATCH', '/api/v1/coach/profile', ['revision' => 'x']],
+            ['GET', '/api/v1/coach/dashboard', []],
+            ['POST', '/api/v1/coach/participation/pause', ['status_revision' => 947]],
+            ['POST', '/api/v1/coach/participation/pause', ['status_revision' => 1]],
+            ['POST', '/api/v1/coach/participation/pause', []],
+            ['POST', '/api/v1/coach/participation/resume', ['status_revision' => 947]],
+            ['POST', '/api/v1/coach/participation/resume', ['status_revision' => 'abc']],
+            ['POST', '/api/v1/coach/participation/deactivate', []],
+            ['POST', '/api/v1/coach/participation/deactivate', ['status_revision' => 947]],
+            ['POST', '/api/v1/coach/participation/reactivate', ['status_revision' => 947]],
+            ['POST', '/api/v1/coach/participation/reactivate', ['status_revision' => 1]],
+        ];
+        // Every route is exercised (the status route is also covered by the first test).
+        $this->assertCount(16, array_unique(array_map(fn (array $r) => $r[0].' '.preg_replace('#/(01JF\w+|not-a-ulid)#', '/{photo}', $r[1]), $requests)));
+
+        // Lifecycle bodies are keyed by the high token, so any echo of it is detectable.
+        $needles = ['947', '731', 'restricted_at', 'reason', 'category', 'safety', 'security', 'fraud', 'policy', 'actor',
+            'administrator', 'event', 'participation_status', '"paused"', '"deactivated"', '"active"', 'restriction'];
+        $seen = [];
+
+        foreach (['active', 'paused', 'deactivated'] as $participation) {
+            $this->suspendedCoachBody($participation);
+            CoachProfile::query()->update(['revision' => 731]);
+
+            foreach ($requests as $i => [$method, $uri, $data]) {
+                $response = $uri === '/api/v1/coach/photos' && $method === 'POST'
+                    ? $this->uploadPhoto(CoachImageFixtures::jpegBaseline())
+                    : $this->api($method, $uri, $data);
+                $content = $response->getContent();
+
+                $this->assertSame('no-store, private', $response->headers->get('Cache-Control'), "{$method} {$uri}");
+                foreach ($needles as $needle) {
+                    // The generic explanation of the status route says "restricted" itself (contracts §1).
+                    $this->assertStringNotContainsString($needle, $content, "{$participation}: {$method} {$uri}: {$needle}");
+                }
+                if ($response->getStatusCode() === 403) {
+                    $this->assertSame(json_encode(['message' => "This isn't available for your Coach profile right now."]), $content, "{$method} {$uri}");
+                }
+
+                $seen[$i][$participation] = [$response->getStatusCode(), $content];
+            }
+        }
+
+        foreach ($seen as $i => $byStatus) {
+            $this->assertSame($byStatus['active'], $byStatus['paused'], "request {$i}");
+            $this->assertSame($byStatus['active'], $byStatus['deactivated'], "request {$i}");
+        }
+    }
+
+    public function test_a_suspended_coachs_lifecycle_denials_are_identical_to_a_coach_without_the_capability(): void
+    {
+        // A restriction is indistinguishable from any other lack of capability: a profile-less account (and an
+        // ineligible Resume) get the same generic 403 body.
+        $denied = [403, json_encode(['message' => "This isn't available for your Coach profile right now."])];
+
+        $this->suspendedCoachBody('paused');
+        $suspended = $this->api('POST', '/api/v1/coach/participation/resume', ['status_revision' => 947]);
+
+        $this->jar = [];
+        $this->signedInCoach(CoachState::None);
+        $none = $this->api('POST', '/api/v1/coach/participation/resume', ['status_revision' => 1]);
+
+        $this->assertSame($denied, [$suspended->getStatusCode(), $suspended->getContent()]);
+        $this->assertSame($denied, [$none->getStatusCode(), $none->getContent()]);
+    }
 }

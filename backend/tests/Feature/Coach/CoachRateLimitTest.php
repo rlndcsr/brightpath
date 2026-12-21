@@ -106,6 +106,10 @@ class CoachRateLimitTest extends TestCase
         'GET api/v1/coach/profile' => 'coach-read',
         'PATCH api/v1/coach/profile' => 'coach-write',
         'GET api/v1/coach/dashboard' => 'coach-read',
+        'POST api/v1/coach/participation/pause' => 'coach-lifecycle',
+        'POST api/v1/coach/participation/resume' => 'coach-lifecycle',
+        'POST api/v1/coach/participation/deactivate' => 'coach-lifecycle',
+        'POST api/v1/coach/participation/reactivate' => 'coach-lifecycle',
     ];
 
     public function test_the_11th_upload_in_a_minute_and_the_51st_in_a_day_are_limited(): void
@@ -151,6 +155,34 @@ class CoachRateLimitTest extends TestCase
 
             $this->assertSame(['Illuminate\Routing\Middleware\ThrottleRequests:'.$limiter], $throttles, $entry);
         }
+    }
+
+    public function test_the_11th_lifecycle_request_in_a_minute_is_limited_across_the_four_routes(): void
+    {
+        $user = $this->signedInCoach(CoachState::Active);
+        $base = '/api/v1/coach/participation/';
+
+        // Every attempt counts, refused ones included: one commit, then refused requests across the routes.
+        $this->api('POST', $base.'pause', ['status_revision' => 1])->assertOk();
+        for ($i = 1; $i < 10; $i++) {
+            match ($i % 3) {
+                0 => $this->api('POST', $base.'pause', ['status_revision' => 1])->assertConflict(),
+                1 => $this->api('POST', $base.'reactivate', ['status_revision' => 2])->assertConflict(),
+                2 => $this->api('POST', $base.'deactivate', ['user_id' => 1])->assertUnprocessable(),
+            };
+        }
+
+        $before = CoachProfile::query()->where('user_id', $user->id)->first()->getAttributes();
+        $this->api('POST', $base.'reactivate', ['status_revision' => 2])->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->api('POST', $base.'resume', ['status_revision' => 2])->assertTooManyRequests();
+        $this->assertSame($before, CoachProfile::query()->where('user_id', $user->id)->first()->getAttributes());
+
+        // Reads and writes have their own budgets; another account is unaffected.
+        $this->api('GET', '/api/v1/coach')->assertOk();
+        $this->jar = [];
+        $other = $this->signedInCoach(CoachState::Active);
+        $this->api('POST', $base.'pause', ['status_revision' => 1])->assertOk();
+        $this->assertNotSame($user->id, $other->id);
     }
 
     public function test_the_31st_draft_write_in_a_minute_is_limited_across_write_routes(): void
