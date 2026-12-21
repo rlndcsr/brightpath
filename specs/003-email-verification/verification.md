@@ -419,3 +419,259 @@ The owner approved closing the gap above with a test-only change.
     activation), Increment 4.
   - Release prerequisites PR3-1 to PR3-9, PR-P1, F002 PR2-2 to PR2-10 and the F001 closure items.
   - Production release remains blocked.
+
+## Increment 2 — Frontend verification and isolated browser verification
+
+AG-4 effective for Increment 2 by the owner's brief (2026-12-22). AG-3 unchanged: no MySQL PHPUnit run by the agent.
+The owner's Mailpit (1025/8025), `brightpath_dev` and `backend/.env` were not accessed.
+
+### Preflight (2026-12-22)
+
+- Branch `003-email-verification`, HEAD `6519830`, clean tree, `dev...origin` 0/0, no `SPECIFY_*` variables,
+  `feature.json` → `specs/003-email-verification`, no extension hooks. Tasks 27/64.
+- Found a stale Feature 002 browser-test environment (backend pid 3888 on 8001, frontend pid 28012 on 3001), verified
+  launcher-owned (PIDs and command lines equal to `processes.json`); stopped with the launcher's `-Stop`.
+
+### Implementation (T028 to T038)
+
+- T028 `lib/api.ts`: `verificationApi.send()` / `confirm(token)` with typed outcomes; `RegisterResponse` with
+  `meta.verification_email`.
+- T029 to T035 (frontend-developer lane, lead-reviewed): `EmailVerificationPrompt`, `useCountdown`, `/verify-email`
+  (`page.tsx` noindex + `no-referrer`, `VerifyEmailView`), `SignInForm` `onSignedIn`, the registration notice
+  (`RegistrationNoticeProvider`, `SignUpForm`, `HomeView`), dashboard status, Coach Review "Email address".
+- T036 launcher: test Mailpit lifecycle (`-MailpitPath` SHA-256 pinned to the owner-approved v1.35.1 binary,
+  `-StopMailpit`, `-StartMailpit`), mail environment pinned to 127.0.0.1:1026 with null URL, scheme and credentials,
+  `LOG_CHANNEL=stderr`, effective-config mail guard (verdict only), loopback/port/ownership checks, `MP_*` cleared,
+  `--quiet` (no recipients in Mailpit logs), guarded Mailpit storage deletion.
+- T037 `scripts/verify-email.mjs` (frontend-developer lane; completed and corrected by the lead).
+- T038 the three Feature 001/002 harnesses refuse any endpoint other than 127.0.0.1:3001 / 127.0.0.1:8001
+  (negative tests: `--base http://localhost:3000`, `--api http://127.0.0.1:8000`, a bare `--base`,
+  `VERIFY_API_URL=http://localhost:8000` → exit 2, nothing started).
+
+### Recorded deviations and interpretations
+
+1. `AuthProvider.register` returns `{ account, verificationEmail }` (T033 said "AuthProvider itself unchanged"): the
+   notice needs the 201 `meta` without a second request; no other caller.
+2. 200% zoom (T037 H1 replaced per the owner's brief E.2): genuine browser zoom, a fresh Edge profile with
+   `partition.default_zoom_level` = log(2)/log(1.2) and `--window-size=1280,900`, no `Emulation` override. Proven per
+   run: outerWidth 1280, innerWidth 628, devicePixelRatio 2, visualViewport.scale 1; 100% control innerWidth 1256, dpr 1.
+3. An already-verified account arriving with a token sees "Already verified" without a request; the token is kept so
+   "Switch account" can still verify the link's owner.
+4. The token is kept after expired, invalid, rate-limited and error outcomes (cleared on verified, already verified,
+   403 and Cancel), so the user can switch account or retry without the email.
+5. If the account becomes verified while an error view shows, the view switches to "Already verified".
+6. Registration notice cooldown text is a snapshot; the live countdown is on the prompt's button.
+7. `EmailVerificationPrompt` has an optional `idleLabel`; `HomeView` defers the one-time `take()` with
+   `queueMicrotask` (React `set-state-in-effect` rule).
+8. V3 Coach Review uses the fixture `bt.ready` (unverified, complete draft); it verifies that fixture, so the
+   database is reset (`-Reset`) before `verify-coach.mjs`.
+
+### T039 static checks
+
+`npx tsc --noEmit` Passed · `npm run lint` Passed (0 problems, final state) · `npm run build` Passed
+(`/verify-email` static).
+
+### T040 AG-4 guard checks
+
+- Refusals (nothing started): no action; two actions; `-StopMailpit` / `-StartMailpit` with no recorded environment;
+  `-Start` without `-MailpitPath`; `-Start` with a non-approved binary (SHA-256 mismatch).
+- With the environment running: `-StartMailpit` while the recorded Mailpit runs → refused; `-StopMailpit` with the
+  record's PID pointed at another process (the test frontend) → refused ("different command line"); record restored
+  byte-identical; all listeners unchanged.
+- `-Reset` preflight passed (database identity, grants, uncached config) before `migrate:fresh` of
+  `brightpath_browser_test` (needed: it lacked the Increment 1 `email_verifications` table).
+- `-Start`: preflight passed; mail guard `MAIL-GUARD-OK` (SMTP 127.0.0.1:1026, no URL or legacy driver, no
+  1025/8025, log channel stderr, frontend URL 127.0.0.1:3001); Mailpit on 127.0.0.1:1026 and 127.0.0.1:8026 only,
+  owned by its PID; 1025/8025 not listening throughout.
+- Note: an intended "no build" refusal case started the environment instead, because a Feature 002 build existed in
+  `.next-browser-test`; all guards passed on that start, nothing was exercised, and it was stopped at once with `-Stop`.
+
+### T041 browser verification (headless Edge 159 over CDP; isolated instances)
+
+- Run 1 (full): 142/144 in 538 s. Journeys V1, V3, V4, V5, V6, V8 (both halves), V11, V16, V17, V18, V2 with M1
+  (launcher `-StopMailpit` → port 1026 closed → 201 `unconfirmed` notice and 503 resend → `-StartMailpit` → older link
+  A still verifies), states at 320, 768 and 1280 px (15 checks each) and at genuine 200% zoom (16), keyboard
+  (Tab/Enter), focus to the outcome heading, status/alert announcements. SC-003 controlled automated timing 2.1 s
+  (signed-out link → Verified; not a real-user usability measure).
+- The two failures were harness defects (T042), not product defects.
+- Regression on a freshly reset database: `verify-auth.mjs` 115/115, `verify-profile.mjs` 21/21, `verify-coach.mjs`
+  150/150 (2 not run, unchanged Feature 002 items).
+- Count-only scan (M2, brief E.1): `backend.out.log`, `backend.err.log`, `frontend.*.log`, `mailpit.*.log` of both
+  environments and every harness output: verification links 0, `token=` 0, 43-character raw tokens 0, test recipients
+  0, fixture passwords 0. No match printed.
+- Test inbox: `verify-email.mjs` deleted every message it read (0 left). 5 messages from `verify-auth`/`verify-coach`
+  registrations stayed in the isolated store, removed with it by `-Stop`.
+- `-Stop` (PID and command line verified) after each environment: all processes stopped, ports 8001, 3001, 1026, 8026
+  closed, `processes.json` and the Mailpit storage removed.
+
+### T042 corrections
+
+- Security review (independent, read-only): no Critical, High or Medium. Low fixed:
+  - L1 `VerifyEmailView`: the cached Coach-draft flag is bound to the account id (no state of account A shown to B
+    after "Switch account"); retested by V3 Coach Review ("Continue Coach onboarding" offered for the right account).
+  - L2 launcher: a Mailpit that fails the listener check is stopped before the error (it was not yet recorded).
+  - L3 launcher: storage deletion also refuses if `storage`, `storage/app` or `storage/app/browser-test` is a link or
+    junction.
+- Harness: V5 read the first confirm body after navigating away (Chromium discards it) → read it first; rerun: both
+  responses 422 `invalid`, byte-identical. V4 counted Next.js prefetches of `/login` and pre-journey history as
+  navigations → documents and journey history only; rerun passes (documents `/verify-email` only). V3 Coach Review
+  added (previously not run); 7/7. Unused variable removed (lint).
+- Retests: V4 + V5 22/22 → V4 12/12 → V3 Coach Review 13/13 (each with the V18 checks).
+
+### Tested code state (SHA-256, first 16 hex)
+
+| File | Fingerprint |
+|---|---|
+| backend/scripts/browser-test-backend.ps1 | 9d6315114bc591f3 |
+| frontend/scripts/verify-auth.mjs | 617ac5cd167034a9 |
+| frontend/scripts/verify-coach.mjs | d1c58f9522cf3bcf |
+| frontend/scripts/verify-profile.mjs | fa4b42c10eb229f9 |
+| frontend/scripts/verify-email.mjs | bca2fd942cceabb1 (only an unused variable removed after the last run) |
+| frontend/src/app/layout.tsx | 50223986e1dabbfd |
+| frontend/src/app/(site)/verify-email/page.tsx | bebc94d406ad1a76 |
+| frontend/src/components/auth/AuthProvider.tsx | c0064f552a292d76 |
+| frontend/src/components/auth/SignInForm.tsx | 999243b719dc5c35 |
+| frontend/src/components/auth/SignUpForm.tsx | 4074ac5e7c806937 |
+| frontend/src/components/coach/CoachOnboarding.tsx | 7584756d24d9fbc3 |
+| frontend/src/components/dashboard/DashboardView.tsx | 77f67e4ede4a5f2d |
+| frontend/src/components/dashboard/HomeView.tsx | 185ecefb05caf1e6 |
+| frontend/src/components/notices/RegistrationNoticeProvider.tsx | fb395d5cd5d323a4 |
+| frontend/src/components/verification/EmailVerificationPrompt.tsx | d49e9a9533e240c7 |
+| frontend/src/components/verification/VerifyEmailView.tsx | 5baf9b953ef78e4d |
+| frontend/src/components/verification/useCountdown.ts | c844b0b107cc33fb |
+
+### Limitations
+
+- Headless Edge only (Playwright MCP blocked by Windows Application Control); no screen-reader run; WCAG 2.2 AA is
+  not claimed — keyboard, focus, announcements, 320 px reflow and genuine 200% zoom were checked automatically.
+- No real-mailbox or external delivery tested (isolated Mailpit only); V7, V9, V10, V19, V21, V22 are backend suites.
+- ~~Not re-run after the security fixes: the full `verify-email.mjs` pass; the changes were retested through the
+  affected journeys (L1 by V3 Coach Review; L2/L3 by every later launcher start, stop and refusal).~~ **Corrected in
+  the reconciliation below:** the L1, L2 and L3 fixes predate the `-Build` and both environment starts, so run 1 and
+  every later run already exercised the corrected code.
+
+### Increment 2 status
+
+T028 to T042 complete (42/64). **T043 open: awaiting the owner's explicit acceptance.** T044 and Increment 3 not
+started. Production release remains blocked.
+
+### Increment 2 evidence reconciliation (owner request, 2026-12-22)
+
+**A. Browser evidence (complementary runs; no single 144/144 run occurred)**
+
+| Run | Harness state | Scope | Result |
+|---|---|---|---|
+| 1 | original | full | 142/144; 2 not run (V1 Coach notices; V3 Coach Review) |
+| 2 | V4 + V5 fixes | `--only V4,V5` | 21/22 (V5 passes; V4 still counted pre-journey history) |
+| 3 | V4 history scoped | `--only V4` | 12/12 |
+| 4 | V3 Review added | `--only "V3 Review"` | 5/7 (harness: clicked the Home Coach card before it loaded) |
+| 5 | card wait added | `--only "V3 Review"` | 13/13 (7 Review + 6 V18) |
+| 6 | FR-021/L1 step added (`f4a0e81cbc26cb06`) | `--only "FR-021 L1"` | 19/19; 2 not run (expired, account not active) |
+
+- Run 1 failures: "V4: no /login navigation and no query string carrying a token" (the check counted Next.js RSC
+  prefetches of `/login` from the header link; documents navigated: `/verify-email` only) and "V5: the confirm
+  response for the other account's token is identical to an unknown well-formed token" (the first response body was
+  read after navigating away, which Chromium discards; compared against an empty string).
+- Reconciled: the 142 run-1 passes, V5 from run 2 (both 422 `invalid`, byte-identical) and V4 from run 3 (corrected
+  criterion: document navigations and journey history) give valid passing evidence for all 144 original checks, from
+  complementary runs.
+- Separately: V2 (Mailpit outage, M1) and V8 are within run 1's 144, not additional. V3 Coach Review (7 checks, run 5)
+  and the FR-021/L1 checks (13 + 6 V18, run 6) are additional. V1 "Coach notices unaffected" stays not run in this
+  harness (covered by `verify-coach.mjs` 150/150).
+- TR-011 gap found during reconciliation: run 1 did not exercise, or report as not run, the FR-021 outcomes already
+  verified, unexpected error and rate-limited. Run 6 covers them: a stale tab's confirm returns 200
+  `already_verified` and shows "Already verified" (announced, focus on heading); reopening the link while verified
+  sends no request; a network-failed confirm shows "We couldn't verify your email" and Retry verifies; ten failed
+  confirms (422) then 429 `too_many_attempts` show "Too many attempts" with a countdown. Expired (needs the 60-minute
+  lifetime) and account not active (no mid-session status change) are reported as not run; the backend suites cover
+  them (V9, account status tests).
+- Security corrections and the tested build: build `.next-browser-test` written 04:22:39, after the last application
+  source change (`VerifyEmailView.tsx`, L1, 04:20:22); launcher L2/L3 changed 04:22:20; environment starts 05:09,
+  05:23 and the run-6 start. All browser evidence (runs 1 to 6) therefore exercised the corrected application and
+  launcher; no check needed a rerun because of the security fixes.
+
+**B. Security findings L1 to L3**
+
+| | Root cause | Correction | Post-correction evidence | Independent re-review |
+|---|---|---|---|---|
+| L1 | `coachDraft` cached once per page instance, not per account | flag stored with its `userId`; refetched when the account changes | Run 6: verified P with bt.draft's link → no Coach offer; Switch account → bt.draft verified → "Continue Coach onboarding" offered (designed to fail with the old code; not executed against it); run 5 Coach Review | Not requested (Low, small fix; CLAUDE.md §10) |
+| L2 | Mailpit recorded only after its listener check; a failing check left it running unrecorded | `Wait-MailpitListeners` in try/catch, the just-started PID stopped before rethrow | Code inspection; the success path ran on 3 starts and 1 restart. The failure path was not induced (needs a listener timeout or non-loopback bind) | Not requested |
+| L3 | Reparse-point check only on `mailpit\`, not its parents | `storage`, `storage\app`, `storage\app\browser-test` refused if reparse points (all plain directories, verified) | Storage removal succeeded on 4 `-Stop`s; the refusal path was not induced (would require creating a junction in the repository) | Not requested |
+
+Residual: the L2 and L3 refusal paths are verified by inspection only. Smallest further action, if wanted: a
+read-only `security-reviewer` re-check of the two launcher hunks (no environment needed).
+
+**C. Unplanned start (T040 refusal case "Start no build") — preserved**
+
+- The launcher's `-Start` requires only that `frontend/.next-browser-test/BUILD_ID` exists; it does not establish
+  that the build is current. The case was designed on the wrong premise that no build existed; a Feature 002 build
+  did, so the guards ran, all passed, and the environment started (Mailpit, backend, frontend on the old frontend).
+- No approved requirement demands build freshness: R16 / quickstart define the documented order `-Reset`, `-Build`,
+  `-Start`, and Feature 002 the same; no violation.
+- No evidence came from the stale build: that environment was stopped with `-Stop` without any harness, browser or
+  mail traffic; `-Build` (04:22:39) then rebuilt from the final sources, and every recorded run (runs 1 to 6 and the
+  regression harnesses) started afterwards, from that build (BUILD_ID time re-checked at the run-6 start).
+- Disposition: addressed by the documented usage (always `-Build` before `-Start`) and the provenance recorded here.
+  No launcher change proposed; a freshness check would be a new design decision for the owner.
+
+**D. Final cleanup (read-only, after run 6)**
+
+Ports 3001, 8001, 1026, 8026, 1025, 8025: no listeners. No launcher, harness or `mailpit.exe` process running; no
+temporary browser profile left; `processes.json` and the Mailpit storage removed. Every `Stop-Process` came from
+`-Stop`/`-StopMailpit` after PID, command-line (and for Mailpit executable) verification; outputs name only recorded
+PIDs. Storage `storage/app/browser-test` holds only the AG-2 files, `coach-photos` and the launcher logs (git-ignored).
+Change set: 14 modified and 6 new source, script and spec files; no log, database, browser artifact, `.env`, key or
+password file (`git check-ignore` confirms the state files, `.next-browser-test` and `backend/.env`). The only
+credential-like strings are the committed Feature 002 fixture value and the launcher's file read of `db-password`.
+`brightpath_browser_test` is left with run-6 data: run `-Reset` before the next `verify-coach.mjs`.
+
+**E. Backend and accessibility**
+
+- Backend since `6519830`: only `backend/scripts/browser-test-backend.ps1` (not loaded by PHPUnit or the MySQL
+  suite); no application, migration, test or MySQL worker change, so Increment 1's MySQL evidence stands.
+- FR-042 / TR-011 (mandatory): 320 px upward, keyboard operation, focus management and announced status changes are
+  covered by runs 1, 5 and 6. Manual screen-reader and forced-colours verification is PR3-5, a release prerequisite
+  (open), not an Increment 2 acceptance check. WCAG 2.2 AA conformance is not claimed.
+
+Fingerprint update: `frontend/scripts/verify-email.mjs` `f4a0e81cbc26cb06` (run 6). All other fingerprints in the
+table above are unchanged.
+
+### Final focused security review of L2 and L3 (owner-requested, 2026-12-22)
+
+Independent `security-reviewer`, read-only, scope limited to the two launcher corrections and the surrounding guards
+(`Start-TestMailpit`, `Wait-MailpitListeners`, `Assert-RecordedMailpit`, `Assert-MailpitDirectory`,
+`Remove-MailpitDirectory`, the `-Start`, `-StartMailpit`, `-StopMailpit` and `-Stop` blocks; diff against `6519830`).
+No environment, process, database or storage operation. **Verdict: no material (medium or higher) unresolved concern.**
+
+- **L2 — resolved, informational residual.** Every refusal in `Wait-MailpitListeners` throws; the catch stops only the
+  process this invocation started (`Start-Process -PassThru` object; its open handle prevents PID reuse in that
+  window) and rethrows the original error (`Stop-Process -ErrorAction SilentlyContinue` cannot mask it); nothing is
+  recorded or continued. On `-StartMailpit` failure the old record stays `stopped` and `-Stop` skips it. Residual
+  (informational, introduced): if that `Stop-Process` itself failed, the Mailpit would keep running unrecorded without a
+  warning; still fail-closed (the next `-Start` refuses the busy ports). Optional improvement offered (stop through the
+  handle with a warning); **not applied** — no launcher changes were authorized at closure.
+- **L3 — resolved.** The target and `storage`, `storage\app`, `storage\app\browser-test` are refused as reparse points;
+  children must be plain files matching `^mailpit\.db(-wal|-shm|-journal)?$`; the only recursive delete is the fixed
+  `$MailpitDir` after these checks; a missing parent throws (refusal). Directories above `$BackendDir` are not checked,
+  acceptable because the path derives from the script's own location. Residual (informational, pre-existing): a
+  check-to-delete window exploitable only by a same-user process that could delete the files anyway.
+- Existing storage and process-ownership safeguards are unchanged (only checks were added).
+- **Evidence type:** code inspection only for the L2 failure path and every L3 refusal path — none was induced at
+  runtime, and none is claimed as runtime-tested. Runtime evidence covers the success paths only (3 environment starts,
+  one `-StopMailpit`/`-StartMailpit` cycle, 4 storage removals by `-Stop`).
+
+### Increment 2 closure (owner acceptance, 2026-12-22)
+
+- **Acceptance**: the owner explicitly accepted Feature 003 Increment 2 on 2026-12-22, conditional on the focused
+  security review finding no material unresolved concern; the condition is met (above). Accepted with it: the
+  implementation approach, the eight recorded deviations, the complementary browser evidence (no single 144/144 run),
+  the stale-build limitation (documented `-Build` before `-Start`; no launcher change) and the recorded accessibility
+  and browser coverage limitations (PR3-5 open; WCAG 2.2 AA not claimed).
+- **Not required by the owner**: an additional full browser regression and the owner MySQL PHPUnit run (no backend
+  application, migration or test change since `6519830`).
+- **Tasks**: Increment 2 16/16 (T028 to T043); Feature 003 43/64. T044 and Increment 3 not started.
+- **Final fingerprints**: unchanged since the reconciliation — the table above, with `frontend/scripts/verify-email.mjs`
+  `f4a0e81cbc26cb06`.
+- **Open**: Increments 3 and 4; release prerequisites PR3-1 to PR3-9, PR-P1, F002 PR2-2 to PR2-10 and the F001 closure
+  items. `brightpath_browser_test` holds run-6 data (`-Reset` before the next `verify-coach.mjs`). Production release
+  remains blocked.

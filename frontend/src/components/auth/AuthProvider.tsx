@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ApiError, authApi, type Account, type LoginInput, type RegisterInput } from "@/lib/api";
+import { ApiError, authApi, type Account, type LoginInput, type RegisterInput, type VerificationEmailMeta } from "@/lib/api";
 
 // Client-side view of the session (data-model.md "AuthState"). It only mirrors what the backend says
 // (GET /api/v1/auth/me); the backend remains authoritative for every access decision. The account is
@@ -17,7 +17,11 @@ type AuthContextValue = AuthState & {
   /** Re-check the session with the backend. Resolves to the resulting status. */
   refresh: () => Promise<AuthStatus>;
   retry: () => Promise<AuthStatus>;
-  register: (input: RegisterInput) => Promise<Account>;
+  /**
+   * Creates the account and signs it in. Also returns `meta.verification_email` (Feature 003 TC-4), which only the
+   * registration notice uses; null when the response carries none.
+   */
+  register: (input: RegisterInput) => Promise<{ account: Account; verificationEmail: VerificationEmailMeta | null }>;
   login: (input: LoginInput) => Promise<Account>;
   /** Ends the session. Rejects (and keeps the state) only when the outcome is unknown. */
   logout: () => Promise<void>;
@@ -106,11 +110,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   const register = useCallback(async (input: RegisterInput) => {
-    const { data } = await authApi.register(input);
+    const { data, meta } = await authApi.register(input);
     lastCheck.current = Date.now();
     writeVersion.current += 1;
     setState({ status: "authenticated", user: data, reason: null });
-    return data;
+    return { account: data, verificationEmail: meta?.verification_email ?? null };
   }, []);
 
   const login = useCallback(async (input: LoginInput) => {

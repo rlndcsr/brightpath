@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useRegistrationNotice } from "@/components/notices/RegistrationNoticeProvider";
 import { ApiError, NetworkError } from "@/lib/api";
 import { AuthField, Checkbox, Divider, NoticeRegion } from "./AuthField";
 import { useAuth } from "./AuthProvider";
@@ -38,17 +39,20 @@ export function SignUpForm({ labelledBy }: { labelledBy: string }) {
   const form = useAuthForm(initial, validateSignUp);
   const auth = useAuth();
   const router = useRouter();
+  const { store } = useRegistrationNotice();
 
   async function createAccount(values: SignUpValues) {
     try {
       // Only these five fields are sent. The Terms/Privacy checkbox is never sent (FR-046).
-      await auth.register({
+      const { account, verificationEmail } = await auth.register({
         first_name: values.firstName,
         last_name: values.lastName,
         email: values.email,
         password: values.password,
         password_confirmation: values.confirmPassword,
       });
+      // One-time, in-memory notice for Home about the verification email (Feature 003 TC-4); stored before navigating.
+      store(account.id, verificationEmail);
       router.replace(SIGNED_IN_HOME);
     } catch (error) {
       if (error instanceof NetworkError) {

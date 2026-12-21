@@ -23,6 +23,7 @@ import {
 import { LANGUAGES, LEARNING_AREAS, languageLabel, learningAreaLabel, SUGGESTED_SKILLS } from "@/lib/coach/catalog";
 import { skillKey } from "@/lib/coach/text";
 import { initials } from "@/lib/initials";
+import { EmailVerificationPrompt } from "@/components/verification/EmailVerificationPrompt";
 import { CoachGate, CoachSkeleton } from "./CoachGate";
 import { CoachPreviewCard } from "./CoachPreviewCard";
 import { useCoachStatus } from "./CoachStatusProvider";
@@ -1291,7 +1292,33 @@ function ReviewStep({ values, hasPhoto, onEdit }: { values: DraftForm; hasPhoto:
         <Row term="Certifications (self-reported)" value={values.certifications} />
         <Row term="Links (self-reported)" value={links.join("\n")} />
       </Summary>
+
+      <EmailStatus />
     </div>
+  );
+}
+
+/**
+ * The account's email verification status (Feature 003 FR-036). It states only the status and offers the send action;
+ * whether activation is available is decided by the backend (`coach.activation.available`), so nothing here promises
+ * that verifying changes it. After the backend reports the account verified, the Coach status is re-read.
+ */
+function EmailStatus() {
+  const { user } = useAuth();
+  const { refresh } = useCoachStatus();
+  if (!user) return null;
+  const verified = user.email_verified_at !== null;
+
+  return (
+    <section aria-labelledby="co-email-heading" className="rounded-2xl p-5 ring-1 ring-navy/10">
+      <h2 id="co-email-heading" className="text-[16px] font-semibold text-navy">
+        Account
+      </h2>
+      <dl className="mt-3 grid gap-3">
+        <Row term="Email address" value={verified ? "Verified" : "Not verified"} />
+      </dl>
+      {!verified && <EmailVerificationPrompt onVerified={() => void refresh()} className="mt-4" />}
+    </section>
   );
 }
 

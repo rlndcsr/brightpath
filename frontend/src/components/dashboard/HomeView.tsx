@@ -1,8 +1,12 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useCoachStatus, useOneTimeNotice } from "@/components/coach/CoachStatusProvider";
 import { GuardedLink } from "@/components/navigation/NavigationBlocker";
+import { useRegistrationNotice } from "@/components/notices/RegistrationNoticeProvider";
+import { EmailVerificationPrompt } from "@/components/verification/EmailVerificationPrompt";
+import type { VerificationEmailMeta } from "@/lib/api";
 import { Icon, type IconName } from "./icons";
 
 /**
@@ -37,6 +41,32 @@ export function HomeView() {
   const { user } = useAuth();
   // "Draft saved." after a confirmed Save and exit from Coach onboarding (FR-036), shown once, from memory only.
   const { message, announced } = useOneTimeNotice("home");
+  const { take } = useRegistrationNotice();
+  // The one-time registration notice (Feature 003 TC-4), taken once on mount for this account. `checked` keeps the
+  // generic unverified notice from flashing before the check; StrictMode's second effect run (which finds nothing) never
+  // overwrites a notice that was already taken.
+  const [registration, setRegistration] = useState<{
+    checked: boolean;
+    verification: VerificationEmailMeta | null;
+    cooldown: number;
+  }>({ checked: false, verification: null, cooldown: 0 });
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (userId === null) return;
+    const taken = take(userId);
+    const takenAt = performance.now();
+    // Deferred (and deliberately not cancelled by the cleanup): the notice was already taken above and must not be lost.
+    queueMicrotask(() =>
+      setRegistration((previous) => {
+        if (taken) {
+          const retryAfter = "retry_after" in taken.verification ? taken.verification.retry_after : 0;
+          const elapsed = (takenAt - taken.receivedAt) / 1000;
+          return { checked: true, verification: taken.verification, cooldown: Math.max(0, Math.ceil(retryAfter - elapsed)) };
+        }
+        return previous.checked ? previous : { checked: true, verification: null, cooldown: 0 };
+      }),
+    );
+  }, [take, userId]);
   if (!user) return null;
   const firstName = user.profile?.first_name ?? "";
 
@@ -50,6 +80,9 @@ export function HomeView() {
           </p>
         )}
       </div>
+      {registration.checked && user.email_verified_at === null && (
+        <VerificationNotice email={user.email} verification={registration.verification} cooldown={registration.cooldown} />
+      )}
       {/* wrap-anywhere: names allow 100 characters, so a long single word must wrap instead of widening the page. */}
       <h1 className="text-balance font-serif text-[36px] font-medium leading-[1.06] tracking-[-0.025em] text-navy wrap-anywhere sm:text-[44px]">
         Welcome, <em className="font-semibold">{firstName}</em>!
@@ -132,6 +165,43 @@ export function HomeView() {
         </section>
       </div>
     </div>
+  );
+}
+
+/**
+ * Non-blocking notice for an unverified account (FR-039), hidden for verified users by the caller. Right after
+ * registration it carries the one-time registration message instead of the generic one, so there is never a second
+ * prompt. It never says the email was received and never suggests that registration failed (FR-026).
+ */
+function VerificationNotice({ email, verification, cooldown }: { email: string; verification: VerificationEmailMeta | null; cooldown: number }) {
+  let text = "Your email address isn't verified yet. You can request a verification email whenever you like.";
+  if (verification) {
+    const wait = (until: string, now: string) => (cooldown > 0 ? `${until} ${cooldown} seconds` : now);
+    switch (verification.delivery) {
+      case "sent":
+        text = `We've sent a verification link to ${email}. It expires in ${verification.expires_in_minutes} minutes.`;
+        break;
+      case "unconfirmed":
+        text = `Your account is ready. We couldn't confirm that your verification email was sent. If it doesn't arrive, you can request another ${wait("in", "now")}.`;
+        break;
+      case "rate_limited":
+        text = `Your account is ready. You can request a verification email ${wait("in", "now")}.`;
+        break;
+      default:
+        text = "Your account is ready. You can request a verification email from your dashboard.";
+    }
+  }
+
+  return (
+    <section aria-label="Email verification" className="mb-6 rounded-2xl bg-sky-pale/70 px-4 py-4 ring-1 ring-sky/60">
+      <div role="status">
+        <p className="flex items-start gap-2.5 text-[14px] font-medium leading-snug text-navy wrap-anywhere">
+          <Icon name="info" size={18} className="mt-px shrink-0" />
+          <span>{text}</span>
+        </p>
+      </div>
+      <EmailVerificationPrompt initialCooldown={cooldown} className="mt-3" />
+    </section>
   );
 }
 

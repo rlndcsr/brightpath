@@ -22,7 +22,18 @@ export type Account = {
   profile: { first_name: string; last_name: string } | null;
 };
 
-export type ErrorBody = { message?: string; errors?: Record<string, string[]> };
+/**
+ * Error body. Feature 003 adds `code` (confirm and the already-verified send), `reason` and `retry_after` (application
+ * delivery limits and the failed-confirmation limit), and `data` (the 503 `unconfirmed` send).
+ */
+export type ErrorBody = {
+  message?: string;
+  errors?: Record<string, string[]>;
+  code?: string;
+  reason?: string;
+  retry_after?: number;
+  data?: { delivery?: string; retry_after?: number };
+};
 
 /** The server answered with a non-2xx status. */
 export class ApiError extends Error {
@@ -132,9 +143,25 @@ export type RegisterInput = {
 
 export type LoginInput = { email: string; password: string; remember: boolean };
 
+/**
+ * `meta.verification_email` of the 201 registration response (Feature 003 contracts/verification-api.md §3). The
+ * registration and the session succeed in every case; this only says what happened to the verification email.
+ */
+export type VerificationEmailMeta =
+  | { delivery: "sent"; expires_in_minutes: number; retry_after: number }
+  | { delivery: "unconfirmed"; retry_after: number }
+  | { delivery: "rate_limited"; retry_after: number }
+  | { delivery: "unavailable" };
+
+export type RegisterResponse = {
+  message: string;
+  data: Account;
+  meta?: { verification_email?: VerificationEmailMeta };
+};
+
 export const authApi = {
   me: () => request<{ data: Account }>("GET", "/api/v1/auth/me"),
-  register: (input: RegisterInput) => request<{ message: string; data: Account }>("POST", "/api/v1/auth/register", input),
+  register: (input: RegisterInput) => request<RegisterResponse>("POST", "/api/v1/auth/register", input),
   login: (input: LoginInput) => request<{ message: string; data: Account }>("POST", "/api/v1/auth/login", input),
   logout: () => request<{ message: string }>("POST", "/api/v1/auth/logout"),
 };
@@ -161,6 +188,82 @@ export type ProfileUpdate = Partial<ProfileFields>;
 export const profileApi = {
   get: () => request<{ data: Profile }>("GET", "/api/v1/profile"),
   update: (input: ProfileUpdate) => request<{ message: string; data: Profile }>("PATCH", "/api/v1/profile", input),
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Email verification (Feature 003; contracts/verification-api.md §1 and §2). The backend is authoritative for every
+// verification state. The expected outcomes of the contract are returned as typed values; everything else (401, 403,
+// 419 after the one CSRF retry, 5xx, network) is thrown as ApiError or NetworkError, as for every other endpoint.
+// The verification token is only ever sent in the confirm request body: it is never logged, never put in a URL, never
+// stored, and never kept in an error (ApiError holds only the response).
+
+/** Shown when a 429 or 503 carries no usable wait (defensive; the backend always sends one). */
+const DEFAULT_RETRY_AFTER = 60;
+
+export type SendVerificationOutcome =
+  | { kind: "sent"; message: string; expiresInMinutes: number; retryAfter: number }
+  | { kind: "already_verified"; message: string }
+  /** `throttle` is the route limiter (10 per minute), which carries no application `reason`. */
+  | { kind: "rate_limited"; reason: "cooldown" | "hourly_limit" | "throttle"; message: string; retryAfter: number }
+  | { kind: "unconfirmed"; message: string; retryAfter: number };
+
+export type ConfirmVerificationOutcome =
+  | { kind: "verified"; user: Account }
+  | { kind: "already_verified"; user: Account }
+  | { kind: "expired" }
+  /** SC-1 Option A: one generic outcome for every invalid case; the cause is never known to the client. */
+  | { kind: "invalid" }
+  | { kind: "rate_limited"; retryAfter: number };
+
+function retryAfterOf(error: ApiError): number {
+  const fromBody = error.body.retry_after ?? error.body.data?.retry_after;
+  const value = typeof fromBody === "number" && fromBody > 0 ? fromBody : error.retryAfter;
+  return value !== null && value > 0 ? Math.ceil(value) : DEFAULT_RETRY_AFTER;
+}
+
+const VERIFICATION = "/api/v1/auth/email-verification";
+
+export const verificationApi = {
+  /** §1: request a verification email for the signed-in account. No body: nothing can name an account or address. */
+  async send(): Promise<SendVerificationOutcome> {
+    try {
+      const { message, data } = await request<{
+        message: string;
+        data: { delivery: "sent"; expires_in_minutes: number; retry_after: number };
+      }>("POST", VERIFICATION, {});
+      return { kind: "sent", message, expiresInMinutes: data.expires_in_minutes, retryAfter: Math.max(1, data.retry_after) };
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      const message = error.body.message ?? "";
+      if (error.status === 409 && error.body.code === "already_verified") return { kind: "already_verified", message };
+      if (error.status === 429) {
+        const reason = error.body.reason === "cooldown" || error.body.reason === "hourly_limit" ? error.body.reason : "throttle";
+        return { kind: "rate_limited", reason, message, retryAfter: retryAfterOf(error) };
+      }
+      if (error.status === 503 && error.body.data?.delivery === "unconfirmed") {
+        return { kind: "unconfirmed", message, retryAfter: retryAfterOf(error) };
+      }
+      throw error;
+    }
+  },
+
+  /** §2: confirm with the link token. The token travels only in this request body. */
+  async confirm(token: string): Promise<ConfirmVerificationOutcome> {
+    try {
+      const { data } = await request<{ message: string; data: { status: "verified" | "already_verified"; user: Account } }>(
+        "POST",
+        `${VERIFICATION}/confirm`,
+        { token },
+      );
+      return { kind: data.status === "verified" ? "verified" : "already_verified", user: data.user };
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (error.status === 422 && error.body.code === "expired") return { kind: "expired" };
+      if (error.status === 422) return { kind: "invalid" };
+      if (error.status === 429) return { kind: "rate_limited", retryAfter: retryAfterOf(error) };
+      throw error;
+    }
+  },
 };
 
 // ---------------------------------------------------------------------------------------------------------------

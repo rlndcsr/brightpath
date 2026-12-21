@@ -3,19 +3,19 @@
 // Drives a headless Chromium-based browser over the DevTools Protocol with Node's built-in WebSocket
 // and fetch (Node 22 or later; no dependencies), against a running frontend and backend:
 //
-//   frontend/:  npm run build && npm run start         (default http://localhost:3000)
-//   backend/:   php artisan serve                      (default http://localhost:8000)
+//   backend/scripts/browser-test-backend.ps1 -Start …  (the isolated instance: http://127.0.0.1:3001 and :8001;
+//                                                       Feature 003 T038, the only endpoints accepted)
 //   frontend/:  node scripts/verify-auth.mjs --browser "<path to Chrome, Chromium or Edge>"
 //
 // Options (or environment variables):
 //   --browser <path>      VERIFY_BROWSER       browser executable (required)
-//   --base <url>          VERIFY_BASE_URL      frontend origin (default http://localhost:3000)
-//   --api <url>           VERIFY_API_URL       backend origin (default http://localhost:8000)
+//   --base <url>          VERIFY_BASE_URL      frontend origin (only http://127.0.0.1:3001)
+//   --api <url>           VERIFY_API_URL       backend origin (only http://127.0.0.1:8001)
 //   --screenshots <dir>   VERIFY_SCREENSHOTS   optional directory for screenshots (none by default)
 //
 // Safety:
 // - Every run creates new fictional accounts (example.com addresses, unique run ID). It never deletes
-//   or edits database rows; the accounts simply remain in the development database.
+//   or edits database rows; the accounts remain in brightpath_browser_test until its next guarded reset.
 // - It never prints passwords or cookie values (all details pass through a redaction step).
 // - The browser profile is created in the OS temporary directory and removed on exit.
 // - It respects the backend rate limits by pacing itself and waits out the sign-in lockout it triggers
@@ -37,8 +37,26 @@ function option(name, envName, fallback = "") {
   return process.env[envName] || fallback;
 }
 const BROWSER = option("browser", "VERIFY_BROWSER");
-const BASE = option("base", "VERIFY_BASE_URL", "http://localhost:3000").replace(/\/+$/, "");
-const API = option("api", "VERIFY_API_URL", "http://localhost:8000").replace(/\/+$/, "");
+// Feature 003 T038 (L4; FR-059, PD-G): only the isolated browser-test instance is accepted, so no run can create
+// accounts in, or otherwise reach, the development database. Any other --base/--api value, a missing value after the
+// flag, or a different VERIFY_BASE_URL/VERIFY_API_URL is refused before anything starts.
+const ISOLATED_BASE = "http://127.0.0.1:3001";
+const ISOLATED_API = "http://127.0.0.1:8001";
+function isolatedEndpoint(name, envName, expected) {
+  const i = argv.indexOf(`--${name}`);
+  const values = [];
+  if (i >= 0) values.push(argv[i + 1] ?? "");
+  if (process.env[envName] !== undefined) values.push(process.env[envName]);
+  for (const value of values) {
+    if (value.replace(/\/+$/, "") !== expected) {
+      console.error(`Refused: --${name} / ${envName} must be ${expected} (the isolated browser-test instance), not another endpoint.`);
+      process.exit(2);
+    }
+  }
+  return expected;
+}
+const BASE = isolatedEndpoint("base", "VERIFY_BASE_URL", ISOLATED_BASE);
+const API = isolatedEndpoint("api", "VERIFY_API_URL", ISOLATED_API);
 const SHOTS = option("screenshots", "VERIFY_SCREENSHOTS");
 
 if (!BROWSER || !fs.existsSync(BROWSER)) {

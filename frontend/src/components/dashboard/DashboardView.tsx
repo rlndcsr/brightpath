@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { EmailVerificationPrompt } from "@/components/verification/EmailVerificationPrompt";
 
 /**
  * The signed-in user's own account details, exactly as the backend returned them (FR-072, SC-016).
@@ -50,16 +51,17 @@ export function DashboardView() {
             )}
           </Row>
           <Row term="Email verification">
-            {user.email_verified_at ? (
-              "Verified"
-            ) : (
-              <>
-                Not verified
-                <span className="mt-1 block text-[14px] font-normal leading-snug text-ink">
-                  Email verification isn&apos;t available yet in this preview.
+            <span role="status">
+              {user.email_verified_at ? (
+                <span className="inline-flex items-center gap-2">
+                  <span aria-hidden="true" className="size-2 rounded-full bg-mint" />
+                  Verified
                 </span>
-              </>
-            )}
+              ) : (
+                "Not verified"
+              )}
+            </span>
+            {!user.email_verified_at && <EmailVerificationPrompt className="mt-3 text-[14px] font-normal" />}
           </Row>
         </dl>
       </section>

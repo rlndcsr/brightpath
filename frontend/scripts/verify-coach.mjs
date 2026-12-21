@@ -12,8 +12,8 @@
 //
 // Options (or environment variables):
 //   --browser <path>   VERIFY_BROWSER     browser executable (required)
-//   --base <url>       VERIFY_BASE_URL    frontend origin (default http://127.0.0.1:3001)
-//   --api <url>        VERIFY_API_URL     backend origin (default http://127.0.0.1:8001)
+//   --base <url>       VERIFY_BASE_URL    frontend origin (only http://127.0.0.1:3001)
+//   --api <url>        VERIFY_API_URL     backend origin (only http://127.0.0.1:8001)
 //
 // State: the journeys change the fixture accounts (start, save, discard and activate drafts; upload photos), so they
 // run ONCE, IN ORDER, right after a fresh `-Reset`. A second run without a reset fails by design (for example,
@@ -66,8 +66,26 @@ function option(name, envName, fallback = "") {
   return process.env[envName] || fallback;
 }
 const BROWSER = option("browser", "VERIFY_BROWSER");
-const BASE = option("base", "VERIFY_BASE_URL", "http://127.0.0.1:3001").replace(/\/+$/, "");
-const API = option("api", "VERIFY_API_URL", "http://127.0.0.1:8001").replace(/\/+$/, "");
+// Feature 003 T038 (L4; FR-059, PD-G): only the isolated browser-test instance is accepted, so no run can create
+// accounts in, or otherwise reach, the development database. Any other --base/--api value, a missing value after the
+// flag, or a different VERIFY_BASE_URL/VERIFY_API_URL is refused before anything starts.
+const ISOLATED_BASE = "http://127.0.0.1:3001";
+const ISOLATED_API = "http://127.0.0.1:8001";
+function isolatedEndpoint(name, envName, expected) {
+  const i = argv.indexOf(`--${name}`);
+  const values = [];
+  if (i >= 0) values.push(argv[i + 1] ?? "");
+  if (process.env[envName] !== undefined) values.push(process.env[envName]);
+  for (const value of values) {
+    if (value.replace(/\/+$/, "") !== expected) {
+      console.error(`Refused: --${name} / ${envName} must be ${expected} (the isolated browser-test instance), not another endpoint.`);
+      process.exit(2);
+    }
+  }
+  return expected;
+}
+const BASE = isolatedEndpoint("base", "VERIFY_BASE_URL", ISOLATED_BASE);
+const API = isolatedEndpoint("api", "VERIFY_API_URL", ISOLATED_API);
 
 if (!BROWSER || !fs.existsSync(BROWSER)) {
   console.error("Set the browser executable with --browser <path> or VERIFY_BROWSER (Chrome, Chromium, or Edge).");
