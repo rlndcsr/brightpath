@@ -217,6 +217,12 @@ function prepareAction(Application $app, string $action, array $params): Closure
         enableDevActivation($app, (string) $params['email']);
     }
 
+    // Feature 003 (T047): the local standard pathway, enabled in memory only when the scenario asks for it. The
+    // account is not allowlisted, so only its verification evidence can admit it.
+    if (($params['local_standard'] ?? false) === true) {
+        enableLocalStandardActivation($app);
+    }
+
     $user = static function () use ($params): User {
         $id = (int) ($params['user_id'] ?? 0);
 
@@ -354,6 +360,16 @@ function enableDevActivation(Application $app, string $email): void
         $current[] = $email;
     }
     config(['brightpath.dev_coach_accounts' => implode(',', $current)]);
+}
+
+/**
+ * Enable the Feature 003 local standard activation pathway for this process only (in memory; no file is read or
+ * changed): environment "local" and its own setting on. The fictional-account allowlist is not touched.
+ */
+function enableLocalStandardActivation(Application $app): void
+{
+    $app['env'] = 'local';
+    config(['brightpath.local_standard_coach_activation' => true]);
 }
 
 /**

@@ -2,6 +2,7 @@
 
 namespace App\Coach;
 
+use App\EmailVerification\EmailVerificationEvidence;
 use App\Enums\ActivationBasis;
 use App\Models\CoachProfile;
 use App\Models\User;
@@ -19,7 +20,18 @@ use App\Models\User;
  * - Development path: ALL of (a) the environment is exactly "local", (b) the flag is exactly true, (c) the
  *   account is active, (d) the email is in the configured allowlist AND on a reserved fictional domain.
  *   The domain list below is code, not configuration, so configuration alone cannot designate a real address.
+ * - Local standard path (Feature 003, research R14; FR-046, FR-048, FR-049, FR-061): the standard rules
+ *   (meetsStandardRules: an active account with current-email verification evidence, EmailVerificationEvidence)
+ *   plus a temporary safeguard: the environment is exactly "local" and its own setting is exactly true. The
+ *   safeguard is checked first, so the evidence is read only when the path could admit the account. Nothing reads
+ *   a "testing" flag: in any other environment the path is closed whatever the setting says.
+ * - Initial activation tries production, then the fictional-account path, then the local standard path; the first
+ *   that admits the account names the recorded basis.
  * - Per profile: a profile is evaluated by the path matching its activation_basis; an unknown basis fails closed.
+ *   There is no fallback between paths (FR-049).
+ *
+ * The standard path reads the account's stored email and verification rows (EmailVerificationEvidence); the other
+ * paths read only the given account.
  */
 final class CoachEligibility
 {
@@ -42,6 +54,7 @@ final class CoachEligibility
         return match ($profile->activation_basis) {
             ActivationBasis::Development => $this->developmentPathSatisfied($account),
             ActivationBasis::Production => $this->productionPathSatisfied($account),
+            ActivationBasis::LocalStandard => $this->localStandardPathSatisfied($account),
             default => false,
         };
     }
@@ -59,16 +72,43 @@ final class CoachEligibility
             return ActivationBasis::Development;
         }
 
+        if ($this->localStandardPathSatisfied($account)) {
+            return ActivationBasis::LocalStandard;
+        }
+
         return null;
     }
 
     /**
-     * Never satisfied in Feature 002 (FR-008, FR-104), whatever the account, its email verification or the
-     * configuration.
+     * Never satisfied in Features 002 and 003 (FR-008, FR-104; Feature 003 FR-032), whatever the account, its email
+     * verification or the configuration. Its future form is meetsStandardRules() plus the production prerequisites,
+     * enabled only by a future approved specification.
      */
     public function productionPathSatisfied(User $account): bool
     {
         return false;
+    }
+
+    /**
+     * The standard Coach eligibility rules (Feature 003 FR-046 (c) and (d), FR-061), defined once and independent of
+     * the environment and of any setting: an active account whose current email is verified with evidence (PD-D).
+     * Draft validity, ownership, concurrency, restrictions and account status at request time stay in ActivateCoach,
+     * CoachAccess and LockedCoach, which apply them to every path.
+     */
+    public function meetsStandardRules(User $account): bool
+    {
+        return $account->isActive() && EmailVerificationEvidence::holds($account);
+    }
+
+    /**
+     * The local standard activation path (Feature 003 FR-046 (a) and (b), FR-048): the temporary safeguard first,
+     * then the standard rules.
+     */
+    public function localStandardPathSatisfied(User $account): bool
+    {
+        return app()->environment() === 'local'
+            && config('brightpath.local_standard_coach_activation') === true
+            && $this->meetsStandardRules($account);
     }
 
     public function developmentPathSatisfied(User $account): bool

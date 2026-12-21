@@ -71,8 +71,8 @@ password supplied only through the process environment; share only the summary l
 the end of Increment 1 (V7, V10, V19, V21, V22) and Increment 3 (activation races); the Increment 4 regression reuses
 those results unless later changes touch the same code.
 
-Increment gates (TC-6): Increment 2 runs the focused browser journeys V3 to V5, V11, V13 and V16 to V18 on the
-isolated environment; Increment 4 runs every harness once.
+Increment gates (TC-6): Increment 2 runs the focused browser journeys V3 to V5, V11 and V16 to V18 on the isolated
+environment; Increment 3 runs the Coach journeys V13 to V15 (tasks.md T049, T052); Increment 4 runs every harness once.
 
 From `frontend/`: `npm run lint`, `npx tsc --noEmit`, `npm run build`.
 

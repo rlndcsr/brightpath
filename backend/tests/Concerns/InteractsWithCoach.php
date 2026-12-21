@@ -4,6 +4,8 @@ namespace Tests\Concerns;
 
 use App\Coach\Photos\CoachPhotoDirectory;
 use App\Coach\Photos\CoachPhotoStore;
+use App\EmailVerification\VerificationToken;
+use App\Enums\ActivationBasis;
 use App\Enums\CoachPhotoState;
 use App\Enums\CoachState;
 use App\Models\CoachOnboardingDraft;
@@ -13,6 +15,7 @@ use App\Models\User;
 use App\Models\UserProfile;
 use Database\Factories\CoachOnboardingDraftFactory;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use InvalidArgumentException;
@@ -128,6 +131,63 @@ trait InteractsWithCoach
     protected function disableCoachActivationFlag(): void
     {
         config(['brightpath.dev_coach_activation' => false]);
+    }
+
+    /**
+     * Feature 003 (research R14, PD-E): turn on the local standard activation pathway in memory only, exactly like
+     * the fictional-path helper: environment "local" and the setting on. No account is allowlisted, so only the
+     * standard rules (active account and verification evidence) can admit an account.
+     */
+    protected function enableLocalStandardActivation(): void
+    {
+        $this->pinTestingPhotoDirectory();
+        $this->app['env'] = 'local';
+        config(['brightpath.local_standard_coach_activation' => true]);
+    }
+
+    protected function disableLocalStandardActivation(): void
+    {
+        config(['brightpath.local_standard_coach_activation' => false]);
+    }
+
+    /**
+     * Verification evidence as the confirmation journey leaves it (PD-D): users.email_verified_at set and a consumed
+     * link row whose email_hash is the hash of the account's current address. Test data only; the real journey is
+     * exercised in LocalStandardActivationTest.
+     */
+    protected function giveVerificationEvidence(User $user): User
+    {
+        $email = (string) User::query()->whereKey($user->getKey())->value('email');
+        DB::table('email_verifications')->insert([
+            'user_id' => $user->getKey(), 'email_hash' => VerificationToken::emailHash($email), 'token_hash' => null,
+            'status' => 'sent', 'requested_at' => now()->subMinutes(10), 'expires_at' => now()->addMinutes(50),
+            'sent_at' => now()->subMinutes(10), 'consumed_at' => now()->subMinutes(5),
+        ]);
+        User::query()->whereKey($user->getKey())->update(['email_verified_at' => now()->subMinutes(5)]);
+
+        return $user->fresh();
+    }
+
+    /**
+     * An account in the given Coach state whose profile was activated through the local standard pathway
+     * (basis local_standard), with verification evidence and the pathway enabled. Never allowlisted.
+     */
+    protected function makeStandardCoach(CoachState $state, array $attributes = []): User
+    {
+        $user = $this->giveVerificationEvidence($this->makeCoachAccount($attributes));
+        $factory = CoachProfile::factory()->for($user)->state(['activation_basis' => ActivationBasis::LocalStandard]);
+
+        match ($state) {
+            CoachState::Active => $factory->create(),
+            CoachState::Paused => $factory->paused()->create(),
+            CoachState::Deactivated => $factory->deactivated()->create(),
+            CoachState::Suspended => $factory->restricted()->create(),
+            default => throw new InvalidArgumentException('A standard Coach needs a profile state.'),
+        };
+
+        $this->enableLocalStandardActivation();
+
+        return $user->fresh();
     }
 
     protected function setEnvironment(string $environment): void

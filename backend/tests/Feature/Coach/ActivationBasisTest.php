@@ -14,6 +14,7 @@ use App\Enums\CoachActorType;
 use App\Enums\CoachCapability;
 use App\Enums\CoachState;
 use App\Enums\RestrictionReasonCategory;
+use App\Models\CoachOnboardingDraft;
 use App\Models\CoachProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -256,5 +257,64 @@ class ActivationBasisTest extends TestCase
 
         $this->assertSame([], $violations,
             "Coach tables are written only through Eloquent model operations (data-model §1, §9; research R8):\n".implode("\n", $violations));
+    }
+
+    // ─── Feature 003: the local_standard basis (TR-016, FR-050, SPR-011) ─────
+
+    public function test_a_local_standard_basis_is_recorded_by_activation_and_left_unchanged_by_every_path(): void
+    {
+        $user = $this->giveVerificationEvidence($this->makeCoachAccount());
+        CoachOnboardingDraft::factory()->for($user)->complete()->create();
+        $this->enableLocalStandardActivation();
+        $draft = $user->coachOnboardingDraft()->firstOrFail();
+        $this->app->make(ActivateCoach::class)->handle($user, ['draft_id' => $draft->public_id, 'revision' => $draft->revision]);
+        $this->assertSame(ActivationBasis::LocalStandard->value, $this->basisOf($user));
+        $this->assertSame([ActivationBasis::LocalStandard->value], DB::table('coach_status_events')->pluck('activation_basis')->all());
+
+        $paths = [
+            'profile save with a basis key' => fn () => $this->app->make(UpdateCoachProfile::class)->handle($user, [
+                'revision' => $this->profileOf($user)->revision, 'activation_basis' => 'production',
+            ]),
+            'pause' => fn () => $this->app->make(ChangeParticipation::class)->handle($user, CoachCapability::Pause, ['status_revision' => $this->profileOf($user)->status_revision]),
+            'resume' => fn () => $this->app->make(ChangeParticipation::class)->handle($user, CoachCapability::Resume, ['status_revision' => $this->profileOf($user)->status_revision]),
+            'deactivate' => fn () => $this->app->make(ChangeParticipation::class)->handle($user, CoachCapability::Deactivate, []),
+            'reactivate' => fn () => $this->app->make(ChangeParticipation::class)->handle($user, CoachCapability::Reactivate, ['status_revision' => $this->profileOf($user)->status_revision]),
+            'restrict' => fn () => $this->app->make(CoachRestrictionService::class)->apply($this->profileOf($user), RestrictionReasonCategory::Policy, CoachActorType::Administrator),
+            'lift' => fn () => $this->app->make(CoachRestrictionService::class)->lift($this->profileOf($user), CoachActorType::Administrator),
+            'fictional pathway enabled too' => fn () => $this->enableCoachActivation($user),
+            'repeat activation' => fn () => $this->app->make(ActivateCoach::class)->handle($user, ['draft_id' => $draft->public_id, 'revision' => 1]),
+        ];
+
+        foreach ($paths as $path => $call) {
+            try {
+                $call();
+            } catch (CoachException|ValidationException) {
+                // Refused paths must leave it unchanged too.
+            }
+
+            $this->assertSame(ActivationBasis::LocalStandard->value, $this->basisOf($user), $path);
+        }
+    }
+
+    public function test_a_local_standard_basis_cannot_be_changed_through_eloquent_and_is_never_returned(): void
+    {
+        $user = $this->makeStandardCoach(CoachState::Active, ['password' => static::PASSWORD]);
+        $this->signIn($user->email)->assertOk();
+
+        foreach (['/api/v1/coach', '/api/v1/coach/profile', '/api/v1/coach/dashboard'] as $uri) {
+            $content = $this->api('GET', $uri)->assertOk()->getContent();
+            $this->assertStringNotContainsString('activation_basis', $content, $uri);
+            $this->assertStringNotContainsString('local_standard', $content, $uri);
+        }
+
+        $profile = $this->profileOf($user);
+        $profile->activation_basis = ActivationBasis::Development;
+        try {
+            $profile->save();
+            $this->fail('Expected the updating hook to throw.');
+        } catch (LogicException) {
+            // Expected: no conversion between bases (FR-050).
+        }
+        $this->assertSame(ActivationBasis::LocalStandard->value, $this->basisOf($user));
     }
 }

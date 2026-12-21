@@ -34,7 +34,8 @@ class CoachEnumsTest extends TestCase
             'participation' => [ParticipationStatus::class, ['active', 'paused', 'deactivated']],
             'lifecycle' => [CoachLifecycleStatus::class, ['active', 'paused', 'deactivated', 'suspended']],
             'state' => [CoachState::class, ['none', 'draft', 'active', 'paused', 'deactivated', 'suspended', 'ineligible']],
-            'basis' => [ActivationBasis::class, ['development', 'production']],
+            // Feature 003 FR-050 (supersedes F002 FR-085, FR-104 for the value set): a third, local basis.
+            'basis' => [ActivationBasis::class, ['development', 'production', 'local_standard']],
             'photo' => [CoachPhotoState::class, ['pending', 'staged', 'attached', 'discarded']],
             'event' => [CoachStatusEvent::class, ['activated', 'paused', 'resumed', 'deactivated', 'reactivated', 'restricted', 'restriction_lifted']],
             'actor' => [CoachActorType::class, ['owner', 'administrator', 'system']],

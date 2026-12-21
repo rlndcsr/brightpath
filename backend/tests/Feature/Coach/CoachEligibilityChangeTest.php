@@ -267,4 +267,42 @@ class CoachEligibilityChangeTest extends TestCase
             ->assertJsonPath('data.state', 'paused')->assertJsonPath('data.lifecycle_status', 'paused');
         $this->assertSame(0, CoachStatusEvent::query()->count());
     }
+
+    // ─── Feature 003: a local_standard Coach (US6-10, FR-049, FR-052; F002 FR-102, FR-103) ─────
+
+    public function test_a_local_standard_coach_loses_and_regains_capabilities_by_its_own_pathway_only(): void
+    {
+        $losses = [
+            'setting disabled' => fn () => $this->disableLocalStandardActivation(),
+            'testing environment' => fn () => $this->setEnvironment('testing'),
+            'production environment' => fn () => $this->setEnvironment('production'),
+            'fictional pathway only' => function (User $user) {
+                $this->disableLocalStandardActivation();
+                $this->enableCoachActivation($user);
+            },
+        ];
+
+        foreach ($losses as $case => $loss) {
+            foreach ([CoachState::Active, CoachState::Paused] as $state) {
+                $user = $this->makeStandardCoach($state);
+                $before = $this->persisted($user);
+
+                $loss($user);
+                $standing = $this->access()->state($user);
+
+                $this->assertSame(CoachState::Ineligible, $standing->state, "{$case}, {$state->value}");
+                foreach (self::DEPENDENT as $capability) {
+                    $this->assertFalse($this->access()->allows($standing, $capability), "{$case}: {$capability->value}");
+                }
+                $this->assertFalse($this->access()->allows($standing, CoachCapability::Resume), $case);
+                $this->assertTrue($this->access()->allows($standing, CoachCapability::Deactivate), $case);
+                $this->assertSame($before, $this->persisted($user), "{$case}: nothing persisted changes.");
+
+                $this->enableLocalStandardActivation();
+                $this->disableCoachActivationFlag();
+                $this->assertSame($state, $this->access()->state($user)->state, "{$case}: restored, never resumed.");
+                $this->assertSame($before, $this->persisted($user));
+            }
+        }
+    }
 }

@@ -1305,9 +1305,12 @@ function ReviewStep({ values, hasPhoto, onEdit }: { values: DraftForm; hasPhoto:
  */
 function EmailStatus() {
   const { user } = useAuth();
-  const { refresh } = useCoachStatus();
+  const { coach, refresh } = useCoachStatus();
   if (!user) return null;
   const verified = user.email_verified_at !== null;
+  // Feature 003 US6-3: named as a requirement only while activation is unavailable and the email is unverified;
+  // it never promises that verifying alone makes activation available (FR-036).
+  const requirementUnmet = !verified && coach?.activation?.available !== true;
 
   return (
     <section aria-labelledby="co-email-heading" className="rounded-2xl p-5 ring-1 ring-navy/10">
@@ -1317,6 +1320,12 @@ function EmailStatus() {
       <dl className="mt-3 grid gap-3">
         <Row term="Email address" value={verified ? "Verified" : "Not verified"} />
       </dl>
+      {requirementUnmet && (
+        <p className="mt-3 text-[14px] leading-snug text-ink">
+          A verified email address is one of the requirements for Coach activation. Verifying it doesn&apos;t make
+          activation available on its own.
+        </p>
+      )}
       {!verified && <EmailVerificationPrompt onVerified={() => void refresh()} className="mt-4" />}
     </section>
   );

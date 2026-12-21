@@ -16,6 +16,9 @@
 //   --api <url>       only http://127.0.0.1:8001   (VERIFY_API_URL likewise)
 //   --mailpit <url>   only http://127.0.0.1:8026   (VERIFY_MAILPIT_URL likewise)
 //   --screenshots <dir>  optional; never of a mailbox and never while the address carries a fragment
+//   --standard-activation on|off  VERIFY_STANDARD_ACTIVATION  must match the launcher (-Start -StandardActivation = on;
+//                        default off); selects V13 + V14 unverified (on) or V14 setting off (off)
+//   --only <steps>       VERIFY_ONLY  comma-separated step names, e.g. "Coach V13 V14"
 //
 // Journeys: V1 (registration email and notice), V2 and V8 second half (delivery failure, launcher -StopMailpit and
 // -StartMailpit), V3, V4 (with the SC-003 timing), V5 (generic invalid, identical responses), V6 (cooldown, hourly limit),
@@ -1184,6 +1187,123 @@ async function fr021() {
   await finishPage(pp, "l1-p");
 }
 
+// ---------------------------------------------------------------- Feature 003 Increment 3: Coach journeys (T049)
+
+/**
+ * quickstart V13 (with the launcher's -StandardActivation) and V14 (setting off, and an unverified account with the
+ * setting on). `--standard-activation on|off` must match how the environment was started. Accounts are registered by
+ * the harness (never designated), so the fictional-account pathway cannot admit them; the draft is filled through the
+ * Coach API from the page (the onboarding steps are not the subject here) and activation goes through the Review UI.
+ * The basis itself is never returned to users: the lead reads it with the launcher's read-only -ActivationBasisReport.
+ */
+const STANDARD = option("standard-activation", "VERIFY_STANDARD_ACTIVATION", "off");
+if (!["on", "off"].includes(STANDARD)) {
+  console.error("Refused: --standard-activation must be on or off.");
+  process.exit(2);
+}
+const pageApi = (method, path_, body) =>
+  ev(`(async () => { const t = decodeURIComponent((document.cookie.match(/(?:^|;\\s*)XSRF-TOKEN=([^;]*)/) || [])[1] || ''); const r = await fetch(${J(API)} + ${J(path_)}, { method: ${J(method)}, credentials: 'include', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': t }, body: ${body === undefined ? "undefined" : J(J(body))} }); let j = null; try { j = await r.json(); } catch {} return { status: r.status, body: j }; })()`);
+const DRAFT_API = "/api/v1/coach/onboarding-draft";
+const REVIEW_READY = `document.querySelector('#step-heading')?.textContent.trim() === 'Review and preview' && !document.querySelector('main [aria-busy=true]')`;
+const activateButton = `[...document.querySelectorAll('main button')].find(b => b.textContent.trim() === 'Activate Coach profile')`;
+const ACTIVATION_NOTE = "Coach activation isn't available yet. Your draft is saved and you can keep editing it.";
+const REQUIREMENT = "A verified email address is one of the requirements for Coach activation. Verifying it doesn't make activation available on its own.";
+
+/** A complete draft through the existing Coach API (steps 1 to 3 with advance, so it resumes at Review). */
+async function completeDraftViaApi(label) {
+  const created = await pageApi("POST", DRAFT_API, {});
+  let tokens = { draft_id: created.body?.data?.draft?.draft_id, revision: created.body?.data?.draft?.revision };
+  const steps = [
+    [1, { headline: "Laravel and web development coach", introduction: "I help beginners build real web projects step by step, at their own pace.", languages: ["fil", "en"] }],
+    [2, { learning_areas: ["technology"], skills: ["Laravel", "Web design"] }],
+    [3, {}],
+  ];
+  let ok = created.status === 201 && !!tokens.draft_id;
+  for (const [step, fields] of steps) {
+    const r = await pageApi("PATCH", DRAFT_API, { ...tokens, step, advance: true, fields });
+    ok = ok && r.status === 200;
+    tokens = { draft_id: r.body?.data?.draft?.draft_id ?? tokens.draft_id, revision: r.body?.data?.draft?.revision ?? tokens.revision };
+  }
+  rec(`${label}: a complete Coach draft was saved through the existing Coach API`, ok, { created: created.status });
+  return tokens;
+}
+
+async function openReview() {
+  await go("/coach/onboarding");
+  return waitFor(REVIEW_READY, 20_000);
+}
+
+async function registerAndVerify(acct) {
+  await registerUi(acct);
+  acct.token = (await nextMail(acct))?.token ?? "";
+  await openLink(acct.token);
+  await waitFor(confirmReady, 15_000);
+  await pressVerify();
+  return waitFor(headingIs(H.verified), 20_000);
+}
+
+/** Activation denied: Review offers no enabled Activate, explains why, the backend refuses, the draft is kept. */
+async function assertActivationDenied(label, tokens, { verified }) {
+  rec(`${label}: Review is reached`, await openReview(), "");
+  const ui = await ev(`(() => { const b = ${activateButton}; const t = document.querySelector('main')?.innerText ?? ''; return { button: !!b, disabled: b?.getAttribute('aria-disabled') === 'true', note: t.includes(${J(ACTIVATION_NOTE)}), describedBy: b?.getAttribute('aria-describedby'), requirement: t.includes(${J(REQUIREMENT)}), email: [...document.querySelectorAll('section[aria-labelledby=co-email-heading] dt')].find(d => d.textContent.trim() === 'Email address')?.nextElementSibling?.textContent.trim() ?? '', prompt: !![...document.querySelectorAll('section[aria-labelledby=co-email-heading] button')].find(x => x.textContent.trim() === 'Send verification email') }; })()`);
+  rec(`${label}: Activate is shown disabled with the activation note linked to it`, ui.button && ui.disabled && ui.note && ui.describedBy === "co-activate-note", ui);
+  rec(`${label}: the email line shows ${verified ? "Verified" : "Not verified, with the requirement and a path to verify"}`, verified ? ui.email === "Verified" && !ui.requirement && !ui.prompt : ui.email === "Not verified" && ui.requirement && ui.prompt, ui);
+  const before = await pageApi("GET", DRAFT_API);
+  await mouse(await centre(activateButton, "Activate (disabled)"));
+  await sleep(600);
+  rec(`${label}: pressing the disabled Activate sends nothing and stays on Review`, (await ev(REVIEW_READY)) && apiReq("/onboarding-draft/activate", Date.now() - 1500, "POST").length === 0, "");
+  const direct = await pageApi("POST", `${DRAFT_API}/activate`, tokens);
+  rec(`${label}: a direct activation request is refused by the backend (403, activation unavailable)`, direct.status === 403 && direct.body?.message === "Coach activation isn't available yet. Your draft is saved.", { status: direct.status });
+  const after = await pageApi("GET", DRAFT_API);
+  const coach = await pageApi("GET", "/api/v1/coach");
+  rec(`${label}: the draft is kept unchanged and no Coach profile exists`, after.status === 200 && J(after.body?.data?.draft) === J(before.body?.data?.draft) && coach.body?.data?.state === "draft" && coach.body?.data?.activation?.available === false, { draft: after.status, state: coach.body?.data?.state });
+}
+
+async function coachJourneys() {
+  skip("V14 non-local environment with both settings on: the isolated environment is always local (APP_ENV=local); covered by LocalStandardActivationTest (testing, staging, production) and CoachEligibilityTest.");
+  if (STANDARD === "on") {
+    // V13: verified, non-designated, setting on -> activation from Review.
+    const S = newAccount("std");
+    const ps = await newPage(main, "v13");
+    rec("V13: account registered and verified through the link journey", await registerAndVerify(S), "");
+    const tokens = await completeDraftViaApi("V13");
+    const before = await pageApi("GET", "/api/v1/coach");
+    rec("V13: GET /coach reports the draft with activation available (backend-authoritative)", before.body?.data?.state === "draft" && before.body?.data?.activation?.available === true, { state: before.body?.data?.state, available: before.body?.data?.activation?.available });
+    rec("V13: Review is reached", await openReview(), "");
+    const ui = await ev(`(() => { const b = ${activateButton}; const t = document.querySelector('main')?.innerText ?? ''; return { enabled: !!b && b.getAttribute('aria-disabled') !== 'true', note: t.includes(${J(ACTIVATION_NOTE)}), requirement: t.includes(${J(REQUIREMENT)}), email: [...document.querySelectorAll('section[aria-labelledby=co-email-heading] dt')].find(d => d.textContent.trim() === 'Email address')?.nextElementSibling?.textContent.trim() ?? '' }; })()`);
+    rec("V13: Review shows an enabled Activate, no unavailable note, Email address: Verified", ui.enabled && !ui.note && !ui.requirement && ui.email === "Verified", ui);
+    await layout("V13: Review fits at 1280 px (no horizontal overflow; heading present)", 0);
+    const since = Date.now();
+    await mouse(await centre(activateButton, "Activate"));
+    const dash = await waitFor(`location.pathname === '/coach/dashboard' && /^Welcome, /.test(document.querySelector('main h1')?.textContent ?? '')`, 25_000);
+    const act = apiReq("/onboarding-draft/activate", since, "POST");
+    rec("V13: exactly one activation request, 201, then the Coach Dashboard", dash && act.length === 1 && act[0].status === 201, { requests: act.length, status: act[0]?.status });
+    const after = await pageApi("GET", "/api/v1/coach");
+    rec("V13: GET /coach reports an active Coach and never the basis", after.body?.data?.state === "active" && !J(after.body).includes("activation_basis") && !J(after.body).includes("local_standard"), { state: after.body?.data?.state });
+    const again = await pageApi("POST", `${DRAFT_API}/activate`, tokens);
+    rec("V13: a repeated activation is refused and creates nothing (409)", again.status === 409, { status: again.status });
+    rec("V13: the dashboard and profile are available", (await pageApi("GET", "/api/v1/coach/dashboard")).status === 200 && (await pageApi("GET", "/api/v1/coach/profile")).status === 200, "");
+    await finishPage(ps, "v13");
+
+    // V14 (unverified, setting on): denied, draft kept, the requirement and a path to verify shown.
+    const U = newAccount("unv");
+    const pu = await newPage(main, "v14-unverified");
+    await registerUi(U);
+    await nextMail(U);
+    const tu = await completeDraftViaApi("V14 unverified");
+    await assertActivationDenied("V14 unverified (setting on)", tu, { verified: false });
+    await finishPage(pu, "v14-unverified");
+  } else {
+    // V14 (setting off): a verified, non-designated account is denied, draft kept.
+    const V = newAccount("off");
+    const pv = await newPage(main, "v14-off");
+    rec("V14 setting off: account registered and verified through the link journey", await registerAndVerify(V), "");
+    const tv = await completeDraftViaApi("V14 setting off");
+    await assertActivationDenied("V14 setting off", tv, { verified: true });
+    await finishPage(pv, "v14-off");
+  }
+}
+
 function v18() {
   const list = [...tokens];
   const hasToken = (s) => list.some((t) => s.includes(t));
@@ -1216,6 +1336,7 @@ try {
     ["V1", v1],
     ["V3", v3],
     ["V3 Review", v3Review],
+    ["Coach V13 V14", coachJourneys],
     ["FR-021 L1", fr021],
     ["V4", v4],
     ["V5", v5],

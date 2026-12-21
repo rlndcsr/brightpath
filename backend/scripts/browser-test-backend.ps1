@@ -25,6 +25,13 @@
       -StartMailpit -MailpitPath <mailpit.exe>
                Restarts only the recorded, stopped test Mailpit with the same executable and arguments, and confirms its
                loopback listeners again.
+      -Start ... -StandardActivation
+               Feature 003 (T049): also enables the local standard Coach activation pathway for the started backend
+               (process-only BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION=true). Without the switch the setting is pinned
+               to false, so backend/.env can never enable it here. The effective value is checked before anything starts.
+      -ActivationBasisReport
+               Read-only (after the same preflight guards): prints only the number of Coach profiles and of "activated"
+               events per activation basis in brightpath_browser_test. No account, email or other row data is printed.
       -Stop    Stops only the recorded processes, after re-verifying each process ID and command line (and, for
                Mailpit, its executable path), then deletes storage/app/browser-test/mailpit/ only if its resolved full
                path is exactly that directory, it is not a symbolic link or junction, and it holds only Mailpit database
@@ -56,15 +63,20 @@ param(
     [switch] $StopMailpit,
     [switch] $StartMailpit,
     [string] $MailpitPath,
+    [switch] $StandardActivation,
+    [switch] $ActivationBasisReport,
     [switch] $AllowDefaultDistDir
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$actions = @(@($Reset, $Build, $Start, $Stop, $StopMailpit, $StartMailpit) | Where-Object { $_ })
+$actions = @(@($Reset, $Build, $Start, $Stop, $StopMailpit, $StartMailpit, $ActivationBasisReport) | Where-Object { $_ })
 if ($actions.Count -ne 1) {
-    throw 'Choose exactly one action: -Reset, -Build, -Start, -Stop, -StopMailpit or -StartMailpit.'
+    throw 'Choose exactly one action: -Reset, -Build, -Start, -Stop, -StopMailpit, -StartMailpit or -ActivationBasisReport.'
+}
+if ($StandardActivation -and -not $Start) {
+    throw '-StandardActivation applies only to -Start.'
 }
 
 $BackendDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -165,6 +177,9 @@ function Set-BrowserTestBackendEnvironment {
     $env:MAIL_FROM_NAME = 'BrightPath'
     # M2: the backend logs only to stderr, which -Start redirects to the launcher-owned backend.err.log.
     $env:LOG_CHANNEL = 'stderr'
+
+    # Feature 003 T049: the local standard Coach activation pathway is off unless -Start -StandardActivation.
+    $env:BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION = if ($StandardActivation) { 'true' } else { 'false' }
 }
 
 function Invoke-Artisan([string[]] $Arguments) {
@@ -182,6 +197,7 @@ function Invoke-Artisan([string[]] $Arguments) {
 # Reads the effective configuration with the process-only variables applied and prints only a verdict, never a value.
 function Assert-EffectiveMailConfiguration {
     $owner = ($OwnerMailPorts | ForEach-Object { "$_" }) -join '|'
+    $standardMode = if ($StandardActivation) { 'true' } else { 'false' }
     $code = @"
 `$m = config('mail');
 `$s = `$m['mailers']['smtp'] ?? [];
@@ -194,6 +210,7 @@ function Assert-EffectiveMailConfiguration {
   'no owner Mailpit port in any mail setting' => ! preg_match('/(?<![0-9])($owner)(?![0-9])/', json_encode(`$m)),
   'log channel is stderr' => config('logging.default') === 'stderr',
   'frontend url is the test frontend' => config('brightpath.frontend_url') === 'http://${BackendHost}:$FrontendPort',
+  'local standard activation is $standardMode' => config('brightpath.local_standard_coach_activation') === $standardMode,
 ];
 `$failed = array_keys(array_filter(`$checks, fn (`$ok) => ! `$ok));
 echo `$failed === [] ? 'MAIL-GUARD-OK' : 'MAIL-GUARD-FAIL: '.implode('; ', `$failed);
@@ -208,6 +225,7 @@ echo `$failed === [] ? 'MAIL-GUARD-OK' : 'MAIL-GUARD-FAIL: '.implode('; ', `$fai
         throw "Effective mail configuration refused ($($verdict -replace '[^ -~]', '')). Nothing was started."
     }
     Write-Host 'Mail guard: SMTP 127.0.0.1:1026, no mail URL or legacy driver, no 1025/8025, log channel stderr.'
+    Write-Host "Local standard Coach activation: $(if ($StandardActivation) { 'ENABLED (-StandardActivation)' } else { 'off' })."
 }
 
 function Test-PortListening([int] $Port) {
@@ -407,6 +425,26 @@ if ($Reset) {
     Write-Host 'Resetting brightpath_browser_test and seeding fixtures...'
     Invoke-Artisan @('migrate:fresh', '--seed', '--seeder=Database\Seeders\BrowserTest\CoachStateFixtureSeeder', '--no-interaction')
     Write-Host 'Reset complete.'
+    return
+}
+
+if ($ActivationBasisReport) {
+    Set-BrowserTestBackendEnvironment
+    Invoke-Artisan @('db:seed', '--class=Database\Seeders\BrowserTest\BrowserTestPreflightSeeder', '--no-interaction')
+    $code = @'
+$p = DB::table('coach_profiles')->selectRaw('activation_basis, count(*) as n')->groupBy('activation_basis')->pluck('n', 'activation_basis');
+$e = DB::table('coach_status_events')->where('event', 'activated')->selectRaw('activation_basis, count(*) as n')->groupBy('activation_basis')->pluck('n', 'activation_basis');
+echo 'BASIS-REPORT '.json_encode(['profiles' => $p, 'activated_events' => $e]);
+'@
+    Push-Location $BackendDir
+    try {
+        $out = (& php artisan tinker --execute=$code 2>&1 | Out-String)
+    } finally {
+        Pop-Location
+    }
+    $line = ($out -split "`n" | Where-Object { $_ -match '^BASIS-REPORT \{[a-z_":,{}\[\]0-9 ]*\}\s*$' } | Select-Object -First 1)
+    if (-not $line) { throw 'The activation basis report could not be read.' }
+    Write-Host $line.Trim()
     return
 }
 

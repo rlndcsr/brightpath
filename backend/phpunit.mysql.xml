@@ -33,6 +33,8 @@
         <!-- Development Coach activation is always off in tests (never enabled in the MySQL suite). -->
         <env name="BRIGHTPATH_DEV_COACH_ACTIVATION" value="false" force="true"/>
         <env name="BRIGHTPATH_DEV_COACH_ACCOUNTS" value="" force="true"/>
+        <!-- Feature 003: local standard Coach activation is off; a worker enables it in memory only. -->
+        <env name="BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION" value="false" force="true"/>
         <env name="FRONTEND_URL" value="http://localhost:3000"/>
         <env name="SANCTUM_STATEFUL_DOMAINS" value="localhost:3000"/>
         <env name="BROADCAST_CONNECTION" value="null"/>

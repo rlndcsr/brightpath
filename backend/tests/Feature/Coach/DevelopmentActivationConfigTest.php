@@ -3,8 +3,10 @@
 namespace Tests\Feature\Coach;
 
 use App\Coach\CoachEligibility;
+use App\Enums\ActivationBasis;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\InteractsWithCoach;
 use Tests\TestCase;
 
@@ -182,5 +184,172 @@ class DevelopmentActivationConfigTest extends TestCase
 
         $this->assertSame(0, $queries);
         $this->assertNull($user->fresh()->email_verified_at);
+    }
+
+    // ─── Feature 003: the local standard activation setting (T045; FR-048, PD-E) ─────
+
+    public function test_the_local_standard_setting_defaults_to_false_and_is_documented_as_false(): void
+    {
+        $this->assertStringContainsString(
+            "'local_standard_coach_activation' => env('BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION', false) === true,",
+            $this->backendFile('config/brightpath.php'));
+        $this->assertSame('false', $this->dotenv($this->backendFile('.env.example'))['BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION'] ?? null);
+    }
+
+    public function test_both_test_configurations_force_the_local_standard_setting_off(): void
+    {
+        foreach (['phpunit.xml', 'phpunit.mysql.xml'] as $file) {
+            $this->assertMatchesRegularExpression(
+                '/<env name="BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION" value="false" force="true"\s*\/>/',
+                $this->backendFile($file), $file);
+        }
+
+        $this->assertFalse(config('brightpath.local_standard_coach_activation'));
+        $this->assertFalse(app()->environment('local'));
+    }
+
+    // ─── Strict parsing of the local standard setting (owner-approved remediation, 2026-12-22) ─────
+
+    private const LOCAL_STANDARD_KEY = 'BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION';
+
+    /**
+     * The value the real config/brightpath.php produces for a raw process value of the setting (null = not set),
+     * through Laravel's own env() normalization. The previous $_SERVER, $_ENV and getenv() values are restored.
+     */
+    private function effectiveLocalStandardSetting(?string $raw): mixed
+    {
+        $key = self::LOCAL_STANDARD_KEY;
+        $server = array_key_exists($key, $_SERVER) ? [$_SERVER[$key]] : [];
+        $env = array_key_exists($key, $_ENV) ? [$_ENV[$key]] : [];
+        $process = getenv($key);
+
+        try {
+            if ($raw === null) {
+                unset($_SERVER[$key], $_ENV[$key]);
+                putenv($key);
+            } else {
+                $_SERVER[$key] = $raw;
+                $_ENV[$key] = $raw;
+                putenv("{$key}={$raw}");
+            }
+
+            $config = require base_path('config/brightpath.php');
+
+            return $config['local_standard_coach_activation'];
+        } finally {
+            unset($_SERVER[$key], $_ENV[$key]);
+            if ($server !== []) {
+                $_SERVER[$key] = $server[0];
+            }
+            if ($env !== []) {
+                $_ENV[$key] = $env[0];
+            }
+            $process === false ? putenv($key) : putenv("{$key}={$process}");
+        }
+    }
+
+    /** @return array<string, array{0: ?string, 1: bool}> */
+    public static function localStandardRawValues(): array
+    {
+        return [
+            'true' => ['true', true],
+            'TRUE' => ['TRUE', true],
+            'True' => ['True', true],
+            '(true)' => ['(true)', true],
+            'missing' => [null, false],
+            'false' => ['false', false],
+            'FALSE' => ['FALSE', false],
+            '(false)' => ['(false)', false],
+            'empty string' => ['', false],
+            'null' => ['null', false],
+            'empty' => ['empty', false],
+            '0' => ['0', false],
+            '1' => ['1', false],
+            'yes' => ['yes', false],
+            'on' => ['on', false],
+            'off' => ['off', false],
+            'no' => ['no', false],
+            'enabled' => ['enabled', false],
+            'disabled' => ['disabled', false],
+            'leading space' => [' true', false],
+            'trailing space' => ['true ', false],
+            'quoted in the process value' => ['"true"', false],
+            'misspelt' => ['ture', false],
+        ];
+    }
+
+    #[DataProvider('localStandardRawValues')]
+    public function test_only_the_explicit_boolean_true_enables_the_local_standard_setting(?string $raw, bool $expected): void
+    {
+        $this->assertSame($expected, $this->effectiveLocalStandardSetting($raw));
+    }
+
+    /**
+     * PHPUnit applies the forced value="false" as an empty string (its XML loader reads "false" as a boolean), which the
+     * strict setting reads as off; the helper must leave exactly that in place.
+     */
+    public function test_reading_a_raw_value_leaves_the_forced_test_value_in_place(): void
+    {
+        $key = self::LOCAL_STANDARD_KEY;
+        $before = [$_SERVER[$key] ?? '(unset)', $_ENV[$key] ?? '(unset)', getenv($key)];
+
+        $this->assertTrue($this->effectiveLocalStandardSetting('true'));
+        $this->assertFalse($this->effectiveLocalStandardSetting(null));
+
+        $this->assertSame($before, [$_SERVER[$key] ?? '(unset)', $_ENV[$key] ?? '(unset)', getenv($key)]);
+        $this->assertNotSame(true, env($key));
+        $this->assertFalse((require base_path('config/brightpath.php'))['local_standard_coach_activation']);
+        $this->assertFalse(config('brightpath.local_standard_coach_activation'));
+    }
+
+    /** @return array<string, array{0: ?string, 1: bool}> */
+    public static function localStandardEligibilityValues(): array
+    {
+        return [
+            'true' => ['true', true],
+            '(true)' => ['(true)', true],
+            'missing' => [null, false],
+            'false' => ['false', false],
+            '1' => ['1', false],
+            'yes' => ['yes', false],
+            'on' => ['on', false],
+            'off' => ['off', false],
+            'enabled' => ['enabled', false],
+        ];
+    }
+
+    /**
+     * End to end from the raw value: the effective setting, in the exact local environment, for an active account with
+     * current-email evidence. Only the explicit true admits it, with the local_standard basis.
+     */
+    #[DataProvider('localStandardEligibilityValues')]
+    public function test_the_effective_setting_decides_local_standard_eligibility(?string $raw, bool $admitted): void
+    {
+        $user = $this->giveVerificationEvidence($this->makeCoachAccount(['email' => 'strict.flag@example.com']));
+        $this->setEnvironment('local');
+        config(['brightpath.local_standard_coach_activation' => $this->effectiveLocalStandardSetting($raw)]);
+
+        $eligibility = app(CoachEligibility::class);
+        $this->assertTrue($eligibility->meetsStandardRules($user));
+        $this->assertSame($admitted, $eligibility->localStandardPathSatisfied($user));
+        $this->assertSame($admitted ? ActivationBasis::LocalStandard : null, $eligibility->activationBasisFor($user));
+    }
+
+    public function test_the_explicit_true_still_needs_the_exact_local_environment_and_current_evidence(): void
+    {
+        $verified = $this->giveVerificationEvidence($this->makeCoachAccount(['email' => 'strict.evidence@example.com']));
+        $timestampOnly = $this->makeCoachAccount(['email' => 'strict.timestamp@example.com', 'email_verified_at' => now()]);
+        $eligibility = app(CoachEligibility::class);
+
+        foreach (['testing', 'staging', 'production'] as $environment) {
+            $this->setEnvironment($environment);
+            config(['brightpath.local_standard_coach_activation' => $this->effectiveLocalStandardSetting('true')]);
+            $this->assertFalse($eligibility->localStandardPathSatisfied($verified), $environment);
+        }
+
+        $this->setEnvironment('local');
+        config(['brightpath.local_standard_coach_activation' => $this->effectiveLocalStandardSetting('true')]);
+        $this->assertTrue($eligibility->localStandardPathSatisfied($verified));
+        $this->assertFalse($eligibility->localStandardPathSatisfied($timestampOnly));
     }
 }

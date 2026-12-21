@@ -675,3 +675,288 @@ No environment, process, database or storage operation. **Verdict: no material (
 - **Open**: Increments 3 and 4; release prerequisites PR3-1 to PR3-9, PR-P1, F002 PR2-2 to PR2-10 and the F001 closure
   items. `brightpath_browser_test` holds run-6 data (`-Reset` before the next `verify-coach.mjs`). Production release
   remains blocked.
+
+---
+
+## Increment 3: Standard Coach activation (T044 to T053)
+
+Pre-flight (read-only, 2026-12-22): branch `003-email-verification`, HEAD `fa56eea`, clean tree, divergence 0/0, no
+`SPECIFY_*` variables, `feature.json` → `specs/003-email-verification`, `checklists/requirements.md` 16/16, config
+not cached, no `DB_*`/`MAIL_*` shell variables, no `.env.testing`, ports 3001, 8001, 1026, 8026, 1025, 8025 free.
+
+### Implementation (T044 to T049)
+
+- **T045, T046**: `ActivationBasis::LocalStandard = 'local_standard'` (fits the existing `string(16)` columns; no
+  migration). `brightpath.local_standard_coach_activation` from `BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION` (default
+  false; `.env.example` false; forced false in `phpunit.xml` and `phpunit.mysql.xml`). `CoachEligibility` gains
+  `meetsStandardRules()` (active account and `EmailVerificationEvidence::holds()`, the current-email evidence) and
+  `localStandardPathSatisfied()` (environment exactly `local`, setting exactly `true`, then the standard rules; the
+  safeguard is checked first, so no evidence query runs while it is closed). `activationBasisFor()` order: production
+  (still false) → development (fictional) → local_standard; `isEligible()` maps `LocalStandard` to its own path only.
+  `ActivateCoach`, `CoachAccess` and `LockedCoach` are unchanged (FR-061: no second activation path).
+- **T044 tests (written first; red run 115 tests, 82 passed, failures as expected)**: `CoachEligibilityTest` (now
+  `RefreshDatabase`, since the evidence reads the database), new `LocalStandardActivationTest`, and additions to
+  `ActivationBasisTest`, `CoachEligibilityChangeTest`, `DevelopmentActivationConfigTest`; helpers in
+  `InteractsWithCoach`. Covered: activation through the real confirm endpoint then explicit Activate (201, one profile,
+  basis `local_standard` on profile and event, never in responses, immutable, duplicate 409); fictional precedence;
+  setting off, unverified, timestamp without evidence, former-address evidence, inactive status, unauthenticated,
+  invalid draft, existing profile; non-local environments (`testing`, `staging`, `production`, `Local`, `local `) and
+  non-boolean setting values; draft and draft photo kept on denial; workspace and lifecycle while eligible; eligibility
+  loss (setting, environment, evidence) withholds capabilities without status change or events, restoration resumes
+  nothing; restriction precedence; per-basis continuing eligibility in both directions.
+- **T047**: `tests/MySql/LocalStandardActivationConcurrencyTest.php` (2 tests: two concurrent activations → one 201, one
+  409, one profile, one `activated` event, basis `local_standard`; setting off → both 403, draft kept, no event).
+  `coach-worker.php` gains an opt-in `local_standard` setup (environment `local` and the setting, in memory). Not run by
+  the agent (AG-3, T051).
+- **T048**: `StatusPanel.tsx` unchanged (Activate already follows `activation.available`; the status refreshes when the
+  shell mounts). `CoachOnboarding.tsx` `EmailStatus`: one sentence shown only while the email is unverified and
+  activation is unavailable (US6-3, FR-036): "A verified email address is one of the requirements for Coach activation.
+  Verifying it doesn't make activation available on its own." No promise of automatic activation.
+- **T049**: launcher `-Start -StandardActivation` (process-only setting `true`; otherwise pinned `false`, so
+  `backend/.env` cannot enable it; refused with any other action; the effective-config guard checks the value) and a
+  read-only `-ActivationBasisReport` (preflight guard, then grouped counts per basis only). `verify-email.mjs`:
+  `--standard-activation on|off` and the step "Coach V13 V14" (V13 with the switch; V14 unverified with the switch;
+  V14 setting off without it).
+
+**Deviations (routine, within scope)**: `CoachEnumsTest` basis value set updated to the three values (FR-050
+supersedes F002 FR-085/FR-104 for this enum); the unit eligibility test now uses `RefreshDatabase`; the
+`-ActivationBasisReport` action was added so the browser run can confirm the recorded basis without exposing it to
+users; the T048 copy sentence above.
+
+### T050 targeted checks (isolation confirmed: config NOT CACHED, no `DB_*`/`MAIL_*`, no `.env.testing`)
+
+| Check | Result |
+|---|---|
+| `php artisan test --filter=Coach` | **Passed**: 1299 tests, 1296 passed, 3 skipped (the pre-existing Feature 002 platform skips), 12553 assertions |
+| `php artisan test --filter=EmailVerification` | **Passed**: 266/266, 1756 assertions |
+| `vendor/bin/pint --test` | **Passed** |
+| `npm run lint`; `npx tsc --noEmit`; `npm run build` | **Passed** |
+| `git diff --check`; untracked files (CRLF, no trailing whitespace, final newline) | **Passed** |
+| Independent security review (security-reviewer, read-only) | **No material findings**. One Low note: `(bool) env()` turns a non-boolean string such as `off` into true; limited to `APP_ENV=local` with current-email evidence; the same pattern as the two Feature 002 flags. Not changed: an owner choice (optional `FILTER_VALIDATE_BOOL` for all three flags) |
+
+### T052 browser regression (AG-4; headless Edge 159 over CDP)
+
+Sequence: `-Reset` (20 fixture accounts) → `-Build` (`BUILD_ID` 06:23:42, after the newest `frontend/src` change at
+06:19:45, so the build matches the code under test) → `-Start` (guard: standard activation **off**) → runs →
+`-Stop` → `-Start -StandardActivation` (guard: **ENABLED**) → runs → `-Stop`. Every stop re-verified the recorded PIDs
+and command lines; afterwards no listener on 8001, 3001, 1026, 8026, 1025 or 8025. Owner Mailpit not started or
+contacted; development database and personal accounts not accessed.
+
+| Run | Result |
+|---|---|
+| `verify-coach.mjs` (V15, switch off; fictional pathway unchanged) | **Passed**: 150/150, 9 INFO, 2 not run (the known by-design J4 entries) |
+| `verify-email.mjs --only "Coach V13 V14" --standard-activation off` (V14 setting off: verified non-designated account; Activate disabled with the note; nothing sent; direct POST 403; draft kept, no profile) | **Passed**: 14/14, 1 not run |
+| Same, `--standard-activation on`, first run | **22/23**: harness defect — the 1280 px layout check counted the verification page's controls (0 on Review); no horizontal overflow (1265 ≤ 1280). Fixed (`minControls` 0) |
+| Same, rerun after the harness fix (V13: verify by link, draft, Review enabled, one POST 201, dashboard, no basis in `/coach`, repeat 409; V14 unverified with the switch: requirement sentence and send action shown, 403, draft kept) | **Passed**: 23/23, 1 not run |
+| `-ActivationBasisReport` after the runs | profiles development 15 (14 fixtures + 1 `verify-coach`), local_standard 2 (both V13 runs); `activated` events development 1, local_standard 2. The setting-off and unverified runs created nothing |
+| Count-only log scan (6 launcher logs of the second start; 4 harness logs) | **Passed**: links, `token=`, 43-character tokens, test recipients, 1025/8025, passwords all 0. Shared `storage/logs/laravel.log` last written 2026-12-21 (untouched) |
+
+**Not run**: V14 non-local with both settings on in the browser (the isolated environment is always `local`; covered
+by `LocalStandardActivationTest` and `CoachEligibilityTest`). **Historical limitation (kept)**: the launcher logs of the first start (`verify-coach.mjs` V15 and
+V14 setting off) were replaced by the second start before they were inspected; they were never scanned (the scan above covers
+the second start only). Replacement evidence: "Pre-T051 remediation" below. Playwright MCP not used (WDAC limitation).
+
+### Tested code state (T050 to T052)
+
+HEAD `fa56eea0520f4f09a1383c3c44d5d06fbba70c2e`; 16 modified and 2 untracked files (specs/ excluded). Fingerprint
+(SHA-256 of the sorted `path  sha256` lines): `caf9b65792c95272f4118f3cdd42e56aaa4ec8f904852ab4f75c3ff783a773e1`.
+
+| File | SHA-256 (first 16 hex) |
+|---|---|
+| `backend/.env.example` | `5982c6503a8c5e99` |
+| `backend/app/Coach/CoachEligibility.php` | `dd1ff9d08b3f47a4` |
+| `backend/app/Enums/ActivationBasis.php` | `fcad7d9c26e56136` |
+| `backend/config/brightpath.php` | `e50face2a3675c6a` |
+| `backend/phpunit.mysql.xml` | `8bc37ad021716282` |
+| `backend/phpunit.xml` | `e5350845bc1ad9f1` |
+| `backend/scripts/browser-test-backend.ps1` | `348f5fe5dae3271b` |
+| `backend/tests/Concerns/InteractsWithCoach.php` | `ef512ecf8fe557fc` |
+| `backend/tests/Feature/Coach/ActivationBasisTest.php` | `7ac8e0a8be727899` |
+| `backend/tests/Feature/Coach/CoachEligibilityChangeTest.php` | `96e11bebbaa799d7` |
+| `backend/tests/Feature/Coach/DevelopmentActivationConfigTest.php` | `955632c9b7cc8b3d` |
+| `backend/tests/Feature/Coach/LocalStandardActivationTest.php` | `f26927e3f7ab3e20` |
+| `backend/tests/MySql/LocalStandardActivationConcurrencyTest.php` | `3f7452d08f72c3d4` |
+| `backend/tests/MySql/Support/coach-worker.php` | `d7798f99c0cb98e3` |
+| `backend/tests/Unit/Coach/CoachEligibilityTest.php` | `a158d8bee245c97e` |
+| `backend/tests/Unit/Coach/CoachEnumsTest.php` | `6f69aaf38fef9523` |
+| `frontend/scripts/verify-email.mjs` | `ae9338269cfe468b` |
+| `frontend/src/components/coach/CoachOnboarding.tsx` | `4268b93b8c93b9b6` |
+
+### Pre-T051 remediation (owner-approved, 2026-12-22)
+
+**A. Strict setting.** `config/brightpath.php`: `'local_standard_coach_activation' =>
+env('BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION', false) === true` (was `(bool) env(...)`). Laravel's `env()` maps only
+`true` / `(true)` (any letter case) to boolean true, so only that explicit literal enables the safeguard; missing,
+`false`, empty, `null`, `empty` and malformed values (`1`, `yes`, `on`, `off`, `enabled`, padded or process-quoted
+`true`) fail closed. In a `.env` file, `KEY="true"` is unquoted by phpdotenv and is the same literal. Default off, the
+exact `local` check and the current-email evidence are unchanged (`CoachEligibility` untouched). The two Feature 002
+flags are unchanged (no Feature 003 requirement needs them changed). Reconciliation: R14 and PD-E require default
+false and `config(...) === true`; the correction only narrows which raw values produce true, so spec, plan and
+research need no change.
+
+Finding while testing: PHPUnit applies `<env ... value="false" force="true"/>` as an empty string (its XML loader reads
+"false" as a boolean). Both the old and the new expression read that as off; the forced setting stays effective.
+
+Tests added (`DevelopmentActivationConfigTest`, real `config/brightpath.php` through Laravel's `env()` with controlled
+`$_SERVER`, `$_ENV` and `putenv` values, restored afterwards): 23 raw values (4 enable, 19 fail closed); the restore
+leaves the forced test value in place; end to end from 9 raw values to `localStandardPathSatisfied` and
+`activationBasisFor` (`local_standard` only for the explicit true); the explicit true still needs exactly `local`
+(`testing`, `staging`, `production` refused) and current-email evidence (timestamp only refused). The source-text
+assertion of the default test was updated to the new expression (same intent, stricter).
+
+| Check | Result |
+|---|---|
+| Focused: `DevelopmentActivationConfigTest`, `CoachEligibilityTest`, `LocalStandardActivationTest`, `ActivationBasisTest`, `CoachEligibilityChangeTest` | **Passed**: 163/163, 1661 assertions (first run 162/163: my restore test wrongly expected `'false'`; corrected to compare the values captured before the call) |
+| `php artisan test --filter=Coach` (the setting is read by every Coach eligibility decision) | **Passed**: 1333 tests, 1330 passed, 3 skipped (known Feature 002 platform skips), 12614 assertions (1299 + 34 new) |
+| `vendor/bin/pint --test`; `git diff --check`; CRLF and trailing whitespace of the two changed files | **Passed** |
+| Focused independent security re-check (security-reviewer, read-only) | **No findings**; the Low finding is resolved; no regression (dotenv quoting, cached config, launcher guard, test isolation checked) |
+
+**Evidence impact**: `--filter=EmailVerification` (266) not rerun (no Email Verification code or test reads the
+setting). Frontend lint, type check and build unaffected (no frontend change). The browser evidence of T052 predates
+the correction and is superseded by B below. MySQL count unchanged (no MySQL test change; `phpunit.mysql.xml` forces
+the setting off and the worker enables it with a real boolean in memory).
+
+**B. Replacement first-start log evidence (AG-4).** The original first-start logs remain uninspected (historical
+limitation above); the following is new evidence from a new run, not a reconstruction of the original. Journeys of
+the original first start: `verify-coach.mjs` (V15) and `verify-email.mjs --only "Coach V13 V14" --standard-activation
+off` (V14 setting off). Sequence: ports free → `-Reset` (20 fixtures) → `-Build` (`BUILD_ID` 07:09:14, after the newest
+`frontend/src` change at 06:19:45) → `-Start` (guard: standard activation **off**, under the strict setting) → the two
+journeys → log scan **before** stop → `-Stop` → `-Start -StandardActivation` (guard: **ENABLED**, i.e. the launcher's
+`true` passes the strict parse) → V13 and V14 unverified → log scan → `-ActivationBasisReport` → `-Stop`. Every stop
+re-verified the recorded PIDs and command lines; afterwards no listener on 8001, 3001, 1026, 8026, 1025 or 8025, and
+none of the six recorded PIDs alive. Owner Mailpit, development database and personal accounts not touched.
+
+| Run | Result |
+|---|---|
+| Start 1: `verify-coach.mjs` (V15) | **Passed**: 150/150, 9 INFO, 2 not run (known by-design J4 entries) |
+| Start 1: V14 setting off | **Passed**: 14/14, 1 not run (non-local, backend-only) |
+| Start 1 log scan (before stop): `backend.err.log` 116067 chars, `backend.out.log` 85958, `frontend.out.log` 147, `frontend.err.log`, `mailpit.*.log` 0; both harness logs | **Passed**: links, `token=`, 43-character tokens, test recipients, 1025/8025, passwords all 0 |
+| Start 2 (switch on): V13 and V14 unverified | **Passed**: 23/23, 1 not run |
+| Start 2 log scan: `backend.err.log` 7814, `backend.out.log` 6014, `frontend.out.log` 147, others 0; harness log | **Passed**: all 0 |
+| `-ActivationBasisReport` | profiles development 15 (14 fixtures + 1 `verify-coach`), local_standard 1 (V13); `activated` events development 1, local_standard 1 |
+| Shared `storage/logs/laravel.log` | last written 2026-12-21 (untouched) |
+
+### Tested code state (after the remediation; supersedes the T050 to T052 table for these files)
+
+HEAD `fa56eea0520f4f09a1383c3c44d5d06fbba70c2e`; 16 modified and 2 untracked files (specs/ excluded). Fingerprint:
+`284416a82ffdf58257d1afa0e1a5bdee0c043bfb94b291f8c190a88bb805b899`. Changed since the T050 to T052 state:
+`backend/config/brightpath.php` and `backend/tests/Feature/Coach/DevelopmentActivationConfigTest.php` only.
+
+| File | SHA-256 (first 16 hex) |
+|---|---|
+| `backend/.env.example` | `5982c6503a8c5e99` |
+| `backend/app/Coach/CoachEligibility.php` | `dd1ff9d08b3f47a4` |
+| `backend/app/Enums/ActivationBasis.php` | `fcad7d9c26e56136` |
+| `backend/config/brightpath.php` | `12fe74e399247b6c` |
+| `backend/phpunit.mysql.xml` | `8bc37ad021716282` |
+| `backend/phpunit.xml` | `e5350845bc1ad9f1` |
+| `backend/scripts/browser-test-backend.ps1` | `348f5fe5dae3271b` |
+| `backend/tests/Concerns/InteractsWithCoach.php` | `ef512ecf8fe557fc` |
+| `backend/tests/Feature/Coach/ActivationBasisTest.php` | `7ac8e0a8be727899` |
+| `backend/tests/Feature/Coach/CoachEligibilityChangeTest.php` | `96e11bebbaa799d7` |
+| `backend/tests/Feature/Coach/DevelopmentActivationConfigTest.php` | `e4a187ffc45d80ac` |
+| `backend/tests/Feature/Coach/LocalStandardActivationTest.php` | `f26927e3f7ab3e20` |
+| `backend/tests/MySql/LocalStandardActivationConcurrencyTest.php` | `3f7452d08f72c3d4` |
+| `backend/tests/MySql/Support/coach-worker.php` | `d7798f99c0cb98e3` |
+| `backend/tests/Unit/Coach/CoachEligibilityTest.php` | `a158d8bee245c97e` |
+| `backend/tests/Unit/Coach/CoachEnumsTest.php` | `6f69aaf38fef9523` |
+| `frontend/scripts/verify-email.mjs` | `ae9338269cfe468b` |
+| `frontend/src/components/coach/CoachOnboarding.tsx` | `4268b93b8c93b9b6` |
+
+### T051 owner MySQL run (AG-3): **Passed** (owner, 2026-12-22)
+
+Expected scope (stated before the run): the whole MySQL suite (`coach-worker.php` changed, so every Coach race reruns):
+**94 tests**, being the 91 of run 2, the V22 test (run 3) and the 2 new `LocalStandardActivationConcurrencyTest` tests;
+87 test methods, one of which has an 8-case provider. State to run: fingerprint `284416a8…b899`.
+
+Owner-reported evidence (the agent did not see the owner's terminal):
+- Branch `003-email-verification`, HEAD `fa56eea`; PHPUnit 12.5.45, PHP 8.3.30, `phpunit.mysql.xml`.
+- `OK (94 tests, 1271 assertions)`: 0 failures, errors and skips; 04:40.627, 62.00 MB, exit code 0.
+- `php artisan config:clear` succeeded first (the preceding `cd backend` failed harmlessly: the owner was already in
+  `backend/`). Hidden-password procedure used; the variable was unset afterwards.
+
+Reconciliation (read-only, by the lead):
+- **State**: the fingerprint, recomputed after the run, is still
+  `284416a82ffdf58257d1afa0e1a5bdee0c043bfb94b291f8c190a88bb805b899` on `fa56eea`; the newest fingerprinted file
+  (`DevelopmentActivationConfigTest.php`, 07:08:24) predates the run (first scenario 07:26:11).
+- **Scope**: 94 executed = 94 expected; 0 skips, so no MySQL test was skipped for missing workers.
+- **Concurrency evidence**: the git-ignored `storage/framework/testing/mysql-concurrency-evidence.json` (timings,
+  outcomes and status codes only; it accumulates across runs, so the run was isolated by its time window, 07:26:11 to
+  07:30:40, which matches the reported 04:40 and the file's last write). An entry is appended only after every
+  `contend()` assertion passed (lock-wait observed, no contender finished while the lock was held, each contender
+  started after the lock was taken and before its release, and finished after the release). Entries in the window: 43
+  = the `contend()` calls of the suite: Activation 4, EmailVerification 12 (its 13th test, the unique-index test, uses
+  no contention), Lifecycle 5, LocalStandardActivation 2, Photo 8, Restriction 7, StaleRequest 2, WorkerBootstrap 3.
+  The two WorkerBootstrap holder-only entries record 0 waiters by design (`expectedWaiters` 0, no contenders). Across
+  all contender entries: minimum 14.6 ms started before release, minimum 8.6 ms finished after release.
+- **Local standard scenarios (US6-12, TR-015)**: setting on: 2 waiters; one `activate-draft` ok, the other 409
+  (45.9 ms before / 67.6 and 73.5 ms after release); the test's own assertions (one profile, one `activated` event,
+  basis `local_standard`) passed in the OK run. Setting off: 2 waiters; both 403; draft kept, 0 events (test assertions).
+- **Existing races**: Feature 002 activation, lifecycle, restriction, photo and stale-request races, and the 12 Feature
+  003 email verification contention scenarios (V7, V10, V19, V21, V22), all present and passing on this state.
+- No missing, incomplete or inconsistent evidence. **T051 closed.**
+
+### Increment 3 final reconciliation (T044 to T052)
+
+| Obligation | Evidence | Status |
+|---|---|---|
+| Standard activation (US6-1, US6-4 to US6-13; FR-046 to FR-052, FR-061; SC-012) | `LocalStandardActivationTest`, `CoachEligibilityTest`, `ActivationBasisTest`; V13 (browser, twice); T051 concurrency | **Passed** |
+| Strict, default-off setting; exact `local`; no test bypass (PD-E, R14) | Config defaults and forcing tests; 23 raw values through the real config; end-to-end eligibility; non-local refusal (backend only, accepted); launcher guard both ways | **Passed** |
+| Current-email evidence (FR-047) | Timestamp-only and former-address denials (unit, feature, strict-flag end-to-end); V14 unverified | **Passed** |
+| Verification never activates (SC-008, US6-1) | Feature test: no profile after confirm until Activate; activation never changes verification data | **Passed** |
+| Fictional pathway compatibility and precedence (SC-013) | Precedence tests; V15 `verify-coach.mjs` 150/150 (twice); Feature 002 suites in `--filter=Coach`; Feature 002 MySQL races | **Passed** |
+| Immutable basis, per-basis lifecycle, restriction precedence, loss without status change | `ActivationBasisTest`, `CoachEligibilityChangeTest`, `LocalStandardActivationTest` | **Passed** |
+| Frontend (T048; US6-2, US6-3, FR-036) | Review copy (accepted); lint, tsc, build; V13 and V14 Review checks | **Passed** |
+| Security | Independent review: no material findings (one Low, then corrected); focused re-check: no findings | **Passed** |
+| Backend checks | `--filter=Coach` 1333 (1330 + 3 known skips) after the correction; `--filter=EmailVerification` 266 (unaffected by the correction); Pint | **Passed** |
+| Browser (AG-4) | T052 runs (first-start logs never inspected: historical limitation); replacement runs after the correction with log scans of both starts, all counts 0 | **Passed** |
+| Owner MySQL (AG-3) | T051 above | **Passed** |
+
+**Historical failures and corrections (kept)**: red run before implementation (expected); harness 1280 px layout
+check misapplied to Review (harness fix, rerun passed); Low finding on `(bool) env()` (corrected, re-checked); a restore
+assertion in the new config test expected the wrong value (test fix); CRLF lines briefly introduced into this record
+(normalized).
+
+**Accepted deviations (owner, 2026-12-22)**: Review explanatory copy; `CoachEnumsTest` value-set update;
+database-backed unit eligibility test; count-only `-ActivationBasisReport`; backend-only verification of non-local
+refusal; existing fictional precedence; Increment 1 and 2 limitations.
+
+**Remaining limitations**: the original first-start launcher logs were never inspected (replacement evidence only);
+non-local refusal is not browser-verifiable in the isolated environment; Playwright MCP blocked by WDAC (Edge CDP
+harnesses used); Increment 2 carry-forwards (complementary browser runs, fresh-build workflow, L2/L3 failure paths by
+inspection, deferred launcher process-handle improvement, Laragon Mailpit message deletion not established, mail
+isolation is not an OS sandbox); WCAG 2.2 AA not claimed. Documentation note: quickstart TC-6 lists V13 under the
+Increment 2 browser gate, whereas tasks.md (T049, T052) and the work place it in Increment 3 (not corrected; approved
+artifact).
+
+### Increment 3 status (at the T053 gate, before acceptance)
+
+T044 to T052 complete (9/10); T053 awaited explicit owner acceptance. Feature 003: 52/64.
+
+### Documentation correction D-INC3.6 (owner-authorized, 2026-12-22)
+
+`quickstart.md` TC-6 assigned V13 to the Increment 2 browser gate, contradicting tasks.md (T049, T052) and the actual
+execution (V13 to V15 ran in Increment 3, T052 and the pre-T051 remediation). Corrected, documentation only: "Increment 2
+runs the focused browser journeys V3 to V5, V11 and V16 to V18 …; Increment 3 runs the Coach journeys V13 to V15
+(tasks.md T049, T052) …". No scenario requirement, acceptance criterion, verification obligation or architecture changed;
+the Increment 2 execution records above are unchanged (V13 did not exist as a runnable journey in Increment 2).
+
+### Increment 3 closure (owner acceptance, 2026-12-22)
+
+- **Acceptance**: the owner explicitly accepted Feature 003 Increment 3 (T053) on 2026-12-22, with the owner MySQL
+  execution (T051: 94/94 tests, 1271 assertions, exit code 0) and the final reconciliation above. Accepted: standard
+  verified-account Coach activation; the strict, default-off local safeguard; authoritative current-email evidence;
+  fictional-pathway compatibility and precedence; the immutable activation basis; eligibility, authorization and
+  lifecycle enforcement; non-local refusal (backend-verified); the independent security review and focused re-check;
+  backend and browser verification; the replacement log evidence; the 43 recorded concurrency entries. Of these, 41
+  are contention scenarios with lock-wait evidence and 2 are holder-only `WorkerBootstrapTest` checks (0 waiters by
+  design); the third `WorkerBootstrapTest` entry is a contention check.
+- **Deviations and limitations**: accepted as recorded (final reconciliation above) without weakening any production
+  release prerequisite. The original first-start launcher logs remain uninspected.
+- **No further implementation or testing** was required for closure; nothing was rerun after the T051 reconciliation.
+- **Final fingerprint** (unchanged since the remediation):
+  `284416a82ffdf58257d1afa0e1a5bdee0c043bfb94b291f8c190a88bb805b899` on `fa56eea` (specs/ excluded).
+- **Tasks**: Increment 1 27/27, Increment 2 16/16, Increment 3 10/10, Increment 4 0/11; Feature 003 53/64 (82.8%).
+  T054 and Increment 4 not started.
+- **Open**: Increment 4; release prerequisites PR3-1 to PR3-9, PR-P1, F002 PR2-2 to PR2-10 and the F001 closure items.
+  Production release remains blocked.

@@ -38,6 +38,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Local Standard Coach Activation (Feature 003)
+    |--------------------------------------------------------------------------
+    |
+    | The temporary safeguard of the standard activation pathway (FR-046, FR-048;
+    | research R14): an active account with current-email verification evidence
+    | may activate its Coach profile only when the environment is exactly "local"
+    | AND this setting is true. It is separate from the fictional-account flag
+    | above, designates no account, verifies no email and never affects
+    | production eligibility. Defaults to false.
+    |
+    | Strict (owner-approved remediation, 2026-12-22): only the explicit boolean
+    | literal true (Laravel's env() turns "true" or "(true)", in any letter case,
+    | into boolean true) enables it. A missing, false, empty or malformed value
+    | ("1", "yes", "on", "off", "enabled", a padded " true") fails
+    | closed, unlike a (bool) cast, which would turn any non-empty string on.
+    |
+    */
+
+    'local_standard_coach_activation' => env('BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION', false) === true,
+
+    /*
+    |--------------------------------------------------------------------------
     | Frontend URL (Feature 003)
     |--------------------------------------------------------------------------
     |
