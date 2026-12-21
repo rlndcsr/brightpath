@@ -52,3 +52,8 @@
   "local standard-activation setting"; basis: "local standard activation"). No material product decision remains
   unresolved; only planning details (PD-2) are open.
 - **Accepted by the project owner on 2026-12-22.**
+- Validation iteration 5 (2026-12-22, SC-1 Option A amendment): all items still pass (16/16, no state changes). The
+  separate wrong-account outcome is replaced by one generic "Unable to verify" outcome shared with invalid links
+  (FR-021, FR-040, SPR-003, US1-5, US4-3, US4-4, edge case, TR-001, TR-003, traceability). The approved copy is product
+  content. Expired remains distinct for the signed-in account's own link. **Amendment approved by the project owner on
+  2026-12-22.**

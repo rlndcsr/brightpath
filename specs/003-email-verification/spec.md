@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Accepted by the project owner (2026-12-22)
+**Status**: Accepted by the project owner (2026-12-22); amended by the owner-approved SC-1 Option A (2026-12-22)
 
 **Input**: User description: "BrightPath — Feature 003: Email Verification. Secure email verification that lets eligible
 users satisfy the existing email-verification requirement for Coach activation. Approved product decisions D-EMAIL.1
@@ -129,6 +129,15 @@ Owner-approved decisions recorded after the initial specification review:
   kept, and locally captured verification is never promoted to production evidence. Accepted with the specification on
   2026-12-22, together with the Principle IV interpretation and the removal of the reserved-domain requirement from
   standard eligibility.
+- Q: Should a link that belongs to a different account get its own outcome, distinct from an invalid link (SC-1)? →
+  A: Option A, an approved specification amendment of 2026-12-22. No. Invalid links and links issued for another
+  account return the same externally observable outcome: the same error status, code, response structure and message.
+  The response never discloses whether a token is valid for another account, nor any other account's identity, email
+  address or verification status. The user sees "Unable to verify your email", with the recovery actions "Switch
+  account" and "Request a new verification email". Both actions act only within the signed-in user's own account and
+  under the existing limits. Explicit authenticated confirmation, account binding, and the expiry, supersession,
+  replay, rate-limit, ownership and already-verified protections are unchanged. Amends FR-021, FR-040, SPR-003, US1-5,
+  US4-3, US4-4, the related edge case, TR-001, TR-003 and the decision traceability.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -157,8 +166,10 @@ an automated request that only opens the link, and confirm nothing changed.
    asked to sign in, is not signed in by the link, and after signing in as the account the link was issued for returns
    to the confirmation page to confirm.
 5. **Given** a valid link for account A opened while signed in as account B, **When** the page loads or a confirmation
-   is attempted, **Then** neither account is verified, the user is told that the link belongs to a different account
-   and is offered the option to sign out, and nothing about account A (including its email address) is revealed.
+   is attempted, **Then** neither account is verified, the user sees the same generic "Unable to verify your email"
+   outcome as for an invalid link, with the recovery actions "Switch account" and "Request a new verification email",
+   and nothing about account A is revealed: not its identity, email address or verification status, nor whether the
+   link is valid for it (SC-1).
 6. **Given** a verified account, **When** the user later opens the same link or confirms again, **Then** they are told
    their email address is already verified, and the original verification time is unchanged.
 7. **Given** two confirmations of the same valid link submitted at the same time, **When** both are processed, **Then**
@@ -254,10 +265,12 @@ the owning account, and confirm each shows an accurate message, verifies nothing
    told the link has expired, and, if the account is still unverified, is offered a new email (subject to the limits).
 2. **Given** a link exactly at the 60-minute boundary, **When** it is confirmed at or after the expiry moment, **Then**
    it is treated as expired. Before that moment, it is valid.
-3. **Given** a tampered, truncated, malformed or superseded link, **When** it is opened or confirmed, **Then** nothing is
-   verified and the user sees a generic "this link isn't valid" message with the option to request a new email.
-4. **Given** any invalid link, **When** the response is shown, **Then** it does not reveal whether another account
-   exists, which account a link belongs to, or any account's email address.
+3. **Given** a tampered, truncated, malformed, superseded or already-used link, or a link issued for a different
+   account, **When** it is confirmed, **Then** nothing is verified and the user sees the generic "Unable to verify your
+   email" outcome with the options to switch account or request a new verification email.
+4. **Given** any invalid link or a link issued for a different account, **When** the response is shown, **Then** the
+   two cases are indistinguishable (same status, code, structure and message), and it does not reveal whether another
+   account exists, which account a link belongs to, or any account's email address or verification status.
 5. **Given** repeated confirmation attempts with invalid links, **When** the abuse-prevention limit is reached,
    **Then** further attempts are refused with a rate-limit message for a limited period.
 
@@ -358,7 +371,8 @@ the draft preserved.
 
 - **Link opened in a different browser or device**: no session there, so the user is asked to sign in (US1-4). The
   link never signs anyone in.
-- **Signed in as a different account**: mismatch state (US1-5). No verification of either account, no disclosure.
+- **Signed in as a different account**: the generic "Unable to verify your email" outcome (US1-5), indistinguishable
+  from an invalid link, with "Switch account". No verification of either account, no disclosure.
 - **Session expires on the confirmation page**: confirming returns the user to sign in, then back to the confirmation
   page; nothing is verified before the owner confirms.
 - **Account becomes non-active (for example suspended) after the link was issued**: confirmation is refused through the
@@ -455,8 +469,13 @@ the draft preserved.
 - **FR-020**: Confirming a valid, unexpired, current link while signed in as its account, with that account active and
   unverified, MUST record the email-verification time in the authoritative account record.
 - **FR-021**: The confirmation journey MUST give a distinct, accurate outcome for: verified successfully; already
-  verified; expired; invalid (tampered, malformed, superseded or address mismatch); belongs to a different account;
-  sign-in required; account not active; rate-limited; and an unexpected error.
+  verified; expired (only for the signed-in account's own current link); unable to verify; sign-in required; account
+  not active; rate-limited; and an unexpected error. "Unable to verify" covers tampered, malformed, unknown, superseded,
+  already-used and address-mismatched links **and** links issued for a different account, with one identical status,
+  error code, response structure and message, and no avoidable processing difference that would reveal whether a token
+  is valid for another account (SC-1). Its content is: heading "Unable to verify your email"; message "This
+  verification link may be invalid, expired, or associated with a different account." and "Make sure you're signed in
+  to the account that requested the verification email, or request a new link."
 - **FR-022**: Confirmation MUST be atomic and idempotent: repeated or concurrent confirmations MUST record one
   verification time and MUST NOT change an existing one.
 - **FR-023**: After successful verification, the frontend MUST refresh the account and Coach status from the backend, so
@@ -571,7 +590,9 @@ the draft preserved.
 - **FR-039**: `/home` MUST show unverified users a non-blocking verification notice with a send action. It MUST NOT be
   shown to verified users and MUST NOT block any content.
 - **FR-040**: The verification link destination MUST provide loading, confirmation, success and every FR-021 outcome,
-  each with a clear next step (for example, go to the dashboard, sign in, sign out, request a new email).
+  each with a clear next step (for example, go to the dashboard, sign in, request a new email). The "Unable to verify"
+  outcome MUST offer "Switch account" (sign out and sign in to another account on the same page) and "Request a new
+  verification email" (for the signed-in account only, subject to its delivery limits and only while it is unverified).
 - **FR-041**: After signing in from the verification page, the user MUST return to that verification page to confirm.
   The return destination MUST be limited to BrightPath's own verification page.
 - **FR-042**: All new and changed states MUST be responsive from 320 px upward, keyboard operable, and announce status
@@ -632,8 +653,8 @@ the draft preserved.
 - **SPR-002**: Verification requests and confirmations MUST enforce authentication, `active` account status and
   ownership on the backend, and MUST be protected by the existing CSRF, session and CORS protections.
 - **SPR-003**: No response may reveal whether an email address or other account exists, which account a link belongs
-  to, or another account's address. Invalid, expired and mismatched outcomes MUST disclose only what the signed-in user
-  already knows about their own account.
+  to, whether a link is valid for another account, or another account's address or verification status. Invalid,
+  expired and mismatched outcomes MUST disclose only what the signed-in user already knows about their own account.
 - **SPR-004**: Verification links and their secret material MUST NOT appear in application logs, error reports,
   analytics, unrelated API responses, frontend storage (localStorage, sessionStorage, IndexedDB) or the browser console,
   and MUST NOT be sent to third parties, including through referrer information. Links held by the local capture tool
@@ -665,11 +686,13 @@ accounts only (FR-059).
 
 - **TR-001**: Link validity: valid; expired just before, at and after 60 minutes; tampered; truncated; malformed;
   superseded by a newer successfully issued link; address mismatch; already used; issued for another account. Positive
-  and negative cases.
+  and negative cases. A link issued for another account (valid, expired or used) and an unknown token MUST produce
+  identical responses (status, code, structure and message) (SC-1).
 - **TR-002**: Confirmation: success records one verification time; idempotent repeat; concurrent confirmations record
   one time (a MySQL integration test where the behavior depends on MySQL); already verified leaves the time unchanged.
 - **TR-003**: Authorization and status: unauthenticated, mismatched account, non-active account and verified account
-  for both request and confirmation; CSRF protection on the state-changing actions.
+  for both request and confirmation; CSRF protection on the state-changing actions. A mismatched-account confirmation
+  verifies neither account and returns the generic "Unable to verify" response (SC-1).
 - **TR-004**: Scanner safety: opening (reading) a link, with or without a session, changes no state and creates no
   session.
 - **TR-005**: Delivery limits: cooldown refused at 59 seconds and accepted at 60; the sixth counted request in a rolling
@@ -910,3 +933,4 @@ OD-1 Option B, 2026-12-22). Everything else in Features 001 and 002 is unchanged
 | OD-1 Option B | FR-046, FR-048 to FR-052, FR-059, FR-060, SPR-011, SPR-012; Owner Manual Verification; PR3-8 | TR-015, TR-016, SC-012, SC-013, SC-015 |
 | AC-1 | FR-046 (standard rules and temporary safeguard), FR-049, FR-050, FR-061 | TR-015, TR-016, SC-012, SC-013 |
 | D-EMAIL.16 | FR-028, FR-053 to FR-058; PR3-9 | TR-017, SC-014 |
+| SC-1 Option A (amendment, 2026-12-22) | FR-021, FR-040, SPR-003; US1-5, US4-3, US4-4 | TR-001, TR-003, TR-011, SC-001 |
