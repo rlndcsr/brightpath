@@ -216,8 +216,8 @@ body {
     color: var(--color-ink);
   }
 
-  /* Text inputs and textareas: 1px border (≥3:1 against white) thickened to 2px on focus by an inset shadow, so
-     nothing shifts; `outline-color: transparent` keeps a visible outline in forced-colours mode. */
+  /* Text inputs, textareas and selects: 1px border (≥3:1 against white) thickened to 2px on focus by an inset shadow,
+     so nothing shifts; this is the field's only focus indicator (see `.field:focus-visible` below). */
   .field {
     width: 100%;
     border: 1px solid rgb(27 37 80 / 0.55);
@@ -275,6 +275,14 @@ body {
 }
 .on-dark :focus-visible {
   outline-color: var(--color-sky);
+}
+/* Form fields already show focus as a 2px border (`.field:focus`: navy, or red when invalid), so the page-wide outline
+   would draw a second ring around it. The outline keeps its width but is transparent and flush: forced-colours mode
+   repaints it in the system colour, so a focus indicator still shows there. Buttons, links and other controls keep
+   the outline above. */
+.field:focus-visible {
+  outline-color: transparent;
+  outline-offset: 0;
 }
 
 .skip-link {

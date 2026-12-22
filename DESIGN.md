@@ -91,8 +91,10 @@ Always `btn` plus one role. Minimum height 44px (`btn-sm`: 36px, only beside den
 
 ## 7. Inputs and forms
 
-- `.field` for every text input and textarea: 1px navy/55 border (3.55:1), 10px radius, inset 2px focus ring,
-  `aria-invalid="true"` turns it red. Height `h-11`/`h-12`.
+- `.field` for every text input, search field, textarea and select: 1px navy/55 border (3.55:1), 10px radius,
+  `aria-invalid="true"` turns it red. Height `h-11`/`h-12`. Focus is a single indicator: the border thickens to 2px
+  navy (red when invalid) with an inset shadow, so nothing shifts. Fields get no outer outline, halo or second ring;
+  their outline stays transparent so forced-colours mode still paints one. No per-component focus rings on fields.
 - Visible label above every field; hints below in 13px `ink`; errors in `error` text tied with `aria-describedby`.
 - Checkboxes use the native control (`accent-color` is navy). Choice chips are pills with a border; selected chips are
   navy-filled.
@@ -118,6 +120,12 @@ Always `btn` plus one role. Minimum height 44px (`btn-sm`: 36px, only beside den
 - Workspace switcher: pill segmented control, active segment navy-filled (strong state contrast).
 - Sidebar rows 40px high, 10px radius; active row `sky-pale/80` with a navy icon; upcoming items listed under a
   sentence-case "Coming soon" heading.
+- Responsive: the sidebar (expand/collapse) shows from `lg` (1024px). Below `lg` a hamburger button in the header opens
+  a left navigation drawer: a native modal `<dialog>` with the same item list (`NavItems`), the BrightPath logo, a close
+  button and a `navy/30` backdrop. It closes on a choice, the backdrop, Escape, a route change or reaching `lg`; the page
+  does not scroll behind it and focus returns to the hamburger. Motion: a 240ms slide and fade, none under reduced
+  motion. Below `sm` the workspace switcher and the Messages placeholder move from the header into the drawer.
+- A section stays current on its nested routes (e.g. Discover Coaches on a Coach profile).
 - Mobile: a horizontally scrollable row of navigation chips under the header.
 
 ## 11. Dialogs and overlays
@@ -133,7 +141,7 @@ Always `btn` plus one role. Minimum height 44px (`btn-sm`: 36px, only beside den
 |---|---|
 | Hover | Fine pointers only; a background or border step, no movement |
 | Pressed | `translateY(1px) scale(0.985)` (none with reduced motion) |
-| Focus | `:focus-visible` 2px navy outline, 2px offset, following the element's shape; sky on navy bands (`.on-dark`) |
+| Focus | `:focus-visible` 2px navy outline, 2px offset, following the element's shape; sky on navy bands (`.on-dark`). Form fields (`.field`) use their 2px focus border instead |
 | Disabled | `disabled` attribute, 55% opacity, `not-allowed`; keep the reason visible nearby |
 | Loading (action) | Button disabled, `aria-busy`, label changes ("Saving…", "Signing in…"), the rest of the form stays readable |
 | Loading (page) | `animate-pulse` skeletons in the shape of the real layout, plus an `sr-only` "Loading …" message |

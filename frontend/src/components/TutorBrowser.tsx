@@ -32,7 +32,7 @@ export function TutorBrowser({ initialCategory }: { initialCategory: Category | 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by subject, name or city"
-            className="h-12 w-full rounded-full border border-navy/15 bg-white pl-11 pr-4 text-[15px] text-navy outline-none transition-shadow placeholder:text-ink focus:border-navy focus:shadow-[0_0_0_3px_rgb(27_37_80/0.12)]"
+            className="field h-12 rounded-full border-navy/15 pl-11 pr-4 placeholder:text-ink focus:border-navy"
           />
         </label>
         <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-2">
