@@ -960,3 +960,432 @@ the Increment 2 execution records above are unchanged (V13 did not exist as a ru
   T054 and Increment 4 not started.
 - **Open**: Increment 4; release prerequisites PR3-1 to PR3-9, PR-P1, F002 PR2-2 to PR2-10 and the F001 closure items.
   Production release remains blocked.
+
+---
+
+## Increment 4: End-to-end verification and closure (T054 to T064)
+
+Pre-flight (read-only, 2026-12-22): branch `003-email-verification`, HEAD `e1cb462`, clean tree, divergence 0/0, no
+`SPECIFY_*` variables, `feature.json` → `specs/003-email-verification`, `checklists/requirements.md` 16/16, no
+`.specify/extensions.yml`. Config not cached; no `DB_*`, `MAIL_*` or `BRIGHTPATH_*` shell variables; no `.env.testing`.
+The owner's development servers were listening on :3000 and :8000 throughout and were not touched (same PIDs at the
+end); 1025 and 8025 had no listener at any check.
+
+### T054 backend regression (once, at HEAD `e1cb462`): **Passed**
+
+| Check | Result |
+|---|---|
+| `composer test` (config cleared, default suite: SQLite in memory, `array` mailer, setting forced off) | **Passed**: 1777 tests, 1774 passed, **3 skipped**, 0 failed, 15608 assertions, 199 s |
+| Skips | The only skip sites in the default suite are the Feature 002 photo-directory platform fixtures (`PhotoDirectoryFixtures`: symbolic link and junction creation not permitted, read-only deletion permitted by the platform); same 3 as Increment 3. No Feature 003 test skipped |
+| `vendor/bin/pint --test` | **Passed** |
+| `composer validate` | **Passed** |
+| `composer audit` | **Passed**: no security vulnerability advisories |
+| `php artisan route:list --path=api` against contracts | **Passed**: 24 API routes. `POST /api/v1/auth/email-verification` and `/confirm` carry `auth.no-store`, `remember.current`, `auth:sanctum`, `account.active` and the throttles `email-verification-send` and `email-verification-confirm`, as contract §0. No GET verification route. Feature 001 and 002 routes unchanged |
+
+Integrated behaviour covered by this suite (with the evidence recorded for Increments 1 to 3): registration and
+authentication, send and confirm, delivery failure recovery, expiry, replacement and invalidation, account isolation
+and limits, current-email evidence, Coach onboarding and drafts, standard and fictional activation, immutable basis,
+lifecycle and restriction rules, Feature 001 and 002 regressions.
+
+### T055 AG-3 MySQL evidence applicability: **the T051 run still applies (lead's determination; owner confirmed 2026-12-22, see "Owner decisions" below)**
+
+- T051 ran on HEAD `fa56eea` plus the working tree with fingerprint
+  `284416a82ffdf58257d1afa0e1a5bdee0c043bfb94b291f8c190a88bb805b899` (18 files, specs/ excluded).
+- `git diff --name-only fa56eea e1cb462` minus `specs/` is exactly those 18 files. The fingerprint recomputed over them
+  at `e1cb462` (same method: SHA-256 of the sorted `path  sha256` lines) is **`284416a8…b899`, identical**. Commit
+  `e1cb462` therefore contains exactly the code the owner's 94/94 run tested, and no backend code changed afterwards.
+- The only later change (T060 below) is `frontend/scripts/verify-email.mjs`, a browser harness that neither PHPUnit nor
+  the MySQL suite loads.
+- Under quickstart C ("the Increment 4 regression reuses those results unless later changes touch the same code") and
+  the re-verification rule, no new owner MySQL run is required. Reused evidence: **94/94 tests, 1271 assertions, exit
+  code 0, no failures, errors or skips; 43 concurrency entries (41 contention scenarios with lock-wait evidence, 2
+  holder-only worker-bootstrap checks)**. T051 also covers the Increment 1 scenarios (V7, V10, V19, V21, V22) on the
+  current code.
+
+### T056 frontend checks (once): **Passed**
+
+`npm run lint` exit 0 · `npx tsc --noEmit` exit 0 · `npm run build` exit 0 (19 routes; `/verify-email` static).
+
+### T057 final browser verification (AG-4; headless Edge 159.0.4402.72 over CDP; Node 24.14.0): **Passed**
+
+Every start passed the launcher guards: database preflight (identity, grants, uncached config); mail guard (SMTP
+127.0.0.1:1026, no mail URL or legacy driver, no 1025/8025, log channel stderr); test Mailpit
+`C:\Tools\Mailpit\1.35.1\mailpit.exe` (approved SHA-256) on 127.0.0.1:1026 and :8026 only; standard activation as
+stated per start. Build: `-Build` once, `BUILD_ID` 07:44:41, after the newest `frontend/src` change (06:19:45); no
+application source changed afterwards, so every start served the code under test. Every `-Stop` verified the recorded
+PIDs and command lines and removed `processes.json` and the Mailpit storage; afterwards no listener on 3001, 8001, 1026,
+8026, 1025 or 8025.
+
+Fixture plan: `verify-coach.mjs` activates `bt.ready`, and `verify-email.mjs` needs `bt.ready` and `bt.draft`
+unverified (V3 Review, FR-021/L1), so the two run on separate guarded resets.
+
+| Env | Sequence | Harness | Result |
+|---|---|---|---|
+| A | `-Reset` (run twice: a command of mine re-ran it unintentionally; same guarded reset, nothing else touched) → `-Build` → `-Start` (activation **off**) | `verify-coach.mjs` (V15, fictional pathway) | **Passed**: 150/150, 9 INFO, 2 not run (the known by-design J2d and J4 entries) |
+| A | same start | `verify-auth.mjs` | **Passed**: 115/115 |
+| A | same start | `verify-profile.mjs` | **Passed**: 21/21 |
+| B | `-Reset` → `-Start` (off) | `verify-email.mjs` full, `--standard-activation off` | **Failed**: 168/172, 4 not run. V11 and V16 (4 checks) failed; root cause below |
+| B | same start | `--only "V11 V16"`; `--only "V4,V5,V11 V16"` (diagnosis) | 11/12 (the one failure is V18's confirm-body check, which needs at least one confirm POST: subset artifact); 28/28 |
+| C | `-Reset` → `-Start` (off) | `verify-email.mjs` full (reproduction) | **Failed**: same 4 checks, 168/172 → deterministic in the full sequence |
+| D | `-Reset` → `-Start` (off), after the T060 fix | `verify-email.mjs` full | 146/149 + 3 failures: CDP timeouts in the 768 px and 1280 px steps (run took 2910 s instead of ~700 s; workstation stall, not the application). V11 and V16 passed |
+| D | same start | `--only "768 px,1280 px"` | **Passed**: 36/36 in 20 s |
+| **E** | `-Reset` → `-Start` (off) | **`verify-email.mjs` full, `--standard-activation off`** | **Passed: 172/172, 4 not run, 700 s.** A single complete run of every journey |
+| E | `-Stop` → `-Start -StandardActivation` (guard: **ENABLED**) | `verify-email.mjs --only "Coach V13 V14" --standard-activation on` | **Passed**: 23/23, 1 not run |
+| E | same start | `-ActivationBasisReport` | profiles development 14 (fixtures), local_standard 1 (V13); `activated` events local_standard 1. V14 (setting off; unverified) created nothing |
+
+Env E full run content: V1 (registration email through actual SMTP delivery to the test Mailpit; the branded HTML and
+plain-text parts, envelope and link checked in memory), V2 and V8 second half (controlled delivery failure: launcher
+`-StopMailpit`, 201 `unconfirmed` notice and 503 resend, `-StartMailpit`, the older link still verifies), V3, V3 Coach
+Review, V14 setting off, FR-021 and L1, V4 (SC-003 controlled automated timing **4.1 s**; not a real-user usability
+measure), V5, V6, V8 first half, V11, V16, V17, V18, the verification states at 320, 768 and 1280 px (15 checks each),
+genuine 200% browser zoom (16), keyboard operation, focus to the outcome heading and status/alert announcements.
+**Not run (by design, unchanged)**: V1 "Coach notices unaffected" (covered by `verify-coach.mjs`); V14 non-local with
+both settings on (the isolated environment is always `local`; backend-verified); FR-021 expired (no clock control;
+V9 backend); FR-021 account not active (no mid-session status change; backend tests).
+
+**Count-only sensitive-data scan** (scratchpad script; patterns: verification links, `token=`, 43-character
+base64url tokens, recipient addresses on `example.com` and `browser-test.example`, `127.0.0.1|localhost:1025|8025`,
+and the harness and fixture password literals read from the harness sources; validated first on a harness source and
+synthetic positives). Each start's six launcher logs (`backend.out`, `backend.err`, `frontend.out`, `frontend.err`,
+`mailpit.out`, `mailpit.err`) were scanned **before** its `-Stop` (and again after the B and D retests), together with
+the harness outputs:
+
+- Launcher logs, all starts (A, B, C, D, E1, E2): **0** matches for every pattern.
+- `verify-email.mjs` outputs (all runs) and `verify-coach.mjs`: **0**.
+- `verify-auth.mjs` 9 and `verify-profile.mjs` 5 recipient matches: all fictional run-ID addresses on the reserved
+  `example.com` domain that these Feature 001 harnesses print by design; 0 on `browser-test.example`; no links,
+  tokens, passwords or 1025/8025. Recorded as a scan-definition note: this scan's recipient pattern is broader than the
+  Feature 003 "test recipients" category of earlier records.
+- Launcher reset output: one 43-character match, the migration name `2026_12_11_100000_create_coach_photos_table`
+  (false positive).
+- Shared `storage/logs/laravel.log` last written 2026-12-21 (untouched). Owner Mailpit, development database and
+  personal accounts not accessed. Playwright MCP not used (WDAC limitation).
+
+### T058 security reconciliation (independent `security-reviewer`, read-only): **Passed, no findings**
+
+Scope: the changes since T022 (`bde7aa1..e1cb462`, specs/ excluded), reusing the T022, T023, Increment 2 (L1 to L3,
+focused L2/L3) and Increment 3 reviews. Run while the Env B harness was running (read-only; the code under review
+could not change).
+
+- **Verdict: no unresolved Medium-or-higher findings and no new findings.** Every reviewed file matched its recorded
+  fingerprint; between `6519830` and `e1cb462` the application changed only in the five Increment 3 files already
+  reviewed and re-checked.
+- Still resolved: T022 Medium (mailer `url` and legacy `driver` refused, `VerificationTransport.php:48-55`); T022 Low
+  (account-scoped id lookup then lock by primary key, `ConfirmEmailVerification.php:116-127`); T023 High (deferred mail
+  provider loaded before the isolated manager) and I1 (custom creators blocked); L1 (draft flag bound to the account,
+  `VerifyEmailView.tsx`); L2 and L3 (launcher, unchanged fingerprint); Increment 3 Low (`=== true`,
+  `config/brightpath.php:59`). T022 Info items unchanged and accepted (`frontend_url` → PR3-1).
+- Integrated properties confirmed by inspection: authentication, `account.active` and per-user throttles on both
+  endpoints; account-scoped lookup and one fixed `invalid` body; 32-byte base64url token, only its SHA-256 stored and
+  hidden; single use, expiry, supersession by a newer sent link, current-email binding; POST-only confirmation with an
+  explicit click (no GET side effect); limits read only inside the account lock; delivery outside the transactions and
+  conditional finalize; consistent lock order; fixed log messages without token, link or recipient; `dontFlash('token')`;
+  `EmailVerificationEvidence` (consumed row for the current email hash; consumed rows never pruned); the strict
+  local-only pathway (exactly `local`, exactly `true`, checked before the evidence query; forced off in both PHPUnit
+  configurations), precedence, per-basis eligibility, unknown basis fails closed, hidden basis, single activation path;
+  fragment-only token stripped with `replaceState`, sent only in the confirm body, `no-referrer`; launcher pins and
+  harness endpoint refusals.
+- Inspection only (unchanged): the launcher L2 and L3 failure and refusal paths. Locking proof rests on T051.
+- The T060 harness change came after this review: test-only, no security-relevant behaviour (an account key and a
+  duplicate-key refusal); no re-review needed under the re-verification rule.
+
+### T060 corrections (lead)
+
+**Harness defect D-INC4.1 (`frontend/scripts/verify-email.mjs`)**: `fr021()` (the FR-021/L1 step added in Increment 2
+run 6) created its account with `newAccount("k")`, the key V11 uses; the email derives from the key, so in a full run
+V11 registered an already-registered address, got no email and failed its four dependent checks. Increment 2 run 6
+was a subset run (`--only "FR-021 L1"`) and no full run followed, so the collision was latent until now (the
+Increment 2 "complementary runs" limitation). Not a product defect: V11 and V16 pass alone and in order (Env B) and in
+both later full runs.
+
+- Correction: the FR-021 account key is `fr021k`; `newAccount()` now refuses a duplicate key (a reused key fails as a
+  harness error instead of as product-looking failures). 3 insertions, 1 deletion. `node --check` and `eslint` on the
+  file **Passed**; `git diff --check` **Passed**; line endings unchanged (LF, as committed).
+- Retest: Env D full run (V11 and V16 pass) and the Env E full run **172/172** above.
+- Re-verification rule: harness-only (not loaded by the application, PHPUnit or the MySQL suite); no backend,
+  frontend-application, concurrency or security-sensitive change, so no MySQL run, no security re-review and no
+  further suite run.
+
+**Environmental incident (no correction)**: the Env D full run stalled (2910 s; CDP timeouts creating a browser
+context and evaluating in the 768 px and 1280 px steps). No harness browser was left running afterwards; the steps
+passed 36/36 on the same environment in 20 s, and the Env E full run passed. The only other `msedge.exe` processes were
+the owner's own non-headless browser (started 08:03, before any run), which was not touched.
+
+### Tested code state (Increment 4)
+
+HEAD `e1cb46230e383ea19498385605abadb9ff668827`; `git status --porcelain`: ` M frontend/scripts/verify-email.mjs`
+(plus these Feature 003 records). Backend and frontend application code are identical to `e1cb462` (fingerprint
+`284416a8…b899` over the Increment 3 files, unchanged). `frontend/scripts/verify-email.mjs` SHA-256
+`0918ae440d7ebedaff532fc70cd41f2f9b501afd7c78d1352dd602873635ec92` (was `ae9338269cfe468b…` at `e1cb462`). T054, T056
+and Env A ran on `e1cb462` exactly; Env E ran on `e1cb462` plus this harness change only.
+
+### T059 requirement and acceptance reconciliation (independent `specification-reviewer`, read-only): **Passed, no blocking gap**
+
+Verdict: complete with recorded deviations; nothing failed. Scenario status is derived per story from the evidence
+below (story-level mapping plus spot-checks of the test code; the reviewer did not re-read each of the 46 scenario texts
+individually).
+
+| Group | Passed | Not run | Deferred | N/A | Failed |
+|---|---|---|---|---|---|
+| Acceptance scenarios (46) | 46 | 0 | 0 | 0 | 0 |
+| FR-001 to FR-061 | 59 | 0 | 2: FR-029 (production email configuration → PR3-1, PR3-2); FR-060 (agent prohibition holds at every gate; the owner journey is T061) | 0 | 0 |
+| SPR-001 to SPR-012 | 12 | 0 | 0 | 0 | 0 |
+| TR-001 to TR-017 | 17 | 0 | 0 | 0 | 0 |
+| SC-001 to SC-015 | 15 | 0 | 0 | 0 | 0 |
+| Quickstart V1 to V22 | 22 | 0 | 0 | 0 | 0 |
+| Research R1 to R19 | 19 | 0 | 0 | 0 | 0 |
+
+**Story-to-evidence map** (backend tests under `backend/tests/`; browser = T057 unless stated):
+
+| Story (scenarios) | Backend evidence | Browser and MySQL evidence |
+|---|---|---|
+| US1 verify from the link (US1-1 to US1-7) | `Unit/EmailVerification/VerificationTokenTest`, `Feature/EmailVerification/ConfirmEmailVerificationTest`, `EmailVerificationModelTest`, `EmailVerificationSchemaTest`, `VerificationPrivacyTest` | V3, V4 (SC-003 4.1 s), V5, V17, V18 (Env E); V10 (T051) |
+| US2 email on registration (US2-1 to US2-6) | `Feature/Auth/RegistrationTest`, `EmailVerification/RegistrationVerificationEmailTest`, `IssueEmailVerificationTest`, `VerificationEmailContentTest`, `TransportSafetyTest` | V1 (real SMTP to the test Mailpit; HTML and text parts), V2 (delivery failure, M1); V20 (feature tests); T025 owner email checks |
+| US3 request or resend (US3-1 to US3-8) | `SendEmailVerificationTest`, `VerificationLimitsTest`, `IssueEmailVerificationTest` | V6, V8 (Env E); V7, V19, V21, V22 (T051) |
+| US4 link that does not work (US4-1 to US4-5) | `ConfirmEmailVerificationTest` (generic `invalid`, expired at 60:00, superseded, consumed, failed-attempt limit) | V5, V11, V16, FR-021 outcomes (Env E; expired and account-not-active by backend only) |
+| US5 accurate status (US5-1 to US5-7) | `Unit/EmailVerification/EmailVerificationStatusTest`, `EmailVerificationEvidenceTest`, `/auth/me` and Coach status assertions | V3 dashboard and `/home`, V3 Coach Review, L1 (Env E); V13 and V14 Review states (Env E start 2) |
+| US6 local standard activation (US6-1 to US6-13) | `Feature/Coach/LocalStandardActivationTest`, `Unit/Coach/CoachEligibilityTest`, `ActivationBasisTest`, `CoachEligibilityChangeTest`, `DevelopmentActivationConfigTest` | V13, V14 (Env E, both settings), V15 (`verify-coach.mjs` 150/150, Env A), basis report; `MySql/LocalStandardActivationConcurrencyTest` (T051) |
+
+Cross-cutting: Feature 001 and 002 regressions in the full suite (T054) and in `verify-auth.mjs` 115/115,
+`verify-profile.mjs` 21/21 and `verify-coach.mjs` 150/150 (Env A).
+
+**SC-015 (no automated run touched `brightpath_dev`, the owner's account or the owner's Mailpit): Passed.** Evidence:
+PHPUnit SQLite in memory with the `array` mailer forced and `IsolatedMailManager` (T023; `TestMailIsolationTest`); the
+MySQL suite only on `brightpath_test` under `MySqlIsolationGuard`, executed by the owner (T026, T051); every T057 start
+passed the database preflight (identity, grants, uncached config) and the mail guard (127.0.0.1:1026, no 1025/8025),
+with loopback-only Mailpit listeners; the harnesses refuse any endpoint other than 127.0.0.1:3001, :8001 and :8026
+(T038, T040); no listener on 1025 or 8025 at any Increment 4 check; the owner's development servers were not touched;
+the shared `storage/logs/laravel.log` unchanged since 2026-12-21. Historical exception, closed: the Increment 1 incident
+(one fictional test message to the owner's Mailpit before the isolation fix).
+
+Partly-not-run items, covered by other layers (unchanged): FR-021 expired and account-not-active outcomes in the
+browser; V1 Coach notices (by `verify-coach.mjs`); V14 non-local (backend). FR-042 and TR-011 pass for the automated
+part only; WCAG 2.2 AA not claimed; screen reader and forced colours are PR3-5 (T062). Email content passes; rendering
+in real email clients is PR3-9 (T062).
+
+Supersession table and decision traceability: consistent with the implementation; no discrepancy (the only recorded
+one, quickstart TC-6 and V13, was corrected as D-INC3.6).
+
+### T060 closure
+
+T059 found no further gap in the product or the requirements. T060's only correction is D-INC4.1 (harness), retested
+by the Env E full run (172/172). Its record gaps (this story map and the SC-015 statement) are recorded above. No
+backend or application change, so no MySQL rerun and no security re-review. Final tested code state: as "Tested code
+state (Increment 4)" above. The owner's commit must contain exactly `frontend/scripts/verify-email.mjs` SHA-256
+`0918ae44…ec92`.
+
+### Increment 4 status (at the owner checkpoint, before T061)
+
+T054, T056 to T060 complete. Open: T055 (owner confirmation that the T051 MySQL evidence applies; no new run
+requested), T061 (owner manual acceptance), T062 (optional owner checks), T063 (closure document, after T061 and T062)
+and T064 (owner feature acceptance). Feature 003: 59/64. Production release remains blocked.
+
+### Owner decisions at the Increment 4 checkpoint (2026-12-22)
+
+- **T055 closed by owner confirmation.** The owner explicitly approved retaining the T051 MySQL evidence (94/94, 1271
+  assertions, exit 0, 43 concurrency entries) for T055: the accepted fingerprint `284416a8…b899` is unchanged and the
+  later harness correction does not affect MySQL PHPUnit execution. No further MySQL run.
+- **Accepted by the owner:** the D-INC4.1 harness correction; the complete 172/172 `verify-email` run (Env E); the Env D
+  workstation stall and its passing retest; the documented duplicate guarded reset; the final independent security
+  review (T058); the sensitive-data scan evidence with its documented fictional-address and migration-name exceptions;
+  the T055 task-order deviation (T057 run before the owner confirmed T055); the existing approved requirement deferrals
+  (FR-029, FR-060) and the remaining limitations.
+- All historical failures (Env B and Env C 168/172, the Env D stall), corrections and evidence limitations above remain
+  recorded unchanged.
+- Commit deferred by the owner: Increment 4 is committed together after T064 acceptance.
+
+### Increment 4 status (after the owner's T055 confirmation, 2026-12-22)
+
+T054 to T060 complete. Open: T061 (owner manual acceptance, in progress by the owner), T062 (optional owner checks),
+T063 (closure document, after T061 and T062) and T064 (owner feature acceptance). Feature 003: **60/64**. Feature 003 is
+not closed; production release remains blocked.
+
+### T061 owner manual acceptance (`brightpath_dev`, owner-attested, 2026-12-22): **Passed after an environment-preparation failure and recovery**
+
+The owner performed this personally with their existing account and saved Coach draft. The results below are the owner's
+attested evidence. No agent executed, scripted or observed any part of it (FR-060), and no agent accessed
+`brightpath_dev`, the owner's account, inbox, `backend/.env` or Mailpit.
+
+**Initial failure (kept in the acceptance history).** The first verification request returned **HTTP 500**. The owner's
+sanitized diagnosis:
+
+- SQLSTATE `42S02`, MySQL driver code 1146 (table missing).
+- Application frame: `app/EmailVerification/VerificationLimits.php:78`.
+- `migrate:status` showed `2026_12_22_100000_create_email_verifications_table` pending.
+
+The Feature 003 additive migration had never been applied to `brightpath_dev`. This was an omission in preparing the
+manual environment, not an application defect. The quickstart E procedure and the lead's T061 instructions also
+lacked a migration-readiness step, so the omission was in the procedure as well as in its execution.
+
+**Recovery.** The owner applied the pending migration to `brightpath_dev` personally, under their own authority, and
+repeated the journey. No application code changed. This run is therefore **not** an uninterrupted first-attempt pass.
+
+| T061 step (tasks.md) / spec journey | Owner-attested result |
+|---|---|
+| (1) Normal local environment | Passed. The backend and frontend ran; sign-in and the dashboard worked. |
+| (2) Owner Mailpit on loopback | Passed. Before the start, no listener was on 1025/8025 and no `MP_*` variables were set; after the start, listeners were on 127.0.0.1 only. |
+| (3) Standard-activation setting | Passed. Effective configuration: `local`, `brightpath_dev`, `smtp`, `127.0.0.1`, `1025`, `url` null, setting `true`. |
+| (4) Sign in (journey 1) | Passed. Existing account; Learner Dashboard reachable. |
+| (5) Request verification (journey 2) | **Failed at first (HTTP 500, missing table)**; after the migration was applied, **Passed**: sent feedback shown, 60-second cooldown. |
+| (6) Inspect email (journey 3) | Passed. Exactly one message in Mailpit, with the personalised greeting, the approved BrightPath content, the button, the fallback link, the expiry notice and the plain-text part. |
+| (7) Open link (journey 4) | Passed. The token was removed from the address bar and the account was not verified automatically. |
+| (8) Explicit confirm (journey 5) | Passed. Verified successfully, without signing in again. |
+| (9) Verified status; no profile created | Passed. Status updated; no Coach profile was activated automatically. |
+| (10) Resume draft (journey 6) | Passed. Draft and photo preserved. |
+| (11) Explicit activation (journey 7) | Passed. Standard activation succeeded; Coach Dashboard reached. |
+| (12) Coach regression (journey 8) | Passed, **49/49**: profile edit, save, persist and cancel 8/8; photo upload, replace, cancel, remove and persist 10/10; pause, resume, deactivate and reactivate 19/19; workspace switching, sign-out, sign-in and retained access 12/12. |
+
+Attestation granularity, recorded for accuracy (neither changes the outcome):
+
+- (a) The owner reported "verification status updated", not "Verified" on the dashboard and on the Review step
+  separately.
+- (b) "Nothing delivered to the external mailbox" was not stated separately. It is supported by the attested effective
+  configuration (SMTP to `127.0.0.1:1025`, the owner's Mailpit, `url` null) and by Mailpit's capture-only operation.
+
+The owner may correct either point before T064.
+
+**Cleanup (owner-attested).** The captured email was deleted and the inbox confirmed empty; Mailpit was stopped; the
+1025/8025 listener check returned nothing.
+
+**Owner decisions.**
+
+- `BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION=true` is intentionally kept in the owner's local development
+  configuration for later development.
+- The application default remains disabled, and no production activation is authorized.
+- The owner's Coach profile created through this local pathway can never become production-eligible (FR-050).
+
+**Evidence handling and privacy.**
+
+- During testing, a local verification link was included in the owner's conversation. It is not retrieved,
+  reproduced or recorded here. That token's purpose is spent: the subsequent confirmation succeeded, and links expire
+  after 60 minutes.
+- No link, token, recipient or personal data appears in these records.
+- The T025 smoke-test item (`MP_*` inheritance check) is closed by the owner's step (2) preparation check.
+
+**Limits.** This proves the local verification journey only. It is not evidence of external delivery, of real-world
+mailbox ownership, or of production verification (FR-047, FR-050). It is owner-attested manual evidence, not an
+agent-executed test.
+
+**Process recommendation (for T063 closure and future features).** Add a migration-readiness preflight to every owner
+manual-acceptance procedure that uses `brightpath_dev`:
+
+- Run the read-only `php artisan migrate:status` and confirm that none of the feature's migrations is pending, before
+  starting the journey.
+- Any pending additive migration is applied by the owner, under their authority, before testing.
+- Quickstart E should gain this step. The change is proposed for T063 and not applied here.
+
+**T061 status: complete.** Every step in tasks.md and every spec journey step was satisfied in the post-recovery run;
+the initial failure is recorded above.
+
+### T062 optional owner checks: **not performed; recommended disposition below**
+
+The owner reported no T062 checks.
+
+- **PR3-5:** the manual screen-reader and forced-colours checks of the verification journeys were **Not run**. The
+  mandatory automated accessibility checks passed (T057: 320 px, 200% zoom, keyboard, focus and announcements), but
+  WCAG 2.2 AA is not claimed.
+- **PR3-9:** the rendering of the branded email in owner-selected email clients was **Not run**. It needs real external
+  delivery, which is out of this feature's scope. Mailpit's HTML and text preview in T061 does not count as a client
+  check.
+
+Recommended disposition: the owner closes T062 as "optional, not performed", with PR3-5 and PR3-9 remaining **Open**
+release prerequisites, as T062 itself provides. Alternatively, the owner performs either check before T063. Until the
+owner decides, T062 stays unchecked.
+
+### Increment 4 status (after T061, 2026-12-22)
+
+- **Complete:** T054 to T061 (8 of the 11 Increment 4 tasks).
+- **Open:**
+  - T062: owner disposition pending.
+  - T063: closure documentation, which depends on T061 and T062.
+  - T064: owner feature acceptance.
+- **Feature 003:** 61/64.
+- **Release:** Feature 003 is not closed. PR3-1 to PR3-9, PR-P1, the Feature 002 and the Feature 001 prerequisites
+  remain Open, and production release remains blocked.
+
+### Owner acceptance of the T061 reconciliation (2026-12-22)
+
+- The owner accepted the T061 reconciliation above, including:
+  - the initial missing-migration failure and its recovery;
+  - the procedure gap;
+  - the cleanup and the retained local setting;
+  - the verification-link exposure note.
+- The two evidence-specificity limitations (a) and (b) stand as recorded. No further owner observation is added: the
+  verified status on the dashboard and the Review step separately, and the external mailbox, remain respectively a
+  general observation and a configuration-supported conclusion.
+
+### T062 disposition (owner decision, 2026-12-22): **closed as optional, not performed**
+
+- **PR3-5** (manual screen reader and forced colours) and **PR3-9** (real external email clients): **Not run**. Both
+  remain **Open** release prerequisites, and this decision does not satisfy either.
+- Not claimed: WCAG 2.2 AA conformance, external email delivery, real mailbox ownership, production readiness.
+
+### Process improvement: migration readiness (owner-approved, 2026-12-22)
+
+Future owner manual-acceptance procedures against a persistent database start with five steps:
+
+1. Confirm the environment and database.
+2. Run `php artisan migrate:status`.
+3. Identify pending migrations.
+4. Obtain the owner's authorization before any migration is applied to the development database; the owner applies it.
+5. Confirm completion before functional testing.
+
+The proposed `quickstart.md` E step and `CLAUDE.md` §7 bullet are in [closure.md](closure.md), for review and not
+applied. This is a procedure, not an authorization for database operations.
+
+### T063 closure documentation: **complete**
+
+[closure.md](closure.md) written. It contains:
+
+- status;
+- delivered scope;
+- the summary of all four increments;
+- final evidence per gate, counted per execution, with complementary and historical runs labelled;
+- requirement status, with FR-029 and FR-060 deferred;
+- T061, with the missing-migration incident, the recovery and the evidence-specificity limits;
+- the migration-readiness procedure;
+- every release prerequisite (PR3-1 to PR3-9, PR-P1, F002, F001);
+- the limitations and deviations named in T063 (SMTP and database not atomic, token lost on reload, application-level
+  evidence, local verification is not mailbox proof);
+- the final repository and task state;
+- the proposed `CLAUDE.md` §2 update (with §1 and §7 companions), not applied without owner approval.
+
+Nothing was re-executed for closure. No database, environment or Git operation took place.
+
+### Increment 4 status (after T063, 2026-12-22)
+
+T054 to T063 complete (10 of the 11 Increment 4 tasks). Open: T064 (final report and owner feature acceptance).
+Feature 003: **63/64**. Feature 003 is not closed, and production release remains blocked.
+
+### T064 final report and owner feature acceptance (2026-12-22): **Accepted for local development**
+
+- **Acceptance**: on 2026-12-22 the owner formally accepted Feature 003 (Email Verification and Standard Coach
+  Activation) as complete for local development within its approved scope. The acceptance covers:
+  - all four increments and the final automated evidence;
+  - the retained owner-run MySQL evidence (T051, confirmed for T055);
+  - the independent security and specification reviews;
+  - T061 (owner-attested) with the 49 Coach regression checks, and the missing-migration incident and recovery;
+  - all approved deviations, corrections and limitations;
+  - the FR-029 and FR-060 deferrals and the T062 disposition.
+- **Not authorized**: production deployment, production Coach activation and external email delivery.
+- **Documentation changes** (owner-approved, applied):
+  - `CLAUDE.md` §1 (Feature 003 artifacts referenced), §2 (Feature 003 implemented and accepted 2026-12-22; the two
+    local activation pathways and their safeguards; Mailpit capture is not proof of mailbox ownership) and §7
+    (migration-readiness bullet).
+  - `quickstart.md` section E step 0 (migration readiness).
+  - `closure.md` finalized.
+  - No other revision.
+- **Release prerequisites**:
+  - Feature 002 PR2-1 is satisfied **for development only**.
+  - PR3-1 to PR3-9 and PR-P1 remain Open; PR3-5 and PR3-9 were not performed.
+  - Feature 002 PR2-2 to PR2-10 and Feature 001 PR-1 to PR-12 are unchanged.
+  - FR-050 stands: `local_standard` and development activation evidence never become production-eligible.
+  - WCAG 2.2 AA, real mailbox ownership, external delivery and production readiness are not claimed.
+- **Evidence history**: all earlier failed, stalled, skipped, deferred and not-run results above remain as recorded.
+  Nothing was re-executed for T064 (documentation-only changes).
+
+### Feature 003 status (final, 2026-12-22)
+
+- **Tasks**: Increment 1 27/27, Increment 2 16/16, Increment 3 10/10, Increment 4 11/11; **Feature 003 64/64**.
+- **Status**: closed for local development by the owner's acceptance.
+- **Release**: public production release remains blocked.

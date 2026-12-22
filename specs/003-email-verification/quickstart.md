@@ -126,6 +126,9 @@ R18).
 
 Not run by agents (FR-060). Uses the development Mailpit and the owner's existing account and Coach draft.
 
+0. Migration readiness: confirm the environment is `local` and the database is `brightpath_dev`; run
+   `php artisan migrate:status`; if any migration is pending, apply it yourself only after deciding to (owner action),
+   then re-run `migrate:status` and confirm nothing required is pending before continuing.
 1. Start the backend (`php artisan serve`) and frontend (`npm run dev`) as usual.
 2. Start the development Mailpit (section A.4).
 3. Confirm `backend/.env` matches section B; run `php artisan config:clear`.

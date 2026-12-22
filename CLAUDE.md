@@ -34,7 +34,7 @@ does not modify Claude Code's underlying instruction-priority mechanisms.
   config. Backend testing (PHPUnit) and PHP formatting (Laravel Pint) are decided (§7).
 
 **Existing docs**: the constitution, this file, `frontend/AGENTS.md`, feature artifacts under
-`specs/` (001 account foundation, 002 coach onboarding), and the project agents in `.claude/agents/`
+`specs/` (001 account foundation, 002 coach onboarding, 003 email verification), and the project agents in `.claude/agents/`
 (§10). `frontend/README.md` and `backend/README.md` are unmodified framework boilerplate, not
 project documentation.
 **Planned, not yet present**: `docs/`, `PRODUCT.md`, `DESIGN.md`. Do not reference or rely on them
@@ -53,11 +53,15 @@ improvements are allowed under the constitution. Prototype content — sample tu
 business requirement and must not be presented as real user information.
 
 Backend business logic, schemas and API contracts exist only where an approved feature has
-implemented them (`specs/001-account-foundation/`, `specs/002-coach-onboarding/`). Treat each
-feature's artifacts as the source for what is built; everything else still needs the SDD workflow.
-Feature 001 (account foundation) and Feature 002 (Coach onboarding and management, accepted by the owner
-2026-12-21) are implemented; each `closure.md` lists its open public-release prerequisites, which still
-block production release. Coach activation is development-only (Feature 002 FR-104).
+implemented them (`specs/001-account-foundation/`, `specs/002-coach-onboarding/`,
+`specs/003-email-verification/`). Treat each feature's artifacts as the source for what is built;
+everything else still needs the SDD workflow.
+Feature 001 (account foundation), Feature 002 (Coach onboarding and management, accepted by the owner
+2026-12-21) and Feature 003 (email verification, accepted by the owner 2026-12-22) are implemented; each
+`closure.md` lists its open public-release prerequisites, which still block production release. Coach
+activation is local-development-only: the fictional-account pathway (Feature 002 FR-104) and the standard
+pathway for verified accounts (Feature 003 FR-046 to FR-052; `local` environment and an explicit `true`
+setting only). Local email capture (Mailpit) is not proof of mailbox ownership.
 
 ## 3. Stack and Repository
 
@@ -314,6 +318,9 @@ change rather than reverting it. Do not add scripts, test frameworks, or config 
 - Destructive database commands against the development database (`migrate:fresh`,
   `migrate:refresh`, `migrate:reset`, `migrate:rollback`, `db:wipe`, `db:seed`) require explicit
   developer approval.
+- Owner manual acceptance against a persistent database (e.g. `brightpath_dev`) starts with a migration-readiness
+  check: confirm the environment and database, run `php artisan migrate:status`, and have the owner apply any
+  pending migration (owner authorization required) and confirm completion before functional testing.
 - The constitution's testing requirements (Principle V) and the safeguards in §4 remain mandatory.
 
 Verification rules:

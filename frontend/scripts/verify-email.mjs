@@ -98,6 +98,8 @@ const PASSWORD = `Fixture-${RUN}-Pass!7`;
 const NAMES = ["Alba", "Berto", "Cleo", "Dante", "Elsa", "Fidel", "Gina", "Hugo", "Iris", "Jomar", "Kara", "Lito", "Mina", "Nando", "Olga", "Pio", "Rica", "Sol", "Tito", "Una"];
 const accounts = [];
 function newAccount(key) {
+  // The email derives from the key, so a reused key would register a duplicate address and fail the later journey.
+  if (accounts.some((x) => x.key === key)) throw new Error(`newAccount: duplicate account key '${key}'`);
   const a = { key, email: `ev-${RUN}-${key}@browser-test.example`, first: NAMES[accounts.length % NAMES.length], last: "Tester", token: "", seen: new Set() };
   accounts.push(a);
   secrets.add(a.email);
@@ -1078,7 +1080,7 @@ async function zoomPass() {
  */
 async function fr021() {
   // Already verified: verify K, then a second tab still on the confirm state presses Verify.
-  const K = newAccount("k");
+  const K = newAccount("fr021k"); // unique key: V11 uses "k" (the same key gave the same email; F003 Inc4 T060)
   const t1 = await newPage(main, "fr021-k1");
   await registerUi(K);
   K.token = (await nextMail(K))?.token ?? "";
