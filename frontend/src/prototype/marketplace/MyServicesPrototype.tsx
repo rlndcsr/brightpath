@@ -9,7 +9,7 @@ import { areaLabel, formatMinutes, formatPeso } from "./fixtures";
 import { FORMAT_CHOICES, priceValue, type CoachService } from "./services";
 import { StatusTag } from "./ServicePreview";
 import { useServicesPrototype, type ServiceNotice } from "./ServicesStore";
-import { ServicesPrototypeNotice } from "./ui";
+import { DemoCaption } from "./ui";
 
 /**
  * PRESENTATION PROTOTYPE. `/coach/services`: the Coach's sample services, with Create, Edit and Preview. `empty` shows
@@ -28,9 +28,7 @@ function MyServices({ empty }: { empty: boolean }) {
 
   return (
     <div className="w-full pb-16 pt-6 sm:pt-8">
-      <ServicesPrototypeNotice />
-
-      <div className="rise mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="rise flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-[620px]">
           <h1 className="font-serif text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-navy sm:text-[40px]">My Services</h1>
           <p className="mt-2 text-pretty text-[15.5px] leading-[1.55] text-ink">
@@ -64,6 +62,7 @@ function MyServices({ empty }: { empty: boolean }) {
           ))}
         </RevealList>
       )}
+      <DemoCaption />
     </div>
   );
 }

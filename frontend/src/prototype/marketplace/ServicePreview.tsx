@@ -6,7 +6,7 @@ import { GuardedLink } from "@/components/navigation/NavigationBlocker";
 import { areaLabel, formatMinutes, formatPeso } from "./fixtures";
 import { FORMAT_CHOICES, levelLabel, outcomeList, priceValue, toSampleService, type CoachService, type ServiceDraft } from "./services";
 import { useServicesPrototype } from "./ServicesStore";
-import { ServiceRow, ServicesPrototypeNotice } from "./ui";
+import { DemoCaption, ServiceRow } from "./ui";
 
 /**
  * PRESENTATION PROTOTYPE. A service as Learners would see it: the detail view, then the same row a Coach profile shows
@@ -133,9 +133,6 @@ function PreviewPage({ serviceId }: { serviceId: string }) {
   return (
     <div className="w-full max-w-[880px] pb-16 pt-6 sm:pt-8">
       <BackToServices />
-      <div className="mt-4">
-        <ServicesPrototypeNotice />
-      </div>
       <div className="rise mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-serif text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-navy sm:text-[40px]">Service preview</h1>
@@ -157,6 +154,7 @@ function PreviewPage({ serviceId }: { serviceId: string }) {
       <div className="mt-6">
         <ServicePreview service={service} />
       </div>
+      <DemoCaption />
     </div>
   );
 }

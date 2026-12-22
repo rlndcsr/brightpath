@@ -3,7 +3,7 @@
 import { Icon } from "@/components/dashboard/icons";
 import { GuardedLink } from "@/components/navigation/NavigationBlocker";
 import { FORMAT_LABEL, areaLabel, coachName, formatMinutes, formatPeso, fromPrice, type SampleCoach } from "./fixtures";
-import { CoachAvatar, PrototypeNotice, SampleRating, ServiceRow, Star } from "./ui";
+import { CoachAvatar, DemoCaption, SampleRating, ServiceRow, Star } from "./ui";
 
 /** PRESENTATION PROTOTYPE (fictional data). A public Coach profile built from a local fixture. */
 export function CoachProfilePrototype({ coach }: { coach: SampleCoach }) {
@@ -13,10 +13,9 @@ export function CoachProfilePrototype({ coach }: { coach: SampleCoach }) {
 
   return (
     <div className="w-full pb-16 pt-6 sm:pt-8">
-      <PrototypeNotice />
       <GuardedLink
         href="/discover"
-        className="mt-5 inline-flex items-center gap-1.5 rounded-md text-[14px] font-semibold text-navy hover:underline"
+        className="inline-flex items-center gap-1.5 rounded-md text-[14px] font-semibold text-navy hover:underline"
       >
         <Icon name="chevronLeft" size={18} />
         Discover Coaches
@@ -148,6 +147,7 @@ export function CoachProfilePrototype({ coach }: { coach: SampleCoach }) {
           </Section>
         </div>
       </div>
+      <DemoCaption />
     </div>
   );
 }

@@ -24,7 +24,7 @@ import {
 } from "./services";
 import { BackToServices, ServicePreview, ServiceUnavailable, StatusTag } from "./ServicePreview";
 import { useServicesPrototype } from "./ServicesStore";
-import { ChoicePill, ServicesPrototypeNotice } from "./ui";
+import { ChoicePill, DemoCaption } from "./ui";
 
 /**
  * PRESENTATION PROTOTYPE. `/coach/services/new` and `/coach/services/[id]/edit`: the service form, then a preview
@@ -110,8 +110,7 @@ function Editor({ existing }: { existing?: CoachService }) {
   if (stage === "preview") {
     return (
       <div className="w-full max-w-[880px] pb-16 pt-6 sm:pt-8">
-        <ServicesPrototypeNotice />
-        <div className="rise mt-6">
+        <div className="rise">
           <h1 ref={headingRef} tabIndex={-1} className="font-serif text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-navy outline-none sm:text-[40px]">
             Preview your service
           </h1>
@@ -134,6 +133,7 @@ function Editor({ existing }: { existing?: CoachService }) {
           </button>
         </div>
         <p className="mt-3 text-[13px] text-ink sm:text-right">Simulated: nothing is published or shown to Learners.</p>
+        <DemoCaption />
       </div>
     );
   }
@@ -159,9 +159,6 @@ function Editor({ existing }: { existing?: CoachService }) {
   return (
     <div className="w-full pb-16 pt-6 sm:pt-8">
       <BackToServices />
-      <div className="mt-4">
-        <ServicesPrototypeNotice />
-      </div>
       <div className="rise mt-6 max-w-[680px]">
         <h1 ref={headingRef} tabIndex={-1} className="font-serif text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-navy outline-none sm:text-[40px]">
           {title}
@@ -392,6 +389,7 @@ function Editor({ existing }: { existing?: CoachService }) {
           </div>
         </aside>
       </div>
+      <DemoCaption />
     </div>
   );
 }

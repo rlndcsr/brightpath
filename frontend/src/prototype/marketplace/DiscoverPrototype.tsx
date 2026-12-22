@@ -16,7 +16,7 @@ import {
   type SampleCoach,
   type SessionFormat,
 } from "./fixtures";
-import { CoachAvatar, PrototypeNotice, SampleRating } from "./ui";
+import { CoachAvatar, DemoCaption, SampleRating } from "./ui";
 
 /**
  * PRESENTATION PROTOTYPE (fictional data). Coach discovery over local fixtures: search, filters and sorting run in
@@ -93,9 +93,7 @@ export function DiscoverPrototype() {
 
   return (
     <div className="w-full pb-16 pt-6 sm:pt-8">
-      <PrototypeNotice />
-
-      <div className="rise mt-6" style={{ "--d": "0ms" } as React.CSSProperties}>
+      <div className="rise" style={{ "--d": "0ms" } as React.CSSProperties}>
         <h1 className="font-serif text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-navy sm:text-[40px]">
           Discover Coaches
         </h1>
@@ -202,6 +200,7 @@ export function DiscoverPrototype() {
           </button>
         </section>
       )}
+      <DemoCaption />
     </div>
   );
 }

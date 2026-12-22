@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/dashboard/icons";
 import { GuardedLink } from "@/components/navigation/NavigationBlocker";
 import { FORMAT_LABEL, coachName, formatMinutes, formatPeso, type SampleCoach, type SessionFormat } from "./fixtures";
-import { ChoicePill, CoachAvatar, PrototypeNotice, choiceFocus } from "./ui";
+import { ChoicePill, CoachAvatar, DemoCaption, choiceFocus } from "./ui";
 
 /**
  * PRESENTATION PROTOTYPE (fictional data). A simulated session request: choose, review, "send". State lives in this
@@ -99,8 +99,7 @@ export function RequestPrototype({ coach, initialService }: { coach: SampleCoach
   if (stage === "sent" && service && chosenFormat && dayIndex !== null) {
     return (
       <div className="w-full max-w-[760px] pb-16 pt-6 sm:pt-8">
-        <PrototypeNotice />
-        <section aria-labelledby="sent-heading" className="surface rise mt-6 p-6 sm:p-8" style={{ "--d": "0ms" } as React.CSSProperties}>
+        <section aria-labelledby="sent-heading" className="surface rise p-6 sm:p-8" style={{ "--d": "0ms" } as React.CSSProperties}>
           <span className="inline-flex size-11 items-center justify-center rounded-full bg-mint/15 text-success">
             <Icon name="check" size={24} />
           </span>
@@ -149,7 +148,10 @@ export function RequestPrototype({ coach, initialService }: { coach: SampleCoach
           </div>
 
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-            <GuardedLink href="/discover" className="btn btn-primary">
+            <GuardedLink href="/bookings" className="btn btn-primary">
+              View My Bookings
+            </GuardedLink>
+            <GuardedLink href="/discover" className="btn btn-secondary">
               Discover more Coaches
             </GuardedLink>
             <GuardedLink href={profileHref} className="btn btn-secondary">
@@ -157,14 +159,14 @@ export function RequestPrototype({ coach, initialService }: { coach: SampleCoach
             </GuardedLink>
           </div>
         </section>
+        <DemoCaption />
       </div>
     );
   }
 
   return (
     <div className="w-full pb-16 pt-6 sm:pt-8">
-      <PrototypeNotice />
-      <GuardedLink href={profileHref} className="mt-5 inline-flex items-center gap-1.5 rounded-md text-[14px] font-semibold text-navy hover:underline">
+      <GuardedLink href={profileHref} className="inline-flex items-center gap-1.5 rounded-md text-[14px] font-semibold text-navy hover:underline">
         <Icon name="chevronLeft" size={18} />
         {coachName(coach)}
       </GuardedLink>
@@ -338,6 +340,7 @@ export function RequestPrototype({ coach, initialService }: { coach: SampleCoach
           </div>
         </>
       )}
+      <DemoCaption />
     </div>
   );
 }

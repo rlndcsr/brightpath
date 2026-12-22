@@ -2,41 +2,30 @@ import { Icon } from "@/components/dashboard/icons";
 import { FORMAT_LABEL, formatMinutes, formatPeso, type SampleCoach, type SampleService } from "./fixtures";
 
 /**
- * Persistent prototype notice, shown at the top of every marketplace prototype page. The isolation itself is the route
- * gate (development server plus explicit opt-in); this notice only tells the audience what they are looking at.
+ * A small "Demo · Sample data" caption at the foot of every marketplace prototype page. The isolation itself is the
+ * route gate (development server plus explicit opt-in); simulated actions are still disclosed where they happen.
  */
-export function PrototypeNotice({ children }: { children?: React.ReactNode }) {
-  return (
-    <p className="flex items-start gap-2.5 rounded-xl border border-sun/70 bg-sun-soft/45 px-4 py-2.5 text-[13.5px] leading-snug text-navy">
-      <Icon name="info" size={18} className="mt-px shrink-0 text-warning" />
-      <span>
-        <strong className="font-semibold">Presentation prototype.</strong>{" "}
-        {children ?? "Every Coach, price, rating and review here is fictional sample data. Nothing is booked, paid, sent or saved."}
-      </span>
-    </p>
-  );
-}
-
-/** The notice for the Coach service screens. */
-export function ServicesPrototypeNotice() {
-  return (
-    <PrototypeNotice>
-      These services are fictional sample data and every action is simulated: nothing is published, shown to Learners or
-      saved. Changes last only until you refresh the page or leave My Services.
-    </PrototypeNotice>
-  );
+export function DemoCaption() {
+  return <p className="mt-12 text-center text-[12.5px] text-ink">Demo · Sample data</p>;
 }
 
 /** Monogram avatar: no photographs of people, real or generated. Decorative next to the visible name. */
 export function CoachAvatar({ coach, size = 56 }: { coach: SampleCoach; size?: number }) {
+  return <Monogram person={coach} size={size} />;
+}
+
+/** The same monogram for any fictional person (Coach or Learner). */
+export function Monogram({ person, size = 56, tone = "navy" }: { person: { firstName: string; lastName: string }; size?: number; tone?: "navy" | "sky" }) {
   return (
     <span
       aria-hidden="true"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-navy font-serif font-medium tracking-[-0.02em] text-white"
+      className={`inline-flex shrink-0 items-center justify-center rounded-full font-serif font-medium tracking-[-0.02em] ${
+        tone === "navy" ? "bg-navy text-white" : "bg-sky-pale text-navy"
+      }`}
     >
-      {coach.firstName[0]}
-      {coach.lastName[0]}
+      {person.firstName[0]}
+      {person.lastName[0]}
     </span>
   );
 }
