@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/dashboard/icons";
 import { GuardedLink } from "@/components/navigation/NavigationBlocker";
 import { FORMAT_LABEL, coachName, formatMinutes, formatPeso, type SampleCoach, type SessionFormat } from "./fixtures";
-import { CoachAvatar, PrototypeNotice } from "./ui";
+import { ChoicePill, CoachAvatar, PrototypeNotice, choiceFocus } from "./ui";
 
 /**
  * PRESENTATION PROTOTYPE (fictional data). A simulated session request: choose, review, "send". State lives in this
@@ -401,8 +401,6 @@ function Step({
   );
 }
 
-const choiceFocus = "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-navy";
-
 function ChoiceCard({ name, checked, onChange, children }: { name: string; checked: boolean; onChange: () => void; children: React.ReactNode }) {
   return (
     <label
@@ -412,20 +410,6 @@ function ChoiceCard({ name, checked, onChange, children }: { name: string; check
     >
       <input type="radio" name={name} checked={checked} onChange={onChange} className="mt-1 size-4 shrink-0 accent-navy" />
       <span className="min-w-0 flex-1">{children}</span>
-    </label>
-  );
-}
-
-function ChoicePill({ name, checked, onChange, children }: { name: string; checked: boolean; onChange: () => void; children: React.ReactNode }) {
-  return (
-    <label
-      className={`inline-flex h-10 cursor-pointer items-center rounded-full border px-4 text-[14px] font-medium transition-colors duration-150 motion-reduce:transition-none ${choiceFocus} ${
-        checked ? "border-navy bg-navy text-white" : "border-navy/20 bg-white text-navy hover:border-navy/45"
-      }`}
-    >
-      <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />
-      {checked && <Icon name="check" size={15} className="-ml-1 mr-1.5" />}
-      {children}
     </label>
   );
 }

@@ -3,7 +3,7 @@
 import { Icon } from "@/components/dashboard/icons";
 import { GuardedLink } from "@/components/navigation/NavigationBlocker";
 import { FORMAT_LABEL, areaLabel, coachName, formatMinutes, formatPeso, fromPrice, type SampleCoach } from "./fixtures";
-import { CoachAvatar, PrototypeNotice, SampleRating, Star } from "./ui";
+import { CoachAvatar, PrototypeNotice, SampleRating, ServiceRow, Star } from "./ui";
 
 /** PRESENTATION PROTOTYPE (fictional data). A public Coach profile built from a local fixture. */
 export function CoachProfilePrototype({ coach }: { coach: SampleCoach }) {
@@ -116,28 +116,11 @@ export function CoachProfilePrototype({ coach }: { coach: SampleCoach }) {
           <Section id="services" title="Learning services">
             <ul className="mt-4 divide-y divide-navy/10 rounded-2xl border border-navy/10 bg-white">
               {coach.services.map((s) => (
-                <li key={s.id} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <h3 className="text-[16px] font-semibold text-navy">{s.title}</h3>
-                    <p className="mt-0.5 text-[14px] leading-snug text-ink">{s.summary}</p>
-                    <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-ink">
-                      <span className="inline-flex items-center gap-1">
-                        <Icon name="clock" size={15} />
-                        {formatMinutes(s.minutes)}
-                      </span>
-                      <span>{s.formats.map((f) => FORMAT_LABEL[f]).join(" or ")}</span>
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center justify-between gap-4 sm:flex-col sm:items-end sm:gap-2">
-                    <p className="text-[17px] font-semibold text-navy">
-                      {formatPeso(s.price)}
-                      <span className="sr-only"> sample rate</span>
-                    </p>
-                    <GuardedLink href={`${requestHref}?service=${s.id}`} className="btn btn-secondary btn-sm">
-                      Request<span className="sr-only"> {s.title}</span>
-                    </GuardedLink>
-                  </div>
-                </li>
+                <ServiceRow key={s.id} service={s}>
+                  <GuardedLink href={`${requestHref}?service=${s.id}`} className="btn btn-secondary btn-sm">
+                    Request<span className="sr-only"> {s.title}</span>
+                  </GuardedLink>
+                </ServiceRow>
               ))}
             </ul>
           </Section>

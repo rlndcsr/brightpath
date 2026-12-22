@@ -56,13 +56,13 @@ const SUGGESTION_LABEL: Record<string, string> = {
 };
 
 /** `/coach/dashboard`: the gate admits Active and Paused only (contracts/ui-routes.md §2). */
-export function CoachDashboardPage() {
-  return <CoachGate page="dashboard">{(coach) => <CoachDashboard coach={coach} />}</CoachGate>;
+export function CoachDashboardPage({ createServiceHref }: { createServiceHref?: string } = {}) {
+  return <CoachGate page="dashboard">{(coach) => <CoachDashboard coach={coach} createServiceHref={createServiceHref} />}</CoachGate>;
 }
 
 type Phase = "loading" | "ready" | "error";
 
-export function CoachDashboard({ coach }: { coach: CoachStatus }) {
+export function CoachDashboard({ coach, createServiceHref }: { coach: CoachStatus; createServiceHref?: string }) {
   const auth = useAuth();
   const { user } = auth;
   const coachStatus = useCoachStatus();
@@ -146,10 +146,18 @@ export function CoachDashboard({ coach }: { coach: CoachStatus }) {
                 <Icon name="arrowRight" size={18} className="arrow" />
               </GuardedLink>
             )}
-            <SoonButton className="btn btn-on-dark gap-2 opacity-75">
-              <Icon name="plus" size={18} />
-              Create a Service
-            </SoonButton>
+            {createServiceHref ? (
+              // Presentation prototype only (see app/(dashboard)/coach/dashboard/page.tsx).
+              <GuardedLink href={createServiceHref} className="btn btn-on-dark gap-2">
+                <Icon name="plus" size={18} />
+                Create a Service
+              </GuardedLink>
+            ) : (
+              <SoonButton className="btn btn-on-dark gap-2 opacity-75">
+                <Icon name="plus" size={18} />
+                Create a Service
+              </SoonButton>
+            )}
           </div>
         </div>
       </section>

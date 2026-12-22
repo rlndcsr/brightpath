@@ -29,17 +29,18 @@ import { Icon, type IconName } from "./icons";
  * state from `CoachStatusProvider`, never an in-memory flag, and every link here is a `GuardedLink`, so unsaved
  * changes on a page are protected by the `NavigationBlocker` dialog.
  */
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+/** `coachServicesHref`: set only by the gated service presentation prototype; My Services is otherwise Coming soon. */
+export function DashboardShell({ children, coachServicesHref }: { children: React.ReactNode; coachServicesHref?: string }) {
   return (
     <NavigationBlockerProvider>
       <CoachStatusProvider>
-        <Shell>{children}</Shell>
+        <Shell coachServicesHref={coachServicesHref}>{children}</Shell>
       </CoachStatusProvider>
     </NavigationBlockerProvider>
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, coachServicesHref }: { children: React.ReactNode; coachServicesHref?: string }) {
   const auth = useAuth();
   const signedIn = auth.status === "authenticated";
   // In-memory only (FR-099): every full page load starts expanded.
@@ -51,7 +52,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const mode: Mode = hasCoachProfile(confirmed) && pathname.startsWith("/coach") ? "coach" : "learner";
   // The switcher marks Coach as current anywhere in Coach onboarding or the Coach workspace (US3 scenario 8, FR-075).
   const switcherMode: Mode = pathname.startsWith("/coach") ? "coach" : "learner";
-  const nav = mode === "coach" ? coachNav(confirmed) : learnerNav(confirmed?.state === "none" || confirmed?.state === "draft");
+  const nav = mode === "coach" ? coachNav(confirmed, coachServicesHref) : learnerNav(confirmed?.state === "none" || confirmed?.state === "draft");
   // Navigation drawer below lg. Any route change closes it (adjusting state during render, not in an effect).
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPath, setDrawerPath] = useState(pathname);
@@ -150,14 +151,15 @@ const learnerNav = (becomeCoach: boolean): Nav => ({
 
 // Coach items depend on the backend's capabilities, and unavailable items are never working links (FR-075).
 // Overview needs `view_dashboard`, My Coach Profile needs `view_profile`; Services to Earnings stay Coming soon (FR-077).
-const coachNav = (coach: CoachStatus | null): Nav => ({
+const coachNav = (coach: CoachStatus | null, servicesHref?: string): Nav => ({
   label: "Coach workspace",
   primary: [
     ...(coach?.capabilities.view_dashboard ? [{ href: "/coach/dashboard", label: "Overview", icon: "dashboard" as const }] : []),
+    ...(servicesHref && coach?.capabilities.view_dashboard ? [{ href: servicesHref, label: "My Services", icon: "services" as const }] : []),
     ...(coach?.capabilities.view_profile ? [{ href: "/coach/profile", label: "My Coach Profile", icon: "profile" as const }] : []),
   ],
   upcoming: [
-    { label: "My Services", icon: "services" },
+    ...(servicesHref ? [] : [{ label: "My Services", icon: "services" as const }]),
     { label: "Bookings", icon: "bookings" },
     { label: "Availability", icon: "clock" },
     { label: "Messages", icon: "messages" },
