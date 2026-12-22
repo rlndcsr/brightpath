@@ -158,11 +158,7 @@ function BioField({ value, error, onChange, onBlur, ref }: BioFieldProps) {
         onBlur={onBlur}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className={`mt-2 block w-full resize-y rounded-[20px]! border bg-white px-5 py-3 text-[15px] leading-[1.5] text-navy caret-navy outline-transparent! transition-[border-color,box-shadow] duration-150 ${
-          error
-            ? "border-error focus:shadow-[inset_0_0_0_1px_var(--color-error)]"
-            : "border-navy/55 hover:border-navy/80 focus:border-navy focus:shadow-[inset_0_0_0_1px_var(--color-navy)]"
-        }`}
+        className="field mt-2 block resize-y px-3.5 py-2.5 leading-[1.5]"
       />
       <p id={`${id}-hint`} className="mt-2 flex justify-between gap-3 text-[13px] leading-snug text-ink">
         <span>A few words about you and what you&apos;d like to learn.</span>

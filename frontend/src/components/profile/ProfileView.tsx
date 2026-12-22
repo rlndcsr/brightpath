@@ -8,8 +8,7 @@ import { initials } from "@/lib/initials";
 import { ProfileForm } from "./ProfileForm";
 import { formatMobile } from "./validation";
 
-const card =
-  "rounded-[28px] bg-white p-6 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)] ring-1 ring-navy/8 sm:p-8";
+const card = "surface p-6 sm:p-7";
 
 /**
  * My Profile (US9, US10; contracts/ui-routes.md "Increment 3"). Shows only what the backend returned for the
@@ -104,30 +103,31 @@ export function ProfileView() {
     // Side padding and max width come from the workspace shell.
     <div className="rise w-full pb-16 pt-6 sm:pt-8">
       {/* Identity summary: who this is, that it's private, the bio, and the single Edit profile action. */}
-      <section aria-labelledby="profile-heading" className={`${card} flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6`}>
+      <section aria-labelledby="profile-heading" className="flex flex-col gap-5 border-b border-navy/8 pb-8 sm:flex-row sm:items-start sm:gap-6">
         <span
           aria-hidden="true"
-          className="inline-flex size-20 shrink-0 items-center justify-center rounded-full bg-navy font-serif text-[30px] font-semibold text-white ring-4 ring-sky-pale sm:size-24 sm:text-[34px]"
+          className="inline-flex size-20 shrink-0 items-center justify-center rounded-full bg-navy font-serif text-[30px] font-semibold text-white shadow-[0_0_0_4px_var(--color-paper),0_0_0_5px_var(--color-sun)] sm:size-24 sm:text-[34px]"
         >
           {initials(profile.first_name, profile.last_name)}
         </span>
         <div className="min-w-0 flex-1">
-          <h1 id="profile-heading" className="text-[14px] font-semibold text-ink">
+          <h1 id="profile-heading" className="text-[14px] font-medium text-ink">
             My Profile
           </h1>
-          <p className="mt-1 font-serif text-[28px] font-medium leading-[1.12] tracking-[-0.02em] text-navy wrap-anywhere sm:text-[34px]">{fullName}</p>
+          <p className="mt-0.5 font-serif text-[30px] font-medium leading-[1.1] tracking-[-0.025em] text-navy wrap-anywhere sm:text-[36px]">{fullName}</p>
           <p className="mt-2 flex items-center gap-1.5 text-[14px] leading-snug text-ink">
-            <Icon name="lock" size={16} className="shrink-0" />
+            <Icon name="lock" size={16} className="shrink-0 text-navy/60" />
             Private to you. Others can&apos;t see these details.
           </p>
           {profile.bio ? (
-            <p className="mt-3 max-w-[68ch] whitespace-pre-line text-[15px] leading-[1.55] text-navy wrap-anywhere">{profile.bio}</p>
+            <p className="mt-4 max-w-[68ch] whitespace-pre-line text-[16px] leading-[1.6] text-navy wrap-anywhere">{profile.bio}</p>
           ) : (
-            <p className="mt-3 text-[15px] leading-[1.55] text-ink">No short bio yet. Add one with Edit profile.</p>
+            <p className="mt-4 text-[15px] leading-[1.55] text-ink">No short bio yet. Add one with Edit profile.</p>
           )}
         </div>
         {mode === "view" && (
-          <button ref={editButton} type="button" onClick={startEditing} className="btn btn-secondary self-start sm:self-center">
+          <button ref={editButton} type="button" onClick={startEditing} className="btn btn-primary gap-2 self-start">
+            <Icon name="edit" size={18} />
             Edit profile
           </button>
         )}
@@ -135,8 +135,8 @@ export function ProfileView() {
 
       <div role="status" className={savedMessage ? "mt-6" : undefined}>
         {savedMessage && (
-          <p className="flex items-start gap-2.5 rounded-2xl bg-mint/15 px-4 py-3 text-[14px] font-medium leading-snug text-navy ring-1 ring-mint/50">
-            <svg className="mt-0.5 shrink-0" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <p className="flex items-start gap-2.5 rounded-xl border border-mint/50 bg-mint/12 px-4 py-3 text-[14px] font-medium leading-snug text-navy">
+            <svg className="mt-0.5 shrink-0 text-success" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M5 12.5l4.5 4.5L19 7.5" />
             </svg>
             {savedMessage}
@@ -145,9 +145,9 @@ export function ProfileView() {
       </div>
 
       {/* Two columns (≈62:38) from lg; stacked below. Cards keep their own height. */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
+      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
         <section aria-labelledby="personal-heading" className={card}>
-          <h2 id="personal-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+          <h2 id="personal-heading" className="font-serif text-[22px] font-medium tracking-[-0.02em] text-navy">
             Personal information
           </h2>
 
@@ -166,8 +166,8 @@ export function ProfileView() {
           )}
         </section>
 
-        <section aria-labelledby="account-info-heading" className={card}>
-          <h2 id="account-info-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+        <section aria-labelledby="account-info-heading" className="rounded-2xl border border-navy/8 bg-canvas/60 p-6 sm:p-7">
+          <h2 id="account-info-heading" className="font-serif text-[22px] font-medium tracking-[-0.02em] text-navy">
             Account information
           </h2>
           <p className="mt-1.5 text-[14px] leading-snug text-ink">Managed by BrightPath. These details can&apos;t be edited here.</p>
@@ -197,14 +197,14 @@ function Row({
   // Label above value, each item ruled on top: works the same in one column, two columns, and the narrow side card.
   return (
     <div className="grid min-w-0 content-start gap-1 border-t border-navy/8 py-4">
-      <dt className="text-[14px] font-semibold text-ink">{term}</dt>
+      <dt className="text-[13px] font-medium text-ink">{term}</dt>
       <dd className="text-[16px] font-medium text-navy">
         {value ? (
           <span className={breakAll ? "break-all" : "wrap-anywhere"}>{value}</span>
         ) : (
           <span className="font-normal text-ink">Not provided</span>
         )}
-        {note && <span className="mt-1 block text-[14px] font-normal leading-snug text-ink">{note}</span>}
+        {note && <span className="mt-1 block text-[13px] font-normal leading-snug text-ink">{note}</span>}
       </dd>
     </div>
   );
@@ -219,20 +219,20 @@ function ProfileSkeleton() {
     <div aria-busy="true" aria-live="polite" className="w-full pb-16 pt-6 sm:pt-8">
       <span className="sr-only">Loading your profile…</span>
       <div aria-hidden="true" className="animate-pulse motion-reduce:animate-none">
-        <div className="flex items-center gap-5 rounded-[28px] bg-white p-6 ring-1 ring-navy/8 sm:p-8">
+        <div className="flex items-center gap-5 border-b border-navy/8 pb-8">
           <div className="size-20 shrink-0 rounded-full bg-navy/8 sm:size-24" />
           <div className="grid flex-1 gap-3">
-            <div className="h-8 w-1/2 max-w-[320px] rounded-full bg-navy/8" />
-            <div className="h-4 w-2/3 max-w-[420px] rounded-full bg-navy/6" />
+            <div className="h-8 w-1/2 max-w-[320px] rounded-lg bg-navy/8" />
+            <div className="h-4 w-2/3 max-w-[420px] rounded-md bg-navy/6" />
           </div>
         </div>
-        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
+        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
           {[{ rows: 6, cols: "sm:grid-cols-2" }, { rows: 4, cols: "" }].map(({ rows, cols }, card) => (
-            <div key={card} className="rounded-[28px] bg-white p-6 ring-1 ring-navy/8 sm:p-8">
-              <div className="h-6 w-1/2 rounded-full bg-navy/8" />
+            <div key={card} className="surface p-6 sm:p-7">
+              <div className="h-6 w-1/2 rounded-md bg-navy/8" />
               <div className={`mt-6 grid gap-5 gap-x-6 ${cols}`}>
                 {Array.from({ length: rows }, (_, row) => (
-                  <div key={row} className="h-5 w-full rounded-full bg-navy/6" />
+                  <div key={row} className="h-5 w-full rounded-md bg-navy/6" />
                 ))}
               </div>
             </div>

@@ -30,7 +30,7 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
   if (auth.status === "error") {
     return (
       <div className="mx-auto w-full max-w-[560px] px-5 py-16 text-center">
-        <div className="rounded-[28px] bg-white p-8 ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)]">
+        <div className="surface p-8">
           <p role="alert" className="text-[16px] leading-[1.55] text-navy">
             We couldn&apos;t check your account right now.
           </p>
@@ -63,12 +63,12 @@ function AccountSkeleton() {
     <div aria-busy="true" aria-live="polite" className="w-full max-w-[720px] pb-16 pt-6 sm:pt-8">
       <span className="sr-only">Loading your account…</span>
       <div aria-hidden="true" className="animate-pulse motion-reduce:animate-none">
-        <div className="h-10 w-2/3 rounded-full bg-navy/8" />
-        <div className="mt-4 h-5 w-1/2 rounded-full bg-navy/6" />
-        <div className="mt-10 rounded-[28px] bg-white p-8 ring-1 ring-navy/8">
+        <div className="h-10 w-2/3 rounded-lg bg-navy/8" />
+        <div className="mt-4 h-5 w-1/2 rounded-md bg-navy/6" />
+        <div className="surface mt-10 p-8">
           <div className="grid gap-5">
             {[0, 1, 2, 3].map((row) => (
-              <div key={row} className="h-5 w-full rounded-full bg-navy/6" />
+              <div key={row} className="h-5 w-full rounded-md bg-navy/6" />
             ))}
           </div>
         </div>

@@ -27,14 +27,34 @@
   --color-rose: #ef5f78;
   /* Accessible error text/borders (≈6.5:1 on white); rose is too light for text. Approved 2026-12-07. */
   --color-error: #b3243b;
+  /* Success text: 5.25:1 on white, 4.59:1 on its 10% tag tint; mint itself is decorative only. UI refinement 2026-12-22. */
+  --color-success: #1d7a5f;
+  /* Warning icon/text: 5.93:1 on white, 5.32:1 on the paused banner tint; sun itself is decorative only. UI refinement 2026-12-22. */
+  --color-warning: #8a5a00;
+
+  /* Radius scale (UI refinement 2026-12-22): rounded rectangles by default; pills only for tags, the segmented
+     workspace switcher, avatars and the public site's overlapping pill pair. */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
 }
 
 html {
   scroll-padding-top: 96px;
+  /* Native controls (checkboxes, scrollbars) take the brand colours instead of browser blue/grey. */
+  accent-color: var(--color-navy);
+  scrollbar-color: rgb(27 37 80 / 0.28) transparent;
 }
 
 body {
   background: var(--color-paper);
+  color: var(--color-navy);
+  caret-color: var(--color-navy);
+}
+
+::selection {
+  background: var(--color-sky-pale);
   color: var(--color-navy);
 }
 
@@ -55,66 +75,206 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Pill buttons: hover/press values from the Taste Skill motion layer */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: 44px;
-  padding: 0 1.5rem;
-  border-radius: 9999px;
-  font-size: 15px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition:
-    background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.btn-primary {
-  background: var(--color-navy);
-  color: #fff;
-}
-.btn-secondary {
-  position: relative;
-  background: #fff;
-  color: var(--color-navy);
-  box-shadow: 0 1px 2px rgb(27 37 80 / 0.08), 0 4px 14px rgb(27 37 80 / 0.06);
-}
-.btn .arrow {
-  transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-@media (hover: hover) and (pointer: fine) {
-  .btn-primary:hover {
-    background: color-mix(in oklab, var(--color-navy) 84%, #fff);
-    transform: translateY(-1px);
+/*
+ * Shared components (UI refinement 2026-12-22). They live in the components layer so Tailwind utilities on the same
+ * element still win: before this, the unlayered .btn rules silently overrode utilities such as `text-error` and
+ * `ring-1`, which is why secondary and destructive buttons rendered as identical borderless white pills.
+ *
+ * Buttons: one shape (10px rounded rectangle), one height (44px; .btn-sm 36px for dense rows), clear roles:
+ *   .btn-primary       the one main action of a region (navy)
+ *   .btn-secondary     alternatives (white, visible 1px border)
+ *   .btn-ghost         low-emphasis actions in toolbars and menus
+ *   .btn-danger        a destructive action that opens a confirmation (red text and border, quiet at rest)
+ *   .btn-danger-solid  the confirming destructive action inside that confirmation
+ *   .btn-on-dark       secondary action on a navy band
+ * Disabled (`:disabled`, `aria-disabled`) is handled here once.
+ */
+@layer components {
+  .btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0 1.125rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  .btn-secondary:hover {
-    background: color-mix(in oklab, #fff 92%, var(--color-navy));
-    transform: translateY(-1px);
+  .btn-sm {
+    min-height: 36px;
+    padding: 0 0.875rem;
+    font-size: 14px;
+    border-radius: 8px;
   }
-  .btn:hover .arrow {
-    transform: translateX(3px);
+  .btn-primary {
+    background: var(--color-navy);
+    color: #fff;
+    box-shadow: 0 1px 2px rgb(27 37 80 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.08);
   }
-}
-.btn:active {
-  transform: translateY(1px) scale(0.985);
+  .btn-secondary {
+    background: #fff;
+    color: var(--color-navy);
+    border-color: rgb(27 37 80 / 0.18);
+    box-shadow: 0 1px 2px rgb(27 37 80 / 0.05);
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--color-navy);
+  }
+  .btn-danger {
+    background: #fff;
+    color: var(--color-error);
+    border-color: rgb(179 36 59 / 0.35);
+  }
+  .btn-danger-solid {
+    background: var(--color-error);
+    color: #fff;
+    box-shadow: 0 1px 2px rgb(179 36 59 / 0.25);
+  }
+  .btn-on-dark {
+    background: rgb(255 255 255 / 0.06);
+    color: #fff;
+    border-color: rgb(255 255 255 / 0.32);
+  }
+  .btn .arrow {
+    transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:not(:disabled, [aria-disabled="true"]):hover {
+      background: color-mix(in oklab, var(--color-navy) 86%, #fff);
+    }
+    .btn-secondary:not(:disabled, [aria-disabled="true"]):hover {
+      background: color-mix(in oklab, #fff 95%, var(--color-navy));
+      border-color: rgb(27 37 80 / 0.32);
+    }
+    .btn-ghost:not(:disabled, [aria-disabled="true"]):hover {
+      background: rgb(27 37 80 / 0.05);
+    }
+    .btn-danger:not(:disabled, [aria-disabled="true"]):hover {
+      background: color-mix(in oklab, #fff 94%, var(--color-error));
+      border-color: rgb(179 36 59 / 0.6);
+    }
+    .btn-danger-solid:not(:disabled, [aria-disabled="true"]):hover {
+      background: color-mix(in oklab, var(--color-error) 88%, #000);
+    }
+    .btn-on-dark:not(:disabled, [aria-disabled="true"]):hover {
+      background: rgb(255 255 255 / 0.12);
+      border-color: rgb(255 255 255 / 0.5);
+    }
+    .btn:not(:disabled, [aria-disabled="true"]):hover .arrow {
+      transform: translateX(3px);
+    }
+  }
+  .btn:not(:disabled, [aria-disabled="true"]):active {
+    transform: translateY(1px) scale(0.985);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+    box-shadow: none;
+  }
+
+  /* One surface style for panels: hairline border, near-flat shadow, 16px radius. Two boxes deep at most. */
+  .surface {
+    background: #fff;
+    border: 1px solid rgb(27 37 80 / 0.09);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 1px 2px rgb(27 37 80 / 0.04);
+  }
+
+  /* Compact tag: the one place pills are the default shape (skills, statuses). */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 28px;
+    max-width: 100%;
+    padding: 0 0.625rem;
+    border-radius: 9999px;
+    background: rgb(27 37 80 / 0.05);
+    color: var(--color-navy);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.25;
+  }
+  .tag-muted {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px rgb(27 37 80 / 0.14);
+    color: var(--color-ink);
+  }
+
+  /* Text inputs and textareas: 1px border (≥3:1 against white) thickened to 2px on focus by an inset shadow, so
+     nothing shifts; `outline-color: transparent` keeps a visible outline in forced-colours mode. */
+  .field {
+    width: 100%;
+    border: 1px solid rgb(27 37 80 / 0.55);
+    border-radius: var(--radius-md);
+    background: #fff;
+    color: var(--color-navy);
+    font-size: 15px;
+    outline-color: transparent;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+  }
+  .field::placeholder {
+    color: rgb(68 82 110 / 0.8);
+  }
+  .field:hover {
+    border-color: rgb(27 37 80 / 0.8);
+  }
+  .field:focus {
+    border-color: var(--color-navy);
+    box-shadow: inset 0 0 0 1px var(--color-navy);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--color-error);
+  }
+  .field[aria-invalid="true"]:focus {
+    box-shadow: inset 0 0 0 1px var(--color-error);
+  }
+  .field:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
 }
 
-/* Overlapping pill pair, as in the reference */
+/* Overlapping pill pair on the public site, as in the CEO-approved landing reference: the one place buttons stay pills. */
 .pill-pair {
   display: inline-flex;
   align-items: center;
 }
+.pill-pair > .btn {
+  border-radius: 9999px;
+  padding: 0 1.5rem;
+}
 .pill-pair > .btn-secondary {
   margin-left: -14px;
+  border-color: transparent;
+  box-shadow: 0 1px 2px rgb(27 37 80 / 0.08), 0 4px 14px rgb(27 37 80 / 0.06);
 }
 
+/* The outline follows each element's own radius; no radius is forced here (it used to reset every focused control to
+   4px, which is why many components needed important-flagged radius utilities). */
 :focus-visible {
   outline: 2px solid var(--color-navy);
   outline-offset: 2px;
-  border-radius: 4px;
+}
+.on-dark :focus-visible {
+  outline-color: var(--color-sky);
 }
 
 .skip-link {
@@ -136,8 +296,20 @@ body {
   padding: 0 24px;
   background: var(--color-paper);
   border: 1px solid var(--color-navy);
-  border-radius: 9999px;
-  font-weight: 500;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+/* Product transitions stay short; under reduced motion, state changes are instant. */
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .field {
+    transition: none;
+  }
+  .btn:active,
+  .btn .arrow {
+    transform: none;
+  }
 }
 
 /* Hero entrance: text rises once on load; portraits settle without fading */
@@ -149,6 +321,17 @@ body {
   .settle {
     animation: settle 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
     transform-origin: bottom center;
+  }
+  /* Server-rendered first screen (the landing hero): moves into place but never fades, so every line and the CTA are
+     visible in the first painted frame even when the main thread is busy at load. */
+  .lift {
+    animation: lift 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--d, 0ms);
+  }
+}
+@keyframes lift {
+  from {
+    transform: translateY(10px);
   }
 }
 @keyframes rise {

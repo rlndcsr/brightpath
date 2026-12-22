@@ -61,7 +61,7 @@ export function SignOutButton({
       </button>
       <span role="status" className={failed ? statusClassName : "sr-only"}>
         {failed && (
-          <span className="block rounded-2xl bg-white px-3.5 py-2.5 text-left text-[13px] font-medium leading-snug text-error shadow-[0_8px_24px_rgb(27_37_80/0.12)] ring-1 ring-error/30">
+          <span className="block rounded-lg border border-error/30 bg-white px-3 py-2.5 text-left text-[13px] font-medium leading-snug text-error shadow-[0_8px_24px_-6px_rgb(27_37_80/0.18)]">
             We couldn&apos;t sign you out. Check your connection and try again.
           </span>
         )}

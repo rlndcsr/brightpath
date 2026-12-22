@@ -195,7 +195,7 @@ export function PhotoField({ value, saved, savedUrl, urls, onChange, error, onEr
           <label
             id="co-photo-button"
             htmlFor="co-photo"
-            className={`btn btn-secondary ring-1 ring-navy/15 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-navy ${
+            className={`btn btn-secondary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-navy ${
               uploading ? "cursor-progress opacity-80" : "cursor-pointer"
             }`}
           >
@@ -203,7 +203,7 @@ export function PhotoField({ value, saved, savedUrl, urls, onChange, error, onEr
             {uploading ? "Uploading…" : value.kind === "none" ? "Choose photo" : "Change photo"}
           </label>
           {value.kind !== "none" && !uploading && (
-            <button type="button" onClick={remove} className="btn px-4 text-navy underline-offset-4 hover:underline">
+            <button type="button" onClick={remove} className="btn btn-ghost">
               Remove<span className="sr-only"> photo</span>
             </button>
           )}

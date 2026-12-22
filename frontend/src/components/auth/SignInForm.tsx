@@ -75,7 +75,7 @@ export function SignInForm({ labelledBy, onSignedIn }: { labelledBy: string; onS
         aria-labelledby={labelledBy}
         aria-busy={form.submitting || undefined}
         onSubmit={(e) => form.onSubmit(e, signIn)}
-        className="rounded-[28px] bg-white p-6 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)] ring-1 ring-navy/8 sm:p-8"
+        className="surface p-5 sm:p-7"
       >
         <div className="grid gap-5">
           <AuthField label="Email address" type="email" autoComplete="email" maxLength={EMAIL_MAX} placeholder="you@example.com" {...form.field("email")} />
@@ -96,7 +96,7 @@ export function SignInForm({ labelledBy, onSignedIn }: { labelledBy: string; onS
           type="submit"
           disabled={!form.ready}
           aria-disabled={form.submitting || undefined}
-          className="btn btn-primary mt-6 w-full rounded-full! disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:cursor-progress aria-disabled:opacity-80"
+          className="btn btn-primary mt-6 w-full disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:cursor-progress aria-disabled:opacity-80"
         >
           {form.submitting ? "Signing in…" : "Sign In"}
         </button>

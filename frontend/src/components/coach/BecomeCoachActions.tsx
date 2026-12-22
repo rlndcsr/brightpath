@@ -27,7 +27,7 @@ export function BecomeCoachActions() {
       <GuardedLink href="/login" className="btn btn-primary pr-9">
         Sign in to get started
       </GuardedLink>
-      <GuardedLink href="/signup" className="btn btn-secondary ring-1 ring-navy/10">
+      <GuardedLink href="/signup" className="btn btn-secondary">
         Sign Up <Arrow />
       </GuardedLink>
     </>

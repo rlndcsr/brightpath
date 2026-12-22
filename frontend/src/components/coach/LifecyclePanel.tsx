@@ -115,9 +115,9 @@ export function LifecyclePanel({ coach }: { coach: CoachStatus }) {
 
   return (
     <div className="mt-6 border-t border-navy/8 pt-5">
-      <h3 className="text-[15px] font-semibold text-navy">Coach participation</h3>
+      <h3 className="text-[14px] font-semibold text-navy">Coach participation</h3>
       {available.length > 0 ? (
-        <div className="mt-3 flex flex-col gap-2.5">
+        <div className="mt-3 flex flex-col gap-2">
           {available.map((action) => (
             <button
               key={action}
@@ -130,7 +130,7 @@ export function LifecyclePanel({ coach }: { coach: CoachStatus }) {
               className={
                 action === "resume" || action === "reactivate"
                   ? "btn btn-primary w-full"
-                  : `btn btn-secondary w-full ring-1 ${action === "deactivate" ? "ring-error/40 text-error" : "ring-navy/15"}`
+                  : `btn w-full ${action === "deactivate" ? "btn-danger" : "btn-secondary"}`
               }
             >
               {ACTIONS[action].label}
@@ -146,8 +146,8 @@ export function LifecyclePanel({ coach }: { coach: CoachStatus }) {
           <p
             ref={messageRef}
             tabIndex={-1}
-            className={`mt-4 rounded-2xl px-4 py-3 text-[14px] font-medium leading-snug text-navy outline-none ring-1 ${
-              outcome.kind === "success" ? "bg-mint/15 ring-mint/50" : "bg-white ring-error/40"
+            className={`mt-4 rounded-xl border px-4 py-3 text-[14px] font-medium leading-snug text-navy outline-none ${
+              outcome.kind === "success" ? "border-mint/50 bg-mint/12" : "border-error/40 bg-white"
             }`}
           >
             {outcome.text}

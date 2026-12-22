@@ -15,7 +15,7 @@ export function GoogleButton({ onPress }: { onPress: () => void }) {
         type="button"
         onClick={onPress}
         aria-describedby={noteId}
-        className="flex h-12 w-full items-center justify-center gap-3 rounded-full! border border-[#747775] bg-white px-5 text-[15px] font-medium text-[#1f1f1f] transition-[background-color,transform] duration-150 hover:bg-[#f3f5f8] active:translate-y-px active:bg-[#eceff3]"
+        className="flex h-11 w-full items-center justify-center gap-3 rounded-[10px] border border-[#747775] bg-white px-5 text-[15px] font-medium text-[#1f1f1f] transition-[background-color,transform] duration-150 hover:bg-[#f3f5f8] active:translate-y-px active:bg-[#eceff3]"
       >
         <GoogleMark />
         Continue with Google

@@ -149,7 +149,7 @@ export function EmailVerificationPrompt({
           onClick={() => void send()}
           aria-disabled={disabled || undefined}
           aria-busy={sending || undefined}
-          className={`btn btn-secondary w-full tabular-nums ring-1 ring-navy/15 sm:w-auto sm:min-w-[15.5rem] ${
+          className={`btn btn-secondary w-full tabular-nums sm:w-auto sm:min-w-[15.5rem] ${
             waiting ? "cursor-not-allowed opacity-60" : "aria-disabled:cursor-progress aria-disabled:opacity-80"
           }`}
         >

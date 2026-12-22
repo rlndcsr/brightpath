@@ -348,7 +348,7 @@ export function CoachProfileEditor({ profile, savedPhotoUrl, onSaved, onLatest, 
             type="button"
             onClick={() => requestDismiss()}
             aria-disabled={saving || undefined}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full! text-ink hover:bg-navy/5 hover:text-navy"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] text-ink hover:bg-navy/5 hover:text-navy"
           >
             <Icon name="close" size={20} />
             <span className="sr-only">Close editor</span>
@@ -367,7 +367,7 @@ export function CoachProfileEditor({ profile, savedPhotoUrl, onSaved, onLatest, 
         >
           <div role="status" className={summaryText || conflict || notice ? "mb-6 grid gap-3" : undefined}>
             {summaryText && (
-              <div className="rounded-2xl bg-sky-pale/70 px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-sky/60">
+              <div className="rounded-xl border border-sky/60 bg-sky-pale/60 px-4 py-3 text-[14px] leading-snug text-navy">
                 <p className="flex items-start gap-2.5 font-medium">
                   <Icon name="info" size={18} className="mt-px shrink-0" />
                   {summaryText}
@@ -380,14 +380,14 @@ export function CoachProfileEditor({ profile, savedPhotoUrl, onSaved, onLatest, 
               </div>
             )}
             {conflict && (
-              <div className="rounded-2xl bg-white px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-error/40">
+              <div className="rounded-xl border border-error/40 bg-white px-4 py-3 text-[14px] leading-snug text-navy">
                 <p className="font-semibold text-error">Your profile was changed elsewhere.</p>
                 <p className="mt-1">Your entries are still here. Loading the latest version replaces the changes you haven&apos;t saved.</p>
                 <button
                   type="button"
                   onClick={() => void loadLatest()}
                   aria-disabled={working || undefined}
-                  className="btn btn-secondary mt-3 ring-1 ring-navy/15 aria-disabled:cursor-progress"
+                  className="btn btn-secondary mt-3 aria-disabled:cursor-progress"
                 >
                   {busy === "load" ? "Loading…" : "Load latest version"}
                 </button>
@@ -395,8 +395,8 @@ export function CoachProfileEditor({ profile, savedPhotoUrl, onSaved, onLatest, 
             )}
             {notice && (
               <p
-                className={`flex items-start gap-2.5 rounded-2xl px-4 py-3 text-[14px] font-medium leading-snug text-navy ring-1 ${
-                  notice.tone === "success" ? "bg-mint/15 ring-mint/50" : "bg-white ring-error/40"
+                className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[14px] font-medium leading-snug text-navy ${
+                  notice.tone === "success" ? "border-mint/50 bg-mint/12" : "border-error/40 bg-white"
                 }`}
               >
                 <Icon name={notice.tone === "success" ? "check" : "info"} size={18} className="mt-px shrink-0" />
@@ -447,7 +447,7 @@ export function CoachProfileEditor({ profile, savedPhotoUrl, onSaved, onLatest, 
               type="button"
               onClick={() => requestDismiss()}
               aria-disabled={saving || undefined}
-              className="btn btn-secondary ring-1 ring-navy/15 aria-disabled:cursor-progress aria-disabled:opacity-80"
+              className="btn btn-secondary aria-disabled:cursor-progress aria-disabled:opacity-80"
             >
               Cancel
             </button>

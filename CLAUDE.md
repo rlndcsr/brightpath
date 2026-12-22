@@ -33,11 +33,11 @@ does not modify Claude Code's underlying instruction-priority mechanisms.
   selected or finalized without explicit developer approval through a spec, plan, or approved
   config. Backend testing (PHPUnit) and PHP formatting (Laravel Pint) are decided (§7).
 
-**Existing docs**: the constitution, this file, `frontend/AGENTS.md`, feature artifacts under
+**Existing docs**: the constitution, this file, `frontend/AGENTS.md`, `DESIGN.md` (§6), feature artifacts under
 `specs/` (001 account foundation, 002 coach onboarding, 003 email verification), and the project agents in `.claude/agents/`
 (§10). `frontend/README.md` and `backend/README.md` are unmodified framework boilerplate, not
 project documentation.
-**Planned, not yet present**: `docs/`, `PRODUCT.md`, `DESIGN.md`. Do not reference or rely on them
+**Planned, not yet present**: `docs/`, `PRODUCT.md`. Do not reference or rely on them
 until they exist.
 
 ## 2. Project Overview
@@ -68,6 +68,8 @@ setting only). Local email capture (Mailpit) is not proof of mailbox ownership.
 Approved stack: Next.js, React, TypeScript, Tailwind CSS (frontend) · Laravel, PHP, REST API,
 PHPUnit (testing), Laravel Pint (formatting) (backend) · MySQL · Git + GitHub · Claude Code ·
 GitHub Spec Kit · Taste Skill + Impeccable. Do not introduce or select other technologies.
+Owner-approved frontend dependency (2026-12-22): Motion for React (`motion`, exact version in
+`frontend/package.json`), for scroll-linked and sequenced motion only (DESIGN.md §14).
 Owner-approved AI development tooling: Playwright MCP (`@playwright/mcp`, pinned in `.mcp.json`)
 for agent-driven browser verification (§7). It is not a frontend testing framework, which remains
 a deferred decision.
@@ -209,9 +211,9 @@ an appropriate alternative. Disclosing a side effect afterwards does not replace
   imagery without confirmed usage rights. Invoking it registers a Stop "finish gate" hook and
   may create `.taste-skill/`, so it MUST NOT be invoked without prior developer approval.
 - **Impeccable** (`impeccable`): UI/UX critique, accessibility review, visual refinement. Follow
-  its installed instructions. Project initialization has **not** been done (no `PRODUCT.md`,
-  `DESIGN.md`, or `.impeccable/`); do not run `init`, `document`, or other commands that create
-  or reconfigure them without developer approval. Narrow refinements of existing code may
+  its installed instructions. Project initialization has **not** been done (no `PRODUCT.md` or
+  `.impeccable/`; the root `DESIGN.md` was written by hand, not by Impeccable); do not run `init`,
+  `document`, or other commands that create or reconfigure them without developer approval. Narrow refinements of existing code may
   proceed without init.
 
 ## 6. Implementation Guidelines
@@ -234,6 +236,11 @@ an appropriate alternative. Disclosing a side effect afterwards does not replace
   conventions. Tailwind is wired through `next.config.ts`; there is no Tailwind config file.
 - Maintain the approved visual direction; reuse components in `src/components/`. Major
   redesigns or visual identity changes need explicit approval.
+- Follow [DESIGN.md](DESIGN.md) for visual design (owner-approved UI refinement, 2026-12-22): tokens,
+  radius scale, action hierarchy, states, accessibility and anti-patterns. Its shared primitives live in
+  `src/app/globals.css` `@layer components` (`.btn` roles, `.surface`, `.field`, `.tag`); use them
+  instead of per-file card, button or input class strings. DESIGN.md never overrides the constitution,
+  approved specifications, or security, privacy and accessibility requirements.
 - Provide responsive layouts and loading, empty, error, and success states.
 - Consider accessibility throughout, targeting WCAG 2.2 Level AA. Never claim verified
   accessibility compliance without evidence.

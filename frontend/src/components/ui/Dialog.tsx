@@ -36,8 +36,8 @@ type DialogProps = {
 };
 
 const SIZE = {
-  default: "m-auto max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))] rounded-[28px]",
-  wide: "m-0 h-dvh max-h-dvh w-screen max-w-none rounded-none sm:m-auto sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-[min(48rem,calc(100vw-2rem))] sm:rounded-[28px]",
+  default: "m-auto max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))] rounded-2xl",
+  wide: "m-0 h-dvh max-h-dvh w-screen max-w-none rounded-none sm:m-auto sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-[min(48rem,calc(100vw-2rem))] sm:rounded-2xl",
 } as const;
 
 export function Dialog({ open, onDismiss, dismissible = true, titleId, descriptionId, initialFocus, size = "default", reopenOnClose = false, children }: DialogProps) {
@@ -91,9 +91,9 @@ export function Dialog({ open, onDismiss, dismissible = true, titleId, descripti
         const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
         if (!inside) requestDismiss();
       }}
-      className={`${SIZE[size]} overflow-y-auto bg-white p-0 text-navy shadow-[0_12px_40px_rgb(27_37_80/0.22)] ring-1 ring-navy/8 backdrop:bg-navy/45`}
+      className={`${SIZE[size]} overflow-y-auto border border-navy/10 bg-white p-0 text-navy shadow-[0_24px_64px_-16px_rgb(27_37_80/0.35),0_4px_12px_rgb(27_37_80/0.08)] backdrop:bg-navy/40`}
     >
-      <div className="p-6 sm:p-8">{children}</div>
+      <div className="p-6 sm:p-7">{children}</div>
     </dialog>
   );
 }
@@ -102,7 +102,7 @@ function restoreFocus(element: HTMLElement | null) {
   if (element?.isConnected && element.getClientRects().length > 0) element.focus();
 }
 
-const secondary = "btn btn-secondary ring-1 ring-navy/15 aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
+const secondary = "btn btn-secondary aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
 
 type ConfirmDialogProps = {
   open: boolean;
@@ -125,13 +125,13 @@ export function ConfirmDialog({ open, title, description, confirmLabel, cancelLa
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   return (
     <Dialog open={open} onDismiss={onCancel} dismissible={!busy} titleId={`${id}-title`} descriptionId={`${id}-desc`} initialFocus={cancelRef}>
-      <h2 id={`${id}-title`} className="font-serif text-[24px] font-medium leading-[1.15] tracking-[-0.015em] text-navy">
+      <h2 id={`${id}-title`} className="font-serif text-[24px] font-medium leading-[1.15] tracking-[-0.02em] text-navy">
         {title}
       </h2>
       <div id={`${id}-desc`} className="mt-3 text-[15px] leading-[1.55] text-ink">
         {description}
       </div>
-      <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <div className="mt-7 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
         <button ref={cancelRef} type="button" onClick={() => !busy && onCancel()} aria-disabled={busy || undefined} className={secondary}>
           {cancelLabel}
         </button>
@@ -139,7 +139,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, cancelLa
           type="button"
           onClick={() => !busy && onConfirm()}
           aria-disabled={busy || undefined}
-          className={`btn aria-disabled:cursor-progress aria-disabled:opacity-80 ${destructive ? "bg-error text-white hover:bg-error/90" : "btn-primary"}`}
+          className={`btn aria-disabled:cursor-progress aria-disabled:opacity-80 ${destructive ? "btn-danger-solid" : "btn-primary"}`}
         >
           {busy ? (busyLabel ?? confirmLabel) : confirmLabel}
         </button>
@@ -168,14 +168,14 @@ export function UnsavedChangesDialog({ open, onStay, onLeave, onSaveAndExit, sav
   };
   return (
     <Dialog open={open} onDismiss={onStay} dismissible={!saving} titleId={`${id}-title`} descriptionId={`${id}-desc`} initialFocus={stayRef}>
-      <h2 id={`${id}-title`} className="font-serif text-[24px] font-medium leading-[1.15] tracking-[-0.015em] text-navy">
+      <h2 id={`${id}-title`} className="font-serif text-[24px] font-medium leading-[1.15] tracking-[-0.02em] text-navy">
         You have unsaved changes
       </h2>
       <p id={`${id}-desc`} className="mt-3 text-[15px] leading-[1.55] text-ink">
         Your latest changes haven&apos;t been saved yet. If you leave without saving, only those changes are lost; what
         you saved before stays as it is.
       </p>
-      <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
+      <div className="mt-7 flex flex-col-reverse gap-2.5 sm:flex-row sm:flex-wrap sm:justify-end">
         <button ref={stayRef} type="button" onClick={idle(onStay)} aria-disabled={saving || undefined} className={secondary}>
           Stay
         </button>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { HeroPortraits } from "@/components/HeroPortraits";
 import { Arrow } from "@/components/SiteHeader";
+import { Parallax, RevealList } from "@/components/motion/Motion";
 import { Cloud, Eyebrow } from "@/components/Sky";
 import { categories, toneClasses } from "@/data/tutors";
 
@@ -14,25 +15,36 @@ export default function Home() {
   return (
     <>
       <section className="sky grain relative overflow-hidden pt-[88px]">
-        <Cloud className="-left-28 top-[230px] w-[360px] opacity-90 md:-left-16 md:w-[460px]" />
-        <Cloud className="-right-32 top-[260px] w-[380px] opacity-90 md:-right-20 md:w-[500px]" />
-        <div aria-hidden="true" className="absolute -left-24 bottom-0 h-[190px] w-[170px] rounded-t-full bg-[#cfe8f8] max-lg:hidden" />
-        <div aria-hidden="true" className="absolute -right-24 bottom-0 h-[190px] w-[170px] rounded-t-full bg-[#c6dbf2] max-lg:hidden" />
+        {/* Decorative depth (DESIGN.md §14): far clouds lag the scroll most, the near hills least; text never moves. */}
+        <Parallax speed={0.22}>
+          <Cloud className="-left-28 top-[230px] w-[360px] opacity-90 md:-left-16 md:w-[460px]" />
+        </Parallax>
+        <Parallax speed={0.14}>
+          <Cloud className="-right-32 top-[260px] w-[380px] opacity-90 md:-right-20 md:w-[500px]" />
+        </Parallax>
+        <Parallax speed={0.06} className="max-lg:hidden">
+          <div className="absolute -left-24 bottom-0 h-[190px] w-[170px] rounded-t-full bg-[#cfe8f8]" />
+          <div className="absolute -right-24 bottom-0 h-[190px] w-[170px] rounded-t-full bg-[#c6dbf2]" />
+        </Parallax>
 
         <div className="relative mx-auto w-full max-w-[1152px] px-6 pt-14 text-center md:pt-[76px]">
-          <div className="rise" style={{ "--d": "40ms" } as React.CSSProperties}>
+          {/* Hero entrance (CSS, runs without script): each line arrives 60-120ms after the one before it. */}
+          <div className="lift" style={{ "--d": "0ms" } as React.CSSProperties}>
             <Eyebrow>Coaching for learners across the Philippines</Eyebrow>
           </div>
-          <h1 className="rise mx-auto mt-6 font-serif text-[44px] leading-[1.02] tracking-[-0.025em] sm:text-[60px] lg:text-[78px]" style={{ "--d": "80ms" } as React.CSSProperties}>
-            <span className="block font-medium text-navy">
+          <h1 className="mx-auto mt-6 font-serif text-[44px] leading-[1.02] tracking-[-0.025em] sm:text-[60px] lg:text-[78px]">
+            <span className="lift block font-medium text-navy" style={{ "--d": "60ms" } as React.CSSProperties}>
               Learn without <em className="font-bold">limits,</em>
             </span>
-            <span className="block font-medium text-muted">with the right coach.</span>
+            {/* ink, not muted: muted measured 2.58-3.67:1 on the sky gradient (large text needs 3:1). */}
+            <span className="lift block font-medium text-ink" style={{ "--d": "140ms" } as React.CSSProperties}>
+              with the right coach.
+            </span>
           </h1>
-          <p className="rise mx-auto mt-6 max-w-[590px] text-[17px] leading-[1.6] text-ink" style={{ "--d": "300ms" } as React.CSSProperties}>
+          <p className="lift mx-auto mt-6 max-w-[590px] text-[17px] leading-[1.6] text-ink" style={{ "--d": "260ms" } as React.CSSProperties}>
             Discover coaches for academics, languages, coding, and more. Learn at your own pace, wherever you are in the Philippines.
           </p>
-          <div className="rise mt-8 flex justify-center" style={{ "--d": "360ms" } as React.CSSProperties}>
+          <div className="lift mt-8 flex justify-center" style={{ "--d": "320ms" } as React.CSSProperties}>
             <div className="pill-pair">
               <Link href="/coaches" className="btn btn-primary pr-9">
                 Find Your Coach
@@ -42,7 +54,7 @@ export default function Home() {
               </Link>
             </div>
           </div>
-          <ul className="rise mt-6 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[13px] text-ink" style={{ "--d": "420ms" } as React.CSSProperties}>
+          <ul className="lift mt-6 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[13px] text-ink" style={{ "--d": "380ms" } as React.CSSProperties}>
             {["Academics", "Languages", "Coding", "Test prep"].map((s, i) => (
               <li key={s} className="flex items-center gap-1.5">
                 {i > 0 && <span aria-hidden="true" className="mr-1.5 h-3 w-px bg-ink/40" />}
@@ -64,25 +76,25 @@ export default function Home() {
             Explore learning <em className="font-semibold">categories</em>
           </h2>
           <p className="mt-3 max-w-xl text-[17px] text-ink">Start with a subject, then compare coaches, rates and teaching styles.</p>
-          <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <RevealList className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {categories.map((c) => (
               <li key={c.id}>
-                <Link
-                  href={`/coaches?category=${c.id}`}
-                  className="group flex h-full flex-col rounded-[28px] bg-white p-6 ring-1 ring-navy/8 transition-transform duration-150 hover:-translate-y-0.5"
-                >
+                {/* The link holds still and its card lifts 2px, so the pointer never loses its target at the edge. */}
+                <Link href={`/coaches?category=${c.id}`} className="group block h-full rounded-[28px]">
+                  <span className="flex h-full flex-col rounded-[28px] bg-white p-6 ring-1 ring-navy/8 transition-[translate,box-shadow] duration-[120ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:-translate-y-0.5 group-hover:shadow-[0_10px_24px_-12px_rgb(27_37_80/0.25)] group-hover:duration-150 group-active:translate-y-0 motion-reduce:transition-[box-shadow] motion-reduce:group-hover:translate-y-0">
                   <span className={`flex size-12 items-center justify-center rounded-full ${toneClasses[c.tone].soft}`} aria-hidden="true">
                     <span className={`size-4 rounded-full ${toneClasses[c.tone].solid}`} />
                   </span>
                   <span className="mt-5 font-serif text-[24px] font-semibold text-navy">{c.label}</span>
                   <span className="mt-2 flex-1 text-[15px] leading-relaxed text-ink">{c.blurb}</span>
-                  <span className="mt-5 inline-flex items-center gap-1.5 text-[15px] font-medium text-navy">
+                  <span className="mt-5 inline-flex items-center gap-1.5 text-[15px] font-medium text-navy [&_.arrow]:transition-transform [&_.arrow]:duration-150 group-hover:[&_.arrow]:translate-x-[3px] motion-reduce:[&_.arrow]:transition-none motion-reduce:group-hover:[&_.arrow]:translate-x-0">
                     Browse coaches <Arrow />
+                  </span>
                   </span>
                 </Link>
               </li>
             ))}
-          </ul>
+          </RevealList>
         </div>
       </section>
 

@@ -11,7 +11,7 @@ import { SignOutButton } from "./SignOutButton";
 const inDialog = (node: EventTarget | null) => node instanceof Element && node.closest("dialog") !== null;
 
 const item =
-  "flex min-h-11 w-full items-center rounded-xl! px-3 text-left text-[15px] font-medium text-navy transition-colors hover:bg-navy/5";
+  "flex min-h-11 w-full items-center rounded-lg px-3 text-left text-[15px] font-medium text-navy transition-colors duration-150 hover:bg-navy/[0.05] motion-reduce:transition-none";
 
 /**
  * Initials avatar that discloses an account panel: the signed-in name and email (from the confirmed session),
@@ -82,7 +82,7 @@ export function AccountMenu() {
         aria-controls={panelId}
         aria-label="Account menu"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex size-10 items-center justify-center rounded-full! bg-navy font-serif text-[15px] font-semibold text-white ring-2 ring-transparent transition-shadow hover:ring-sky aria-expanded:ring-sky"
+        className="inline-flex size-10 items-center justify-center rounded-full bg-navy font-serif text-[15px] font-semibold text-white ring-2 ring-transparent ring-offset-2 ring-offset-white transition-shadow hover:ring-sky aria-expanded:ring-sky"
       >
         {initials(first, last) || "?"}
       </button>
@@ -90,9 +90,9 @@ export function AccountMenu() {
       <div
         id={panelId}
         hidden={!open}
-        className="absolute right-0 top-full z-40 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-2xl bg-white p-2 shadow-[0_12px_32px_rgb(27_37_80/0.14)] ring-1 ring-navy/10"
+        className="absolute right-0 top-full z-40 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-navy/10 bg-white p-1.5 shadow-[0_12px_32px_-8px_rgb(27_37_80/0.22),0_2px_6px_rgb(27_37_80/0.06)]"
       >
-        <div className="mb-1 border-b border-navy/8 px-3 pb-3 pt-2">
+        <div className="mb-1.5 border-b border-navy/8 px-3 pb-3 pt-2">
           <p className="text-[15px] font-semibold leading-snug text-navy wrap-anywhere">{name}</p>
           <p className="mt-0.5 text-[13px] leading-snug text-ink break-all">{user.email}</p>
         </div>
@@ -105,7 +105,7 @@ export function AccountMenu() {
         {/* Not available yet: focusable so it can be discovered, announced as unavailable, does nothing. */}
         <button type="button" aria-disabled="true" className={`${item} cursor-not-allowed justify-between gap-3 text-navy/70 hover:bg-transparent`}>
           Account Settings
-          <span className="rounded-full bg-canvas px-2 py-0.5 text-[12px] font-semibold text-ink ring-1 ring-navy/10">
+          <span className="tag tag-muted min-h-6 px-2 text-[12px] font-semibold">
             <span className="sr-only">(</span>Coming soon<span className="sr-only">)</span>
           </span>
         </button>

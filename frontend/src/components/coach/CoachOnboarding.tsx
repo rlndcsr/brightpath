@@ -109,7 +109,7 @@ const FAILED: Record<Action, string> = {
   discard: "Something went wrong, and your draft wasn't discarded. Please try again.",
 };
 
-const card = "rounded-[28px] bg-white ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)]";
+const card = "surface";
 
 /** `/coach/onboarding`: the gate admits `none` and `draft` only. Keyed by account, so nothing carries across accounts. */
 export function CoachOnboardingPage() {
@@ -554,7 +554,7 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
     <div className="w-full pb-16 pt-6 sm:pt-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink">Become a Coach</p>
+          <p className="text-[13px] font-semibold text-ink">Become a Coach</p>
           <p className="mt-1 text-[15px] text-ink">
             Step {step} of {STEPS.length} · <span className="font-semibold text-navy">{meta.title}</span>
           </p>
@@ -565,7 +565,7 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
             type="button"
             onClick={() => !working && setDiscardOpen(true)}
             aria-disabled={working || undefined}
-            className="rounded-full! px-3 py-2 text-[14px] font-semibold text-navy/75 hover:bg-navy/5 hover:text-navy aria-disabled:cursor-not-allowed"
+            className="btn btn-ghost aria-disabled:cursor-not-allowed"
           >
             Discard draft
           </button>
@@ -573,7 +573,7 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
             type="button"
             onClick={() => void saveAndExit()}
             aria-disabled={working || undefined}
-            className="btn btn-secondary ring-1 ring-navy/10 aria-disabled:cursor-progress aria-disabled:opacity-80"
+            className="btn btn-secondary aria-disabled:cursor-progress aria-disabled:opacity-80"
           >
             {busy === "save" ? "Saving…" : "Save and exit"}
           </button>
@@ -583,7 +583,7 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
       <Stepper step={step} canSelect={(i) => i !== step && (i < step || (i <= reached && !dirty))} onSelect={goTo} />
 
       <div className={`mt-6 grid items-start gap-6 ${review ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]"}`}>
-        <section aria-labelledby="step-heading" className={`${card} p-5 sm:p-8`}>
+        <section aria-labelledby="step-heading" className={`${card} p-5 sm:p-7`}>
           <h1
             id="step-heading"
             ref={headingRef}
@@ -630,7 +630,7 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
 
             <div role="status" className={summaryText || conflict || notice ? "mt-6 grid gap-3" : undefined}>
               {summaryText && (
-                <div className="rounded-2xl bg-sky-pale/70 px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-sky/60">
+                <div className="rounded-xl border border-sky/60 bg-sky-pale/60 px-4 py-3 text-[14px] leading-snug text-navy">
                   <p className="flex items-start gap-2.5 font-medium">
                     <Icon name="info" size={18} className="mt-px shrink-0" />
                     {summaryText}
@@ -643,14 +643,14 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
                 </div>
               )}
               {conflict && (
-                <div className="rounded-2xl bg-white px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-error/40">
+                <div className="rounded-xl border border-error/40 bg-white px-4 py-3 text-[14px] leading-snug text-navy">
                   <p className="font-semibold text-error">This draft was changed in another tab or device.</p>
                   <p className="mt-1">Your entries are still here. Loading the latest version replaces the changes you haven&apos;t saved.</p>
                   <button
                     type="button"
                     onClick={() => !working && void load("latest")}
                     aria-disabled={working || undefined}
-                    className="btn btn-secondary mt-3 ring-1 ring-navy/15 aria-disabled:cursor-progress"
+                    className="btn btn-secondary mt-3 aria-disabled:cursor-progress"
                   >
                     {busy === "load" ? "Loading…" : "Load latest version"}
                   </button>
@@ -658,8 +658,8 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
               )}
               {notice && (
                 <p
-                  className={`flex items-start gap-2.5 rounded-2xl px-4 py-3 text-[14px] font-medium leading-snug text-navy ring-1 ${
-                    notice.tone === "success" ? "bg-mint/15 ring-mint/50" : "bg-white ring-error/40"
+                  className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[14px] font-medium leading-snug text-navy ${
+                    notice.tone === "success" ? "border-mint/50 bg-mint/12" : "border-error/40 bg-white"
                   }`}
                 >
                   <Icon name={notice.tone === "success" ? "check" : "info"} size={18} className="mt-px shrink-0" />
@@ -675,7 +675,7 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
                   doesn&apos;t verify your identity or qualifications.
                 </p>
                 {!activationAvailable && (
-                  <p id="co-activate-note" className="flex items-start gap-2.5 rounded-2xl bg-canvas px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-navy/8">
+                  <p id="co-activate-note" className="flex items-start gap-2.5 rounded-xl border border-navy/10 bg-canvas px-4 py-3 text-[14px] leading-snug text-navy">
                     <Icon name="info" size={18} className="mt-px shrink-0" />
                     {ACTIVATION_UNAVAILABLE}
                   </p>
@@ -685,7 +685,7 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
 
             <div className="mt-8 flex flex-col-reverse gap-3 border-t border-navy/8 pt-6 sm:flex-row sm:items-center sm:justify-between">
               {step > 1 ? (
-                <button type="button" onClick={() => goTo(step - 1)} className="btn btn-secondary ring-1 ring-navy/10">
+                <button type="button" onClick={() => goTo(step - 1)} className="btn btn-secondary">
                   <Icon name="chevronLeft" size={18} />
                   Back
                 </button>
@@ -713,7 +713,7 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
         </section>
 
         <aside aria-label="Profile preview" className={review ? "lg:sticky lg:top-24" : "hidden lg:sticky lg:top-24 lg:block"}>
-          <p className="mb-3 flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink">
+          <p className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-ink">
             {review ? "Your Coach profile preview" : "Live preview"}
           </p>
           <CoachPreviewCard form={values} photoUrl={photoUrl} firstName={firstName} lastName={lastName} compact={!review} />
@@ -742,24 +742,21 @@ export function CoachOnboarding({ coach }: { coach: CoachStatus }) {
 // ---------------------------------------------------------------------------------------------------------------
 // Introduction
 
-const VALUES: { title: string; body: string; icon: IconName; tint: string }[] = [
+const VALUES: { title: string; body: string; icon: IconName }[] = [
   {
     title: "Share your knowledge and skills",
     body: "From school subjects to creative hobbies, turn what you know into guidance that helps someone else grow.",
     icon: "academics",
-    tint: "bg-sky-pale",
   },
   {
     title: "Connect with learners",
     body: "Reach people who want to learn the subjects and skills you can share, at their own pace.",
     icon: "messages",
-    tint: "bg-mint-soft/60",
   },
   {
     title: "Build your coaching presence",
     body: "Present your expertise, experience and qualifications in one clear, professional profile.",
     icon: "grow",
-    tint: "bg-peach-soft/60",
   },
 ];
 
@@ -788,8 +785,8 @@ function Intro({
       <div role="status" className={notice || error ? "mb-6" : undefined}>
         {(notice || error) && (
           <p
-            className={`flex items-start gap-2.5 rounded-2xl px-4 py-3 text-[14px] font-medium leading-snug text-navy ring-1 ${
-              error ? "bg-white ring-error/40" : "bg-sky-pale/70 ring-sky/60"
+            className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[14px] font-medium leading-snug text-navy ${
+              error ? "border-error/40 bg-white" : "border-sky/60 bg-sky-pale/60"
             }`}
           >
             <Icon name="info" size={18} className="mt-px shrink-0" />
@@ -798,10 +795,10 @@ function Intro({
         )}
       </div>
 
-      <section aria-labelledby="intro-heading" className="relative overflow-hidden rounded-[28px] bg-navy px-6 py-9 text-white sm:px-10 sm:py-12">
+      <section aria-labelledby="intro-heading" className="relative overflow-hidden rounded-2xl bg-navy px-6 py-9 text-white sm:px-10 sm:py-12">
         <IntroArt />
         <div className="relative max-w-[600px]">
-          <p className="inline-flex items-center gap-2 rounded-full bg-white/12 px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-white">
+          <p className="inline-flex items-center gap-2 rounded-full bg-white/12 px-3 py-1 text-[13px] font-semibold text-white">
             <Icon name="coach" size={16} />
             Become a Coach
           </p>
@@ -825,9 +822,9 @@ function Intro({
       </section>
 
       <ul className="mt-6 grid gap-4 md:grid-cols-3">
-        {VALUES.map(({ title, body, icon, tint }) => (
-          <li key={title} className={`${card} rounded-3xl p-6`}>
-            <span aria-hidden="true" className={`inline-flex size-11 items-center justify-center rounded-xl text-navy ${tint}`}>
+        {VALUES.map(({ title, body, icon }) => (
+          <li key={title} className={`${card} p-5 sm:p-6`}>
+            <span aria-hidden="true" className="inline-flex text-navy/70">
               <Icon name={icon} />
             </span>
             <h2 className="mt-4 text-[17px] font-semibold text-navy">{title}</h2>
@@ -836,14 +833,14 @@ function Intro({
         ))}
       </ul>
 
-      <section aria-labelledby="steps-heading" className={`${card} mt-6 p-6 sm:p-8`}>
+      <section aria-labelledby="steps-heading" className={`${card} mt-6 p-5 sm:p-7`}>
         <h2 id="steps-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
           What you&apos;ll set up
         </h2>
         <ol className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(({ title, intro }, i) => (
             <li key={title} className="flex gap-3.5 lg:block">
-              <span aria-hidden="true" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-pale text-[15px] font-semibold text-navy">
+              <span aria-hidden="true" className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-sky-pale text-[15px] font-semibold text-navy">
                 {i + 1}
               </span>
               <span className="block lg:mt-3">
@@ -892,7 +889,7 @@ function Stepper({ step, canSelect, onSelect }: { step: number; canSelect: (i: n
             <>
               <span
                 aria-hidden="true"
-                className={`inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold transition-colors ${
+                className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[14px] font-semibold transition-colors ${
                   current ? "bg-navy text-white" : before ? "bg-mint-soft text-navy" : "bg-white text-ink ring-1 ring-navy/20"
                 }`}
               >
@@ -905,9 +902,9 @@ function Stepper({ step, canSelect, onSelect }: { step: number; canSelect: (i: n
             </>
           );
           return (
-            <li key={title} className={`relative rounded-2xl border-t-[3px] pt-3 ${current ? "border-navy" : before ? "border-mint" : "border-navy/10"}`}>
+            <li key={title} className={`relative border-t-[3px] pt-3 ${current ? "border-navy" : before ? "border-mint" : "border-navy/10"}`}>
               {canSelect(i) ? (
-                <button type="button" onClick={() => onSelect(i)} className="flex w-full items-center gap-2.5 rounded-xl! py-1 pr-2 hover:bg-navy/5">
+                <button type="button" onClick={() => onSelect(i)} className="flex w-full items-center gap-2.5 rounded-lg py-1 pr-2 hover:bg-navy/5">
                   {content}
                 </button>
               ) : (
@@ -938,9 +935,9 @@ export function ProfileStep({
 }: StepProps & { firstName: string; lastName: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-7">
-      <div className="flex flex-col gap-4 rounded-2xl bg-canvas p-4 ring-1 ring-navy/8 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-navy/8 pb-6 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">From your account</p>
+          <p className="text-[13px] font-semibold text-ink">From your account</p>
           <p className="mt-1 text-[16px] font-semibold text-navy wrap-anywhere">
             {firstName} {lastName}
           </p>
@@ -948,7 +945,7 @@ export function ProfileStep({
         </div>
         <GuardedLink
           href="/dashboard/profile"
-          className="shrink-0 self-start rounded-full! px-3 py-2 text-[14px] font-semibold text-navy underline-offset-4 hover:underline sm:self-center"
+          className="btn btn-secondary btn-sm shrink-0 self-start sm:self-center"
         >
           Go to My Profile
         </GuardedLink>
@@ -1037,11 +1034,11 @@ export function ExpertiseStep({ values, errors, update, setFieldError }: StepPro
                 type="button"
                 aria-pressed={selected}
                 onClick={() => update({ learningAreas: selected ? values.learningAreas.filter((c) => c !== code) : [...values.learningAreas, code] })}
-                className={`relative flex items-start gap-3.5 rounded-2xl! p-4 text-left transition-[box-shadow,background-color] duration-150 ${
-                  selected ? "bg-sky-pale/45 ring-2 ring-navy" : "bg-white ring-1 ring-navy/12 hover:bg-canvas hover:ring-navy/30"
+                className={`relative flex items-start gap-3.5 rounded-xl border p-4 text-left transition-colors duration-150 ${
+                  selected ? "border-navy bg-sky-pale/50" : "border-navy/15 bg-white hover:border-navy/35 hover:bg-canvas"
                 }`}
               >
-                <span aria-hidden="true" className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${area?.tint ?? "bg-sky-pale text-navy"}`}>
+                <span aria-hidden="true" className="inline-flex shrink-0 pt-0.5 text-navy/70">
                   <Icon name={area?.icon ?? "academics"} size={20} />
                 </span>
                 <span className="min-w-0 pr-6">
@@ -1050,8 +1047,8 @@ export function ExpertiseStep({ values, errors, update, setFieldError }: StepPro
                 </span>
                 <span
                   aria-hidden="true"
-                  className={`absolute right-3 top-3 inline-flex size-6 items-center justify-center rounded-full transition-colors ${
-                    selected ? "bg-navy text-white" : "ring-1 ring-navy/20"
+                  className={`absolute right-3 top-3 inline-flex size-6 items-center justify-center rounded-md transition-colors ${
+                    selected ? "bg-navy text-white" : "border border-navy/25"
                   }`}
                 >
                   {selected && <Icon name="check" size={14} />}
@@ -1105,7 +1102,7 @@ export function ExpertiseStep({ values, errors, update, setFieldError }: StepPro
           </span>
         </h2>
         {values.skills.length === 0 ? (
-          <p className="mt-2 rounded-2xl border border-dashed border-navy/20 px-4 py-4 text-[14px] text-ink">
+          <p className="mt-2 rounded-xl border border-dashed border-navy/20 px-4 py-4 text-[14px] text-ink">
             Nothing added yet. Selected and added skills appear here.
           </p>
         ) : (
@@ -1120,7 +1117,7 @@ export function ExpertiseStep({ values, errors, update, setFieldError }: StepPro
                     removeSkill(s);
                     document.getElementById("co-skill-input")?.focus();
                   }}
-                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full! text-white/80 hover:bg-white/15 hover:text-white focus-visible:outline-sky!"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/15 hover:text-white focus-visible:outline-sky!"
                 >
                   <Icon name="close" size={16} />
                 </button>
@@ -1138,14 +1135,10 @@ export function ExpertiseStep({ values, errors, update, setFieldError }: StepPro
 
 export function ExperienceStep({ values, errors, update }: StepProps) {
   const setLink = (i: number, value: string) => update({ links: values.links.map((l, j) => (j === i ? value : l)) });
-  const inputClass = (bad: boolean) =>
-    `h-12 w-full rounded-full! border bg-white pl-11 pr-5 text-[15px] text-navy caret-navy outline-transparent! transition-[border-color,box-shadow] duration-150 placeholder:text-ink/80 ${
-      bad ? "border-error focus:shadow-[inset_0_0_0_1px_var(--color-error)]" : "border-navy/55 hover:border-navy/80 focus:border-navy focus:shadow-[inset_0_0_0_1px_var(--color-navy)]"
-    }`;
 
   return (
     <div className="grid gap-7">
-      <p className="flex items-start gap-2.5 rounded-2xl bg-canvas px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-navy/8">
+      <p className="flex items-start gap-2.5 rounded-xl border border-navy/10 bg-canvas px-4 py-3 text-[14px] leading-snug text-navy">
         <Icon name="info" size={18} className="mt-px shrink-0" />
         <span>
           Everything here is optional and self-reported: BrightPath doesn&apos;t verify it. Formal qualifications aren&apos;t
@@ -1222,7 +1215,7 @@ export function ExperienceStep({ values, errors, update }: StepProps) {
                       onChange={(e) => setLink(i, e.target.value)}
                       aria-invalid={error ? true : undefined}
                       aria-describedby={error ? `co-link-${i}-error` : undefined}
-                      className={inputClass(!!error)}
+                      className="field h-11 pl-10 pr-3.5"
                     />
                   </span>
                   {values.links.length > 1 && (
@@ -1230,7 +1223,7 @@ export function ExperienceStep({ values, errors, update }: StepProps) {
                       type="button"
                       aria-label={`Remove link ${i + 1}`}
                       onClick={() => update({ links: values.links.filter((_, j) => j !== i) })}
-                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full! text-ink hover:bg-navy/5 hover:text-navy"
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] text-ink hover:bg-navy/5 hover:text-navy"
                     >
                       <Icon name="close" size={18} />
                     </button>
@@ -1256,7 +1249,7 @@ export function ExperienceStep({ values, errors, update }: StepProps) {
           <button
             type="button"
             onClick={() => update({ links: [...values.links, ""] })}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-full! px-2 py-1.5 text-[14px] font-semibold text-navy hover:bg-navy/5"
+            className="btn btn-ghost mt-2 -ml-3.5"
           >
             <Icon name="plus" size={18} />
             Add another link
@@ -1273,7 +1266,7 @@ export function ExperienceStep({ values, errors, update }: StepProps) {
 function ReviewStep({ values, hasPhoto, onEdit }: { values: DraftForm; hasPhoto: boolean; onEdit: (step: number) => void }) {
   const links = values.links.map((l) => l.trim()).filter(Boolean);
   return (
-    <div className="grid gap-5">
+    <div className="grid divide-y divide-navy/8">
       <Summary title="Professional profile" onEdit={() => onEdit(1)}>
         <Row term="Photo" value={hasPhoto ? "Added" : ""} />
         <Row term="Headline" value={values.headline} />
@@ -1313,7 +1306,7 @@ function EmailStatus() {
   const requirementUnmet = !verified && coach?.activation?.available !== true;
 
   return (
-    <section aria-labelledby="co-email-heading" className="rounded-2xl p-5 ring-1 ring-navy/10">
+    <section aria-labelledby="co-email-heading" className="py-6 last:pb-0">
       <h2 id="co-email-heading" className="text-[16px] font-semibold text-navy">
         Account
       </h2>
@@ -1333,13 +1326,13 @@ function EmailStatus() {
 
 function Summary({ title, onEdit, children }: { title: string; onEdit: () => void; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl p-5 ring-1 ring-navy/10">
+    <section className="py-6 first:pt-0">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[16px] font-semibold text-navy">{title}</h2>
         <button
           type="button"
           onClick={onEdit}
-          className="inline-flex items-center gap-1.5 rounded-full! px-3 py-1.5 text-[14px] font-semibold text-navy hover:bg-navy/5"
+          className="btn btn-ghost btn-sm"
         >
           <Icon name="edit" size={16} />
           Edit<span className="sr-only"> {title.toLowerCase()}</span>

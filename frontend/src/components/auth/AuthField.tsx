@@ -9,13 +9,8 @@ import type { Notice } from "./useAuthForm";
 // happened (before hydration, or with JavaScript off), no value would be included (FR-039).
 // Browsers and password managers identify fields through `autoComplete`, `type` and `id`.
 //
-// `rounded-full!` is important-flagged because the global `:focus-visible` rule in globals.css
-// is unlayered and would otherwise reset the radius to 4px on keyboard focus.
-//
-// Text inputs replace that global outline (which drew a second ring outside the border) with a
-// single 2px border: the 1px border turns navy and a 1px inset shadow thickens it, so nothing
-// shifts. `outline-transparent!` rather than `outline-none`: in forced-colours (high contrast)
-// mode, shadows are dropped and the transparent outline is shown in the system colour instead.
+// Text inputs use the shared `.field` class (globals.css): a 1px border thickened to 2px on focus by an inset
+// shadow, so nothing shifts; its transparent outline stays visible in forced-colours (high contrast) mode.
 
 type AuthFieldProps = {
   label: string;
@@ -85,13 +80,7 @@ export function AuthField({
           aria-describedby={describedBy}
           spellCheck={type === "email" || type === "tel" || isPassword ? false : undefined}
           autoCapitalize={type === "email" || type === "tel" || isPassword ? "none" : "words"}
-          className={`h-12 w-full rounded-full! border bg-white pl-5 text-[15px] text-navy caret-navy outline-transparent! transition-[border-color,box-shadow] duration-150 placeholder:text-ink/80 ${
-            isPassword ? "pr-14" : "pr-5"
-          } ${
-            error
-              ? "border-error focus:shadow-[inset_0_0_0_1px_var(--color-error)]"
-              : "border-navy/55 hover:border-navy/80 focus:border-navy focus:shadow-[inset_0_0_0_1px_var(--color-navy)]"
-          }`}
+          className={`field h-11 pl-3.5 ${isPassword ? "pr-12" : "pr-3.5"}`}
         />
         {isPassword && (
           <button
@@ -99,7 +88,7 @@ export function AuthField({
             onClick={() => setVisible((v) => !v)}
             aria-label={`${visible ? "Hide" : "Show"} ${toggleName}`}
             aria-controls={id}
-            className="absolute right-1.5 top-1/2 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full! text-ink transition-colors hover:bg-sky-pale hover:text-navy"
+            className="absolute right-1.5 top-1/2 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-md text-ink transition-colors hover:bg-sky-pale hover:text-navy"
           >
             <EyeIcon off={visible} />
           </button>
@@ -190,7 +179,7 @@ export function NoticeRegion({ notice, source }: { notice: Notice | null; source
   return (
     <div role="status" className={message ? "mt-4" : undefined}>
       {message && (
-        <p className="flex items-start gap-2.5 rounded-2xl bg-sky-pale/70 px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-sky/60">
+        <p className="flex items-start gap-2.5 rounded-xl border border-sky/60 bg-sky-pale/60 px-4 py-3 text-[14px] leading-snug text-navy">
           <svg className="mt-0.5 shrink-0" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
             <path d="M12 11v5.5M12 7.5v.01" />

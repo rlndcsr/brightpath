@@ -31,7 +31,7 @@ export function CoachPreviewCard({
   return (
     <article
       aria-label="Coach profile preview"
-      className="overflow-hidden rounded-[28px] bg-white ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)]"
+      className="surface overflow-hidden"
     >
       <div className="relative h-24 overflow-hidden bg-navy">
         <svg aria-hidden="true" viewBox="0 0 400 96" preserveAspectRatio="xMaxYMid slice" className="absolute inset-0 h-full w-full">
@@ -40,12 +40,12 @@ export function CoachPreviewCard({
           <circle cx="330" cy="48" r="18" fill="var(--color-sun)" fillOpacity="0.9" />
           <path d="M0 80 C 90 76, 170 40, 290 48" fill="none" stroke="var(--color-mint-soft)" strokeOpacity="0.6" strokeWidth="3" strokeLinecap="round" strokeDasharray="2 10" />
         </svg>
-        <span className="absolute left-4 top-3 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white">
+        <span className="absolute left-4 top-3 rounded-full bg-white/15 px-2.5 py-1 text-[12px] font-semibold text-white">
           Profile preview
         </span>
       </div>
 
-      <div className="px-6 pb-6">
+      <div className="px-5 pb-5 sm:px-6 sm:pb-6">
         <div className="-mt-10 flex items-end gap-4">
           <span className="relative inline-flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-pale text-[24px] font-semibold text-navy ring-4 ring-white">
             {photoUrl ? (
@@ -76,7 +76,7 @@ export function CoachPreviewCard({
         {form.learningAreas.length > 0 && (
           <ul aria-label="Learning areas" className="mt-4 flex flex-wrap gap-1.5">
             {form.learningAreas.map((c) => (
-              <li key={c} className="rounded-full bg-sky-pale px-3 py-1 text-[13px] font-semibold text-navy">
+              <li key={c} className="tag">
                 {learningAreaLabel(c)}
               </li>
             ))}
@@ -84,7 +84,7 @@ export function CoachPreviewCard({
         )}
 
         <div className="mt-5 border-t border-navy/8 pt-4">
-          <h4 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">About</h4>
+          <h4 className="text-[13px] font-semibold text-ink">About</h4>
           <p className={`mt-1.5 whitespace-pre-line text-[14px] leading-[1.6] wrap-anywhere ${form.introduction.trim() ? "text-navy" : "italic text-ink"} ${compact ? "line-clamp-4" : ""}`}>
             {form.introduction.trim() || "Your introduction will appear here."}
           </p>
@@ -92,10 +92,10 @@ export function CoachPreviewCard({
 
         {skills.length > 0 && (
           <div className="mt-4">
-            <h4 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">Subjects and skills</h4>
+            <h4 className="text-[13px] font-semibold text-ink">Subjects and skills</h4>
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {skills.map((s) => (
-                <li key={s} className="rounded-full px-3 py-1 text-[13px] font-medium text-navy ring-1 ring-navy/15 wrap-anywhere">
+                <li key={s} className="tag tag-muted wrap-anywhere">
                   {s}
                 </li>
               ))}
@@ -114,7 +114,7 @@ export function CoachPreviewCard({
 
         {!compact && links.length > 0 && (
           <div className="mt-4">
-            <h4 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">Links (self-reported)</h4>
+            <h4 className="text-[13px] font-semibold text-ink">Links (self-reported)</h4>
             <ul aria-label="Professional links" className="mt-2 grid gap-1.5">
               {links.map((l, i) => (
                 <li key={i} className="flex items-center gap-2 text-[14px] font-medium text-navy wrap-anywhere">
@@ -133,7 +133,7 @@ export function CoachPreviewCard({
 function PreviewRow({ term, value }: { term: string; value: string }) {
   return (
     <div>
-      <dt className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">{term}</dt>
+      <dt className="text-[13px] font-semibold text-ink">{term}</dt>
       <dd className="mt-0.5 whitespace-pre-line text-navy wrap-anywhere">{value.trim()}</dd>
     </div>
   );

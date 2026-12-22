@@ -27,7 +27,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </Link>
           <Link
             href="/"
-            className="group inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full! px-2 text-[15px] sm:px-3 font-medium text-navy/85 transition-colors hover:bg-white/70 hover:text-navy"
+            className="group inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[15px] sm:px-3 font-medium text-navy/85 transition-colors hover:bg-white/70 hover:text-navy"
           >
             <svg className="transition-transform duration-150 group-hover:-translate-x-0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M19 12H5M11 6l-6 6 6 6" />

@@ -17,7 +17,8 @@ import { LifecyclePanel } from "./LifecyclePanel";
  * - `deactivated`: read-only, with Reactivate only when `capabilities.reactivate`.
  */
 
-const card = "rounded-[28px] bg-white ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)]";
+/** Dot colour per state; the word beside it always carries the meaning. */
+const STATUS_DOT: Record<string, string> = { active: "bg-mint", paused: "bg-sun", deactivated: "bg-navy/35", suspended: "bg-error" };
 
 const STATUS_LABEL: Record<string, string> = {
   active: "Active",
@@ -45,13 +46,10 @@ export function StatusPanel({ coach, embedded = false }: { coach: CoachStatus; e
 
   return (
     <div className={embedded ? "" : "rise w-full max-w-[720px] pb-16 pt-6 sm:pt-8"}>
-      <section aria-labelledby="coach-status-heading" className={`${card} p-6 sm:p-8`}>
-        <span aria-hidden="true" className="inline-flex size-11 items-center justify-center rounded-xl bg-sky-pale text-navy">
-          <Icon name="coach" />
-        </span>
+      <section aria-labelledby="coach-status-heading" className="surface p-6 sm:p-7">
         <Heading
           id="coach-status-heading"
-          className={`mt-4 font-serif font-medium leading-[1.12] tracking-[-0.02em] text-navy ${embedded ? "text-[24px]" : "text-[28px] sm:text-[32px]"}`}
+          className={`font-serif font-medium leading-[1.12] tracking-[-0.02em] text-navy ${embedded ? "text-[22px]" : "text-[28px] sm:text-[32px]"}`}
         >
           Your Coach status
         </Heading>
@@ -66,9 +64,12 @@ export function StatusPanel({ coach, embedded = false }: { coach: CoachStatus; e
           </>
         ) : (
           <>
-            <dl className="mt-5 grid gap-1 border-t border-navy/8 pt-4">
-              <dt className="text-[14px] font-semibold text-ink">Status</dt>
-              <dd className="text-[17px] font-semibold text-navy">{label}</dd>
+            <dl className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-canvas px-4 py-3">
+              <dt className="text-[14px] font-medium text-ink">Status</dt>
+              <dd className="inline-flex items-center gap-2 text-[16px] font-semibold text-navy">
+                <span aria-hidden="true" className={`size-2 rounded-full ${STATUS_DOT[coach.state] ?? "bg-navy/35"}`} />
+                {label}
+              </dd>
             </dl>
             {coach.state === "active" && (
               <p className="mt-3 text-[15px] leading-[1.6] text-ink">
@@ -105,7 +106,7 @@ export function StatusPanel({ coach, embedded = false }: { coach: CoachStatus; e
 
         {!embedded && (
           <div className="mt-7 border-t border-navy/8 pt-6">
-            <GuardedLink href="/home" className="btn btn-secondary gap-2 ring-1 ring-navy/10">
+            <GuardedLink href="/home" className="btn btn-secondary gap-2">
               Go to Home
               <Icon name="arrowRight" size={18} className="arrow" />
             </GuardedLink>

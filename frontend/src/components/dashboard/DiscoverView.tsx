@@ -11,32 +11,32 @@ const CATEGORIES = ["Academics", "Technology", "Languages", "Creative Skills", "
 export function DiscoverView() {
   return (
     <div className="rise w-full pb-16 pt-6 sm:pt-8">
-      <h1 className="font-serif text-[36px] font-medium leading-[1.06] tracking-[-0.025em] text-navy sm:text-[44px]">
+      <h1 className="font-serif text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-navy sm:text-[40px]">
         Discover Coaches
       </h1>
       <p className="mt-2 text-[16px] leading-[1.55] text-ink">Find the right Coach for your learning goals.</p>
 
-      <div role="search" aria-label="Coach search (coming soon)" className="mt-7 flex flex-col gap-3 sm:flex-row">
+      <div role="search" aria-label="Coach search (coming soon)" className="mt-7 flex flex-col gap-2.5 sm:flex-row">
         <div className="relative min-w-0 flex-1">
           <label htmlFor="coach-search" className="sr-only">
             Search Coaches (coming soon)
           </label>
-          <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-navy/40" />
+          <Icon name="search" size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-navy/40" />
           <input
             id="coach-search"
             type="search"
             disabled
             placeholder="Search by subject or skill"
-            className="h-12 w-full cursor-not-allowed rounded-full border border-navy/10 bg-white pl-11 pr-28 text-[15px] text-navy placeholder:text-ink/75"
+            className="h-12 w-full cursor-not-allowed rounded-[10px] border border-navy/12 bg-white pl-10 pr-28 text-[15px] text-navy shadow-[0_1px_2px_rgb(27_37_80/0.04)] placeholder:text-ink/75"
           />
-          <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full bg-canvas px-2.5 py-1 text-[12px] font-semibold text-ink ring-1 ring-navy/10">
+          <span className="tag tag-muted pointer-events-none absolute right-2.5 top-1/2 min-h-6 -translate-y-1/2 px-2 text-[12px] font-semibold">
             Coming soon
           </span>
         </div>
         <button
           type="button"
           disabled
-          className="inline-flex h-12 shrink-0 cursor-not-allowed items-center justify-center gap-2 rounded-full! border border-navy/10 bg-white px-5 text-[15px] font-semibold text-navy/55"
+          className="btn btn-secondary h-12 shrink-0 gap-2 px-4"
         >
           <Icon name="filter" size={18} />
           Filters
@@ -51,7 +51,7 @@ export function DiscoverView() {
             <li key={c}>
               <button
                 type="button"
-                className="inline-flex h-9 cursor-not-allowed items-center rounded-full! bg-white px-3.5 text-[14px] font-medium text-navy/55 ring-1 ring-navy/10"
+                className="inline-flex h-9 cursor-not-allowed items-center rounded-full border border-navy/12 bg-white px-3.5 text-[14px] font-medium text-navy/60"
               >
                 {c}
               </button>
@@ -62,12 +62,10 @@ export function DiscoverView() {
 
       <section
         aria-labelledby="discover-empty-heading"
-        className="mt-8 flex flex-col items-center rounded-[28px] bg-white px-6 py-14 text-center ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)] sm:py-20"
+        className="mt-8 flex flex-col items-center rounded-2xl border border-dashed border-navy/20 bg-white/60 px-6 py-14 text-center sm:py-20"
       >
-        <span aria-hidden="true" className="inline-flex size-16 items-center justify-center rounded-2xl bg-sky-pale text-navy">
-          <Icon name="discover" size={30} />
-        </span>
-        <h2 id="discover-empty-heading" className="mt-5 text-balance font-serif text-[26px] font-medium tracking-[-0.015em] text-navy">
+        <EmptyArt />
+        <h2 id="discover-empty-heading" className="mt-6 text-balance font-serif text-[24px] font-medium tracking-[-0.02em] text-navy">
           Coach discovery is coming soon.
         </h2>
         <p className="mt-2 max-w-[520px] text-pretty text-[15px] leading-[1.6] text-ink">
@@ -76,5 +74,16 @@ export function DiscoverView() {
         </p>
       </section>
     </div>
+  );
+}
+
+/** Decorative: the BrightPath path leading to the gold sun, echoing the Home band. Hidden from assistive technology. */
+function EmptyArt() {
+  return (
+    <svg aria-hidden="true" width="132" height="64" viewBox="0 0 132 64" fill="none">
+      <path d="M6 54 C 40 52, 62 30, 92 30" stroke="var(--color-navy)" strokeOpacity="0.35" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="1 8" />
+      <circle cx="108" cy="28" r="18" fill="var(--color-sun)" />
+      <circle cx="108" cy="28" r="26" stroke="var(--color-sun)" strokeOpacity="0.45" strokeWidth="1.5" />
+    </svg>
   );
 }

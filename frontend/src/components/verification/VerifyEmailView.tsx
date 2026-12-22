@@ -46,10 +46,10 @@ type View =
   | "rate_limited"
   | "error";
 
-const card = "rounded-[28px] bg-white p-6 ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)] sm:p-8";
+const card = "surface p-5 sm:p-7";
 const headingClass =
   "text-balance font-serif text-[28px] font-medium leading-[1.12] tracking-[-0.02em] text-navy outline-none wrap-anywhere sm:text-[32px]";
-const secondary = "btn btn-secondary w-full ring-1 ring-navy/15 sm:w-auto";
+const secondary = "btn btn-secondary w-full sm:w-auto";
 const primary = "btn btn-primary w-full sm:w-auto";
 
 export function VerifyEmailView() {
@@ -242,10 +242,10 @@ export function VerifyEmailView() {
             Loading…
           </span>
           <div aria-hidden="true" className="animate-pulse motion-reduce:animate-none">
-            <div className="h-8 w-2/3 rounded-full bg-navy/8" />
-            <div className="mt-5 h-4 w-full rounded-full bg-navy/6" />
-            <div className="mt-3 h-4 w-3/4 rounded-full bg-navy/6" />
-            <div className="mt-7 h-11 w-48 rounded-full bg-navy/8" />
+            <div className="h-8 w-2/3 rounded-md bg-navy/8" />
+            <div className="mt-5 h-4 w-full rounded-md bg-navy/6" />
+            <div className="mt-3 h-4 w-3/4 rounded-md bg-navy/6" />
+            <div className="mt-7 h-11 w-48 rounded-[10px] bg-navy/8" />
           </div>
         </div>
       );

@@ -39,8 +39,6 @@ function redirectFor(page: CoachPage, state: CoachState): string | null {
   return ENTRY[state] ?? null;
 }
 
-const card = "rounded-[28px] bg-white ring-1 ring-navy/8 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)]";
-
 export function CoachGate({ page, children }: { page: CoachPage; children: (coach: CoachStatus) => React.ReactNode }) {
   const { phase, coach, retry } = useCoachStatus();
   const { forceNavigate } = useNavigation();
@@ -53,7 +51,7 @@ export function CoachGate({ page, children }: { page: CoachPage; children: (coac
   if (phase === "error") {
     return (
       <div className="mx-auto w-full max-w-[560px] px-5 py-16 text-center">
-        <div className={`${card} p-8`}>
+        <div className="surface p-8">
           <p role="alert" className="text-[16px] leading-[1.55] text-navy">
             We couldn&apos;t check your Coach status right now.
           </p>
@@ -76,12 +74,12 @@ export function CoachSkeleton() {
     <div aria-busy="true" aria-live="polite" className="w-full pb-16 pt-6 sm:pt-8">
       <span className="sr-only">Loading your Coach workspace…</span>
       <div aria-hidden="true" className="animate-pulse motion-reduce:animate-none">
-        <div className="h-10 w-2/3 max-w-[480px] rounded-full bg-navy/8" />
-        <div className="mt-4 h-5 w-1/2 max-w-[360px] rounded-full bg-navy/6" />
-        <div className="mt-10 rounded-[28px] bg-white p-8 ring-1 ring-navy/8">
+        <div className="h-10 w-2/3 max-w-[480px] rounded-lg bg-navy/8" />
+        <div className="mt-4 h-5 w-1/2 max-w-[360px] rounded-md bg-navy/6" />
+        <div className="surface mt-10 p-8">
           <div className="grid gap-5">
             {[0, 1, 2, 3].map((row) => (
-              <div key={row} className="h-5 w-full rounded-full bg-navy/6" />
+              <div key={row} className="h-5 w-full rounded-md bg-navy/6" />
             ))}
           </div>
         </div>

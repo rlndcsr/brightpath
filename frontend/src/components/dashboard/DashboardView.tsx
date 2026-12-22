@@ -19,7 +19,7 @@ export function DashboardView() {
     // Side padding and max width come from the workspace shell; this page keeps a comfortable reading width.
     <div className="rise w-full max-w-[720px] pb-16 pt-6 sm:pt-8">
       {/* wrap-anywhere: names allow 100 characters, so a long single word must wrap instead of widening the page. */}
-      <h1 className="text-balance font-serif text-[40px] font-medium leading-[1.04] tracking-[-0.025em] text-navy wrap-anywhere sm:text-[48px]">
+      <h1 className="text-balance font-serif text-[34px] font-medium leading-[1.06] tracking-[-0.025em] text-navy wrap-anywhere sm:text-[40px]">
         Welcome, <em className="font-semibold">{firstName}</em>
       </h1>
       <p className="mt-3 max-w-[520px] text-pretty text-[16px] leading-[1.55] text-ink">
@@ -28,9 +28,9 @@ export function DashboardView() {
 
       <section
         aria-labelledby="account-heading"
-        className="mt-8 rounded-[28px] bg-white p-6 shadow-[0_1px_2px_rgb(27_37_80/0.05),0_14px_40px_rgb(27_37_80/0.07)] ring-1 ring-navy/8 sm:p-8"
+        className="surface mt-8 p-6 sm:p-7"
       >
-        <h2 id="account-heading" className="font-serif text-[24px] font-medium tracking-[-0.015em] text-navy">
+        <h2 id="account-heading" className="font-serif text-[22px] font-medium tracking-[-0.02em] text-navy">
           Your account
         </h2>
         <dl className="mt-5 divide-y divide-navy/8">
@@ -43,7 +43,7 @@ export function DashboardView() {
           <Row term="Account status">
             {user.status === "active" ? (
               <span className="inline-flex items-center gap-2">
-                <span aria-hidden="true" className="size-2 rounded-full bg-mint" />
+                <span aria-hidden="true" className="size-2 rounded-full bg-success" />
                 Active
               </span>
             ) : (
@@ -54,7 +54,7 @@ export function DashboardView() {
             <span role="status">
               {user.email_verified_at ? (
                 <span className="inline-flex items-center gap-2">
-                  <span aria-hidden="true" className="size-2 rounded-full bg-mint" />
+                  <span aria-hidden="true" className="size-2 rounded-full bg-success" />
                   Verified
                 </span>
               ) : (
@@ -66,7 +66,7 @@ export function DashboardView() {
         </dl>
       </section>
 
-      <p className="mt-6 flex items-start gap-2.5 rounded-2xl bg-sky-pale/70 px-4 py-3 text-[14px] leading-snug text-navy ring-1 ring-sky/60">
+      <p className="mt-6 flex items-start gap-2.5 rounded-xl border border-sky/60 bg-sky-pale/60 px-4 py-3 text-[14px] leading-snug text-navy">
         <svg className="mt-0.5 shrink-0" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="9" />
           <path d="M12 11v5.5M12 7.5v.01" />
@@ -87,7 +87,7 @@ export function DashboardView() {
 function Row({ term, children }: { term: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-1 py-4 first:pt-0 last:pb-0 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-6">
-      <dt className="text-[14px] font-semibold text-ink">{term}</dt>
+      <dt className="text-[14px] font-medium text-ink">{term}</dt>
       <dd className="text-[16px] font-medium text-navy">{children}</dd>
     </div>
   );

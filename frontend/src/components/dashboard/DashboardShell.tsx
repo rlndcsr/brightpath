@@ -57,7 +57,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       </a>
       <header className="sticky top-0 z-30 h-16 border-b border-navy/8 bg-white">
         <div className="flex h-full items-center gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
-          <GuardedLink href="/" aria-label="BrightPath home" className="shrink-0 rounded-lg">
+          <GuardedLink href="/" aria-label="BrightPath home" className="shrink-0 rounded-md">
             <Logo />
           </GuardedLink>
           <div className="flex min-w-0 flex-1 justify-center">{signedIn && <SearchPlaceholder />}</div>
@@ -136,7 +136,7 @@ function WorkspaceSwitcher({ mode, className = "" }: { mode: Mode; className?: s
     { key: "coach", label: "Coach", href: "/coach/dashboard" },
   ];
   return (
-    <nav aria-label="Switch workspace" className={`items-center rounded-full bg-canvas p-1 ring-1 ring-navy/10 ${className}`}>
+    <nav aria-label="Switch workspace" className={`items-center gap-0.5 rounded-full bg-navy/[0.05] p-[3px] ${className}`}>
       {options.map(({ key, label, href }) => {
         const active = key === mode;
         return (
@@ -144,8 +144,8 @@ function WorkspaceSwitcher({ mode, className = "" }: { mode: Mode; className?: s
             key={key}
             href={href}
             aria-current={active ? "true" : undefined}
-            className={`inline-flex h-8 items-center rounded-full! px-3.5 text-[13px] font-semibold transition-colors duration-150 ${
-              active ? "bg-navy text-white shadow-[0_1px_2px_rgb(27_37_80/0.2)]" : "text-navy/70 hover:bg-white hover:text-navy"
+            className={`inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 motion-reduce:transition-none ${
+              active ? "bg-navy text-white shadow-[0_1px_2px_rgb(27_37_80/0.2)]" : "text-navy/75 hover:bg-white hover:text-navy"
             }`}
           >
             {label}
@@ -165,7 +165,7 @@ function Tip({ children, side }: { children: React.ReactNode; side: "right" | "b
   return (
     <span
       aria-hidden="true"
-      className={`pointer-events-none absolute z-40 whitespace-nowrap rounded-lg bg-navy px-2.5 py-1.5 text-[13px] font-medium text-white opacity-0 shadow-[0_6px_16px_rgb(27_37_80/0.18)] transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 ${place}`}
+      className={`pointer-events-none absolute z-40 whitespace-nowrap rounded-md bg-navy px-2 py-1 text-[13px] font-medium text-white opacity-0 shadow-[0_4px_12px_rgb(27_37_80/0.18)] transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 ${place}`}
     >
       {children}
     </span>
@@ -179,7 +179,7 @@ function PlaceholderIconButton({ icon, label, tipSide }: { icon: IconName; label
       <button
         type="button"
         aria-disabled="true"
-        className="inline-flex size-10 cursor-not-allowed items-center justify-center rounded-xl! text-navy/45 sm:size-11"
+        className="inline-flex size-10 cursor-not-allowed items-center justify-center rounded-lg text-navy/45 sm:size-11"
       >
         <Icon name={icon} />
         <span className="sr-only">{label} (coming soon)</span>
@@ -195,15 +195,15 @@ function SearchPlaceholder() {
       <label htmlFor="workspace-search" className="sr-only">
         Search BrightPath (coming soon)
       </label>
-      <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-navy/40" />
+      <Icon name="search" size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-navy/40" />
       <input
         id="workspace-search"
         type="search"
         disabled
         placeholder="Search BrightPath"
-        className="h-10 w-full cursor-not-allowed rounded-full border border-navy/10 bg-canvas pl-11 pr-24 text-[14px] text-navy placeholder:text-ink/75"
+        className="h-10 w-full cursor-not-allowed rounded-[10px] border border-navy/10 bg-canvas pl-10 pr-28 text-[14px] text-navy placeholder:text-ink/75"
       />
-      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-ink ring-1 ring-navy/10">
+      <span className="tag tag-muted pointer-events-none absolute right-2 top-1/2 min-h-6 -translate-y-1/2 bg-white px-2 text-[12px] font-semibold">
         Coming soon
       </span>
     </div>
@@ -212,7 +212,7 @@ function SearchPlaceholder() {
 
 // Sidebar rows share one geometry in both modes (48px-wide hit area at 72px, 13px icon inset), so icons stay put
 // while the width animates; labels clip inside their row instead of spilling over the content.
-const row = "flex h-11 w-full items-center gap-3 overflow-hidden whitespace-nowrap rounded-xl! px-[13px] text-[15px]";
+const row = "flex h-10 w-full items-center gap-3 overflow-hidden whitespace-nowrap rounded-lg px-[13px] text-[15px]";
 
 /** Sidebar (md and up): expanded with labels, or collapsed to icons with tooltips. */
 function Sidebar({ nav, expanded, onToggle }: { nav: Nav; expanded: boolean; onToggle: () => void }) {
@@ -225,20 +225,19 @@ function Sidebar({ nav, expanded, onToggle }: { nav: Nav; expanded: boolean; onT
         expanded ? "w-[232px]" : "w-[72px]"
       }`}
     >
-      <ul hidden={nav.primary.length === 0} className="flex flex-col gap-1">
+      <ul hidden={nav.primary.length === 0} className="flex flex-col gap-0.5">
         {nav.primary.map(({ href, label, icon }) => {
           const current = pathname === href;
           return (
             <li key={href} className="group relative">
-              {current && <span aria-hidden="true" className="absolute -left-3 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-navy" />}
               <GuardedLink
                 href={href}
                 aria-current={current ? "page" : undefined}
-                className={`${row} transition-colors ${
-                  current ? "bg-sky-pale font-semibold text-navy" : "font-medium text-navy/75 hover:bg-navy/5 hover:text-navy"
+                className={`${row} transition-colors duration-150 motion-reduce:transition-none ${
+                  current ? "bg-sky-pale/80 font-semibold text-navy" : "font-medium text-navy/75 hover:bg-navy/[0.045] hover:text-navy"
                 }`}
               >
-                <Icon name={icon} className="shrink-0" />
+                <Icon name={icon} className={`shrink-0 ${current ? "text-navy" : "text-navy/60"}`} />
                 <span className={expanded ? "truncate" : "sr-only"}>{label}</span>
               </GuardedLink>
               {!expanded && <Tip side="right">{label}</Tip>}
@@ -247,17 +246,17 @@ function Sidebar({ nav, expanded, onToggle }: { nav: Nav; expanded: boolean; onT
         })}
       </ul>
 
-      {nav.primary.length > 0 && <span aria-hidden="true" className="mx-2 my-3 h-px bg-navy/10" />}
+      {nav.primary.length > 0 && <span aria-hidden="true" className="mx-2 my-4 h-px bg-navy/8" />}
       {expanded && (
-        <p aria-hidden="true" className="px-[13px] pb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink">
+        <p aria-hidden="true" className="px-[13px] pb-1.5 text-[13px] font-semibold text-ink">
           Coming soon
         </p>
       )}
-      <ul aria-label="Coming soon" className="flex flex-col gap-1">
+      <ul aria-label="Coming soon" className="flex flex-col gap-0.5">
         {nav.upcoming.map(({ label, icon }) => (
           <li key={label} className="group relative">
             <button type="button" aria-disabled="true" className={`${row} cursor-not-allowed font-medium text-navy/70`}>
-              <Icon name={icon} className="shrink-0" />
+              <Icon name={icon} className="shrink-0 text-navy/45" />
               <span className={expanded ? "truncate" : "sr-only"}>
                 {label}
                 <span className="sr-only"> (coming soon)</span>
@@ -274,7 +273,7 @@ function Sidebar({ nav, expanded, onToggle }: { nav: Nav; expanded: boolean; onT
           aria-expanded={expanded}
           aria-controls={SIDEBAR_ID}
           onClick={onToggle}
-          className={`${row} font-medium text-navy/70 transition-colors hover:bg-navy/5 hover:text-navy`}
+          className={`${row} font-medium text-navy/70 transition-colors hover:bg-navy/[0.045] hover:text-navy`}
         >
           <Icon
             name="chevronLeft"
@@ -306,8 +305,8 @@ function MobileNav({ nav, switcher }: { nav: Nav; switcher: React.ReactNode }) {
                 <GuardedLink
                   href={href}
                   aria-current={current ? "page" : undefined}
-                  className={`inline-flex h-10 items-center gap-2 rounded-full! px-3.5 text-[15px] font-semibold transition-colors ${
-                    current ? "bg-sky-pale text-navy" : "text-navy/75 hover:bg-navy/5 hover:text-navy"
+                  className={`inline-flex h-10 items-center gap-2 rounded-lg px-3 text-[15px] font-semibold transition-colors ${
+                    current ? "bg-sky-pale/80 text-navy" : "text-navy/75 hover:bg-navy/[0.045] hover:text-navy"
                   }`}
                 >
                   <Icon name={icon} size={20} />
