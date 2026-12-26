@@ -33,7 +33,8 @@ does not modify Claude Code's underlying instruction-priority mechanisms.
   selected or finalized without explicit developer approval through a spec, plan, or approved
   config. Backend testing (PHPUnit) and PHP formatting (Laravel Pint) are decided (§7).
 
-**Existing docs**: the constitution, this file, `frontend/AGENTS.md`, `DESIGN.md` (§6), feature artifacts under
+**Existing docs**: the constitution, this file, `frontend/AGENTS.md`, `DESIGN.md` (§6),
+`SOFT_LAUNCH.md` (§2), feature artifacts under
 `specs/` (001 account foundation, 002 coach onboarding, 003 email verification), and the project agents in `.claude/agents/`
 (§10). `frontend/README.md` and `backend/README.md` are unmodified framework boilerplate, not
 project documentation.
@@ -63,6 +64,15 @@ activation is local-development-only: the fictional-account pathway (Feature 002
 pathway for verified accounts (Feature 003 FR-046 to FR-052; `local` environment and an explicit `true`
 setting only). Local email capture (Mailpit) is not proof of mailbox ownership.
 
+**Soft launch target: February 2027.** [SOFT_LAUNCH.md](SOFT_LAUNCH.md) holds the project-level launch strategy:
+priorities, roadmap, provisional timeline, open decisions and go/no-go gates. Read its relevant sections when
+planning a feature.
+- Align feature planning with the launch priorities the owner has approved; its proposals and dates are not
+  requirements.
+- Raise schedule and scope risks with the owner early. Never silently change the target date or scope.
+- It never overrides the constitution or approved feature requirements, and the deadline never justifies skipping
+  mandatory SDD stages, verification or release prerequisites.
+
 ## 3. Stack and Repository
 
 Approved stack: Next.js, React, TypeScript, Tailwind CSS (frontend) · Laravel, PHP, REST API,
@@ -80,6 +90,7 @@ note Next.js is v16 and Laravel is v13, which may differ from your training data
 ```text
 brightpath/                 single Git repository (GitHub)
 ├── CLAUDE.md               this guide
+├── SOFT_LAUNCH.md          February 2027 soft launch strategy (§2)
 ├── .specify/               Spec Kit config, scripts (PowerShell), templates, constitution
 ├── .claude/                Skills (speckit-*, design-taste-frontend, impeccable), agents (§10), settings.json
 ├── .mcp.json               Project MCP servers: Playwright MCP (§7)
