@@ -119,7 +119,7 @@ Paths: `B/` = `backend/`, `F/` = `frontend/`, `S/` = `F/src/components/services/
 - [X] T049 Verify prototype isolation with the setting off, on and in a production build (TR-012, SC-012)
 - [X] T050 Run the Feature 001 and 002 browser harnesses (TR-013)
 - [ ] T051 Run the Feature 003 mail harness (TR-013). Blocked by IR-01 until the owner resolves it
-- [ ] T052 Run the full PHPUnit suite, Pint, Composer validate and audit, lint, type check and build (TR-013, TR-014). Open because `composer audit` fails: 7 advisories in packages locked before this feature (verification.md). Everything else passed
+- [X] T052 Run the full PHPUnit suite, Pint, Composer validate and audit, lint, type check and build (TR-013, TR-014). The 7 advisories were resolved on 2026-12-30 (`54ddba9`, merged with `7db79af`) and every check passed again on the merged code. The MySQL suite then passed on the updated dependencies, 120 of 120, with the concurrency evidence reviewed (verification.md, "Composer security integration")
 - [X] T053 Independent security review and correction of its findings (SPR-001 to SPR-010, including log content SPR-007, minimal data SPR-008 and unchanged activation SPR-009)
 - [X] T054 Independent specification review and correction of its findings (SC-001 to SC-018)
 - [X] T055 Update CLAUDE.md §1, §2 and quickstart.md to the implemented state, and list the open prerequisites in verification.md

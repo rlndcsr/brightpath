@@ -12,9 +12,10 @@ Statuses: Passed, Failed, Blocked, Not run, Not applicable. Times are +08:00. Fi
 | Independent post-development review | Conditionally ready, nine findings |
 | Correction pass | All nine findings corrected; see "Correction pass" |
 | MySQL suite (T044, T045), 2026-12-30 | Owner's first complete run failed (107 of 108); worker isolation defect corrected (112 of 112); parent isolation hardened; final complete suite passed 120 of 120. See "MySQL suite" |
-| Tasks | 53 of 57 complete. T051, T052, T056 and T057 are open |
-| Next task | T052 (Composer advisories) and T051 (IR-01), owner decisions |
-| Open | T051 (IR-01), T052 (Composer advisories), T056 and T057 (owner) |
+| Composer security integration (T052), 2026-12-30 | Advisories resolved; every required check passed on the integrated code, the MySQL suite included (120 of 120). See "Composer security integration" |
+| Tasks | 54 of 57 complete. T051, T056 and T057 are open |
+| Next task | T051 (IR-01), then T056 and T057 |
+| Open | T051 (IR-01), T056 and T057 (owner) |
 
 The feature is **not accepted**. Acceptance is the owner's decision (SC-015).
 
@@ -50,14 +51,15 @@ fixture and the browser harness changed; the launcher and fixture tests were rep
 | Prototype setting off and on, development server (T049) | Passed | 10 of 10 each. The production build is covered by US8 in T048. Evidence for IR-02, which the owner closes |
 | Feature 002 journeys, `verify-coach.mjs` (T050) | Passed, without Mailpit | 150 of 150, 9 INFO, 2 not run (the same two as when Feature 002 closed) |
 | Feature 001 journeys, `verify-auth.mjs`, `verify-profile.mjs` (T050) | Passed, without Mailpit | 115 of 115 and 21 of 21. No mail delivery was checked |
-| Composer audit | **Failed** | 7 advisories in 4 packages; see "Composer advisories" |
-| MySQL suite, complete, after the isolation correction and hardening (T045) | Passed | 120 of 120, 1758 assertions, exit code 0; see "MySQL suite" |
+| Composer audit | **Failed**, resolved on 2026-12-30 | 7 advisories in 4 packages; none after the update, see "Composer security integration" |
+| MySQL suite, complete, after the isolation correction and hardening (T045) | Passed, before the dependency update | 120 of 120, 1758 assertions, exit code 0; see "MySQL suite" |
 | `CoachServiceConcurrencyTest` on MySQL (T044) | Passed | 14 of 14, owner's targeted run, and again within the complete suite |
 
 ### Not executed
 
 | Check | Status | Reason |
 |---|---|---|
+| MySQL suite on PHP 8.3 | Not run | The MySQL suite ran on PHP 8.4.22 only; the SQLite suite passed on both |
 | Feature 003 mail journeys (T051) | Blocked | IR-01: Smart App Control blocks the approved Mailpit binary. No mail delivery was checked, so the Feature 001 to 003 regression is incomplete (TR-013) |
 | Screen reader and forced colours (T056) | Not run | Owner check |
 | Installing the PSGC reference, manual acceptance (T057) | Not run | Owner action |
@@ -322,7 +324,7 @@ No critical or high finding. All were corrected, and the interface corrections a
 `verify-coach.mjs` J10 found 4 px of horizontal overflow in the Coach profile editor from 768 px. Commit `0c99bfb` had
 changed the dialog padding but not the matching footer margin. Corrected in `CoachProfileEditor.tsx`.
 
-## Composer advisories
+## Composer advisories (state before the update, kept as history)
 
 Published between 2026-12-22 and 2026-12-28. This feature did not change `composer.json` or `composer.lock`.
 
@@ -338,7 +340,68 @@ Exposure check for the injection: the registration rule and the mailer both refu
 an owner decision, because it changes the dependencies of Features 001 to 003. Proposed: a separate branch
 `fix/composer-security-updates` from `dev`, with
 `composer update egulias/email-validator league/commonmark nesbot/carbon nette/utils`, then the full test suite. All seven
-advisories are unresolved and keep T052 open.
+advisories were unresolved at that time and kept T052 open.
+
+## Composer security integration (T052), 2026-12-30
+
+The update was made and independently reviewed on `fix/composer-security-updates` (commit `54ddba9`; details in
+`backend/SECURITY_MAINTENANCE.md`) and merged into this branch with `7db79af`. The merge changed only
+`backend/composer.lock` and added that record. No integration correction was needed.
+
+| Package | Before | Integrated |
+|---|---|---|
+| egulias/email-validator | 4.0.5 | 4.0.7 |
+| league/commonmark | 2.10.15 | 2.12.0 |
+| nesbot/carbon | 3.16.0 | 3.17.0 |
+| nette/utils | 4.1.6 | 4.1.7 |
+
+Executed on `7db79af` with a clean working tree. Configuration not cached; no `APP_*` or `DB_*` shell variable; no
+`.env.testing`.
+
+| Check | Status | Evidence |
+|---|---|---|
+| `composer install` from the lockfile | Passed | Nothing to change; class map rebuilt (it had none of this feature's classes after the branch change). Manifest and lockfile unchanged |
+| Installed packages against the lockfile | Passed | 112 of 112, versions and commits |
+| `composer audit`, locked and installed | Passed | No advisories, exit code 0 each; no ignore rule or disabled protection |
+| `composer validate --strict`, platform requirements | Passed | Exit code 0 each |
+| PHPUnit, complete default suite (in-memory SQLite), PHP 8.4.22 | Passed | 1984 tests, 1981 passed, 3 skipped, 27,744 assertions, exit code 0 |
+| Same suite, PHP 8.3.30 (existing Laragon runtime, called by path) | Passed | Same tests, counts and skips, exit code 0 |
+| Pint, application start and route list (35 routes), `git diff --check` | Passed | Exit code 0 each |
+| ESLint, type check, `npm run build` | Passed | Exit code 0 each; the frontend has not changed since `64f7c6a` |
+| **MySQL suite (`phpunit.mysql.xml`), PHP 8.4.22, run by the owner** | **Passed** | 120 of 120, 1758 assertions, 04:01.644, 64.00 MB, exit code 0 |
+
+- Each suite ran as five parallel parts that together cover all 1984 tests, each with exit code 0. By area: Auth 93, Coach
+  808, Coach services 80, email verification 242, profile 25, unit tests 735, example test 1.
+- The 3 skips are Coach photo tests that need symbolic links, which this Windows account may not create: one in
+  `CoachPhotoStoreTest`, two in `CoachPhotoDirectoryTest`.
+
+**Sources.** The agent ran every check above except the MySQL suite. The owner ran that one and supplied its terminal output
+(PHPUnit 12.5.45); the agent then inspected the concurrency evidence file that the run generated.
+
+**Concurrency evidence of the integrated run.** The file has no run identifier, so it was matched by time: its locks run from
+15:59:19 to 16:03:09 on 2026-12-30, which fits the reported 04:01.644, and it was generated after the merge (14:52:14). No
+backend source or installed package changed after 15:40, and the lockfile and installed packages still match (112 of 112).
+
+| Item | Before the update | Integrated run |
+|---|---|---|
+| Locks held between | 13:38:45 and 13:43:09 | 15:59:19 and 16:03:09 |
+| Scenarios, contenders | 60, 114 | 60, 114 |
+| Row-lock waits reported by MySQL before release | Equal to the contenders in every scenario | The same |
+| Contenders started before the release | 15.2 to 97.7 ms | 14.9 to 99.3 ms |
+| Contenders finished after the release | 6.2 to 73.6 ms | 5.8 to 85.0 ms |
+| Outcomes | 61 accepted; 28 refused with 409, 24 with 403, 1 with 422 | The same |
+
+- Two scenarios had a different winner than before: save against unpublication, and archive against edit. Either order is
+  valid there: one request succeeds and the other gets 409, and the tests check that the result is coherent.
+- Two of the 60 scenarios are harness checks without contenders (`WorkerBootstrapTest`), as before.
+- Cleanup: the evidence file does not record it. The suite itself asserts that finished and timed-out workers have exited
+  (`WorkerBootstrapTest`). Inspected after the run: no PHP process, and the worker and probe directories were empty.
+- An evidence file of another run (15:44:56 to 15:48:51) also exists. It is complete and consistent (60 scenarios, 114
+  contenders), but no terminal result was supplied for that run, so it is not counted as evidence here.
+- Earlier evidence files are kept next to the new one as `mysql-concurrency-evidence.before-integration-*.json`. They are
+  generated and git-ignored.
+
+T052 is complete. This is not an acceptance of the feature.
 
 ## Superseded assertions of earlier features
 
@@ -354,12 +417,11 @@ Only assertions that the spec replaces were changed; each now states the exact n
 
 Before owner acceptance of this feature:
 
-- T052: the Composer advisories above.
 - T051: Feature 003 mail journeys, after IR-01 is resolved (research R12 lists safe options).
 - T056: screen-reader and forced-colours checks.
 - T057: verified PSGC reference (quickstart §F) and manual acceptance (quickstart §E). Until the reference is installed,
   Face-to-face services can be drafted but not published.
 - The Feature 004 migration on `brightpath_dev`, applied by the owner (quickstart §E, step 0).
 
-Before public release: IR-02, IR-03, PR4-1 to PR4-5, the update of the packages above, the geographic maintenance duty of
+Before public release: IR-02, IR-03, PR4-1 to PR4-5, a repeated `composer audit`, the geographic maintenance duty of
 FR-067, and every open prerequisite in the `closure.md` of Features 001 to 003. None is resolved by this feature.
