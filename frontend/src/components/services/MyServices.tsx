@@ -147,7 +147,7 @@ function MyServices({ coach }: { coach: CoachStatus }) {
                     aria-pressed={selected}
                     onClick={() => setQuery((q) => ({ ...q, status, page: 1 }))}
                     className={`min-h-10 rounded-full px-4 text-[14px] font-medium transition-colors duration-150 motion-reduce:transition-none ${
-                      selected ? "bg-navy text-white ring-1 ring-navy" : "bg-white text-navy ring-1 ring-navy/20 hover:bg-sky-pale hover:ring-navy/40"
+                      selected ? "bg-navy text-white ring-1 ring-navy forced-colors:border-2" : "bg-white text-navy ring-1 ring-navy/20 hover:bg-sky-pale hover:ring-navy/40"
                     }`}
                   >
                     {label}
