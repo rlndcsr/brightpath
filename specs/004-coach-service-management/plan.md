@@ -135,7 +135,8 @@ Restriction enforcement is part of publication from increment 2.
 | PD4-6 | Repeated lifecycle requests answer 409 | R6 |
 | PD4-7 | One evidence snapshot per applied restriction; explanation up to 500 characters | R9 |
 | PD4-8 | 12 services per page; 120 reads and 30 writes per minute | R11 |
-| PD4-9 | `-WithoutMailpit` launcher start for journeys that send no email | R12 |
+| PD4-9 | `-WithoutMail` launcher start (first named `-WithoutMailpit`) for journeys that send no email | R12 |
+| PD4-10 | Test mail catcher instead of Mailpit in automated tests (owner-approved 2026-12-30) | R14 |
 
 **Approved by the owner on 2026-12-29, within these limits** (the other decisions remain for review at acceptance):
 
@@ -143,7 +144,7 @@ Restriction enforcement is part of publication from increment 2.
 - **PD4-6**: a repeat never creates a second record, event or other effect.
 - **PD4-7**: each distinct restriction keeps its own evidence. No ordinary edit, unpublishing or archiving can replace or
   remove it. The explanation is the only text a Coach sees; there is no internal fallback text. PR4-1 stays open.
-- **PD4-9**: every other guard stays, and a run without Mailpit is never reported as a passed regression run that includes
+- **PD4-9**: every other guard stays, and a run without a mail service is never reported as a passed regression run that includes
   the mandatory mail journeys.
 
 ## External dependencies and limits
@@ -151,7 +152,7 @@ Restriction enforcement is part of publication from increment 2.
 - **PSGC data** (owner): needed before a Face-to-face or Both service can be published outside tests. Until
   then those paths are verified with fictional locations only, and acceptance of them is conditional.
 - **MySQL suite** (owner): the `brightpath_test` password is never available to agents.
-- **IR-01** (owner): Feature 003 mail journeys.
+- **IR-01**: resolved for automated testing on 2026-12-30 with the test mail catcher (R14).
 
 ## Complexity Tracking
 

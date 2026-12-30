@@ -378,6 +378,9 @@ setting is off or the environment is not local, and regains them without status 
 
 ## R16 — Test environments and authorizations
 
+> **Amended 2026-12-30 (owner-approved)**: in browser tests, a test mail catcher replaces Mailpit as the default mail service, with the same
+> ports and guards. Mailpit is optional. See Feature 004 research R14. The text below is the original decision.
+
 - Default suite (SQLite in-memory, `MAIL_MAILER=array`, `Mail::fake()` and a throwing transport for failures): all
   functional, privacy and content tests.
 - MySQL suite (`tests/MySql`, `brightpath_test`), following the existing `MySqlTestCase` and `MySqlIsolationGuard`:

@@ -118,12 +118,12 @@ Paths: `B/` = `backend/`, `F/` = `frontend/`, `S/` = `F/src/components/services/
 - [X] T048 Run the service harness in the isolated environment and fix defects (TR-011, SC-001, SC-011, SC-013). Reopened on 2026-12-29, because the first run used only 1280 px for the journeys; every journey now passes at 360, 768 and 1280 px
 - [X] T049 Verify prototype isolation with the setting off, on and in a production build (TR-012, SC-012)
 - [X] T050 Run the Feature 001 and 002 browser harnesses (TR-013)
-- [ ] T051 Run the Feature 003 mail harness (TR-013). Blocked by IR-01 until the owner resolves it
+- [X] T051 Run the Feature 003 mail harness (TR-013). Done on 2026-12-30 with the owner-approved test mail catcher (research R14), because Windows still blocks Mailpit: 173 of 173, then 23 of 23 with standard activation on (verification.md, "Mail journeys")
 - [X] T052 Run the full PHPUnit suite, Pint, Composer validate and audit, lint, type check and build (TR-013, TR-014). The 7 advisories were resolved on 2026-12-30 (`54ddba9`, merged with `7db79af`) and every check passed again on the merged code. The MySQL suite then passed on the updated dependencies, 120 of 120, with the concurrency evidence reviewed (verification.md, "Composer security integration")
 - [X] T053 Independent security review and correction of its findings (SPR-001 to SPR-010, including log content SPR-007, minimal data SPR-008 and unchanged activation SPR-009)
 - [X] T054 Independent specification review and correction of its findings (SC-001 to SC-018)
 - [X] T055 Update CLAUDE.md §1, §2 and quickstart.md to the implemented state, and list the open prerequisites in verification.md
-- [ ] T056 Owner: screen-reader and forced-colours checks (TR-015)
+- [ ] T056 Owner: screen-reader and forced-colours checks (TR-015; quickstart §G). The automated pre-check is done and is not a substitute
 - [ ] T057 Owner: install the verified PSGC reference (quickstart §F) and manual acceptance (quickstart §E, SC-015)
 
 ## Dependencies

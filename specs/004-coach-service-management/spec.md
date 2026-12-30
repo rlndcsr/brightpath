@@ -892,7 +892,10 @@ tests MUST NOT be weakened.
 
 - Features 001 to 003, as implemented on `dev`.
 - **IR-01** (Mailpit blocked by Windows Smart App Control): must be resolved, without weakening Windows security, before
-  Feature 004 acceptance. It does not block specification or planning.
+  Feature 004 acceptance. It does not block specification or planning. **Resolved for automated testing on 2026-12-30**: the
+  owner approved a test mail catcher in place of Mailpit, and the complete mail journeys passed with it (research R14,
+  verification.md). Windows still blocks Mailpit on the owner's workstation; that is a known limitation of that workstation and
+  no longer blocks this feature.
 - **IR-02** (browser check of prototype routes with the setting off): still open; TR-012 provides an opportunity to
   close it.
 - **IR-03**: the converted routes are resolved here (FR-064); the remaining routes stay open until public release.

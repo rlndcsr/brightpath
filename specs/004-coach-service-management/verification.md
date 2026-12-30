@@ -13,9 +13,11 @@ Statuses: Passed, Failed, Blocked, Not run, Not applicable. Times are +08:00. Fi
 | Correction pass | All nine findings corrected; see "Correction pass" |
 | MySQL suite (T044, T045), 2026-12-30 | Owner's first complete run failed (107 of 108); worker isolation defect corrected (112 of 112); parent isolation hardened; final complete suite passed 120 of 120. See "MySQL suite" |
 | Composer security integration (T052), 2026-12-30 | Advisories resolved; every required check passed on the integrated code, the MySQL suite included (120 of 120). See "Composer security integration" |
-| Tasks | 54 of 57 complete. T051, T056 and T057 are open |
-| Next task | T051 (IR-01), then T056 and T057 |
-| Open | T051 (IR-01), T056 and T057 (owner) |
+| Tasks | 55 of 57 complete. T056 and T057 are open |
+| Next task | T056 and T057 (owner) |
+| Open | T056 and T057 (owner) |
+| Acceptance preparation, 2026-12-30 | Mailpit blocked again; accessibility pre-check done, one defect corrected; owner checklists ready. See "Acceptance preparation" |
+| Mail journeys (T051), 2026-12-30 | Passed with the test mail catcher; IR-01 resolved for automated testing. See "Mail journeys" |
 
 The feature is **not accepted**. Acceptance is the owner's decision (SC-015).
 
@@ -60,7 +62,6 @@ fixture and the browser harness changed; the launcher and fixture tests were rep
 | Check | Status | Reason |
 |---|---|---|
 | MySQL suite on PHP 8.3 | Not run | The MySQL suite ran on PHP 8.4.22 only; the SQLite suite passed on both |
-| Feature 003 mail journeys (T051) | Blocked | IR-01: Smart App Control blocks the approved Mailpit binary. No mail delivery was checked, so the Feature 001 to 003 regression is incomplete (TR-013) |
 | Screen reader and forced colours (T056) | Not run | Owner check |
 | Installing the PSGC reference, manual acceptance (T057) | Not run | Owner action |
 
@@ -403,6 +404,107 @@ backend source or installed package changed after 15:40, and the lockfile and in
 
 T052 is complete. This is not an acceptance of the feature.
 
+## Acceptance preparation, 2026-12-30
+
+Base: `573258d`, clean. No acceptance is claimed, and no task was closed.
+
+### IR-01 and T051: still blocked at that time
+
+History; resolved later the same day, see "Mail journeys".
+
+| Check | Result |
+|---|---|
+| Six inbound rules for Laragon Mailpit, MySQL and Apache | Disabled; no other active inbound rule for a Laragon program |
+| Laragon Mailpit 1.22.3 | Not running; ports 1025 and 8025 closed. Still enabled in Laragon (`[mailpit] Use=-1`), so it can start again with Laragon: an open persistent setting for the owner, not the cause of the block |
+| Windows Firewall, Defender, Smart App Control | On, unchanged |
+| Approved Mailpit 1.35.1 | SHA-256 matches the pinned value and the official release |
+| One launch with `-Start -MailpitPath` | **Blocked** at 17:20:59: "An Application Control policy has blocked this file"; events 3033, 3077, 3118. The database preflight and mail guard had passed |
+| Clean-up | `-Stop` removed the empty Mailpit directory; no process or listener remained |
+
+`verify-email.mjs` was **not run**, and `brightpath_browser_test` was not reset. Options: research R12.
+
+### Accessibility pre-check for T056 (automated)
+
+Isolated environment, `-WithoutMailpit`, production build, headless Edge at 1280 px with forced colours emulated; scratch script, not kept
+in the repository. Screens: My Services, Dashboard, new service, the same with errors, preview, unpublish dialog.
+
+| Check | Result |
+|---|---|
+| Every control, image and dialog has an accessible name; heading levels; page title, one `h1`, one `main`, language | Passed on all six |
+| Each Tab stop keeps an outline (My Services 31, new service 41, preview 18) | Passed |
+| Fields, buttons, errors, chosen format and dialog recognizable in the pictures | Passed |
+| Chosen status filter recognizable | **Failed**, corrected below |
+
+- **Defect A11Y-1 (corrected)**: in forced colours, the chosen status filter looked like the others, because background and ring are
+  removed in that mode. `MyServices.tsx` now gives the chosen filter a border in that mode only (`forced-colors:border-2`). Retest: the
+  border follows the selection, and the ordinary appearance has none.
+- **Observation (not changed)**: the menu link of the current page has the same weakness. It is in the shell shared with Features 001 and
+  002, each page still has its heading, and `aria-current` is set. The owner decides in T056.
+- **Limits**: emulation is not a Windows contrast theme, and names in the accessibility tree are not what a person hears. T056 stays open.
+
+| Checks after the correction | Result |
+|---|---|
+| ESLint, type check, production build | Passed |
+| `verify-services.mjs --only us5,keylist`, 1280 px | Passed, 17 of 17. Run without a new `-Reset`: these two journeys only read `bt.svcmany` |
+| PHPUnit, MySQL suite, Pint, Composer, other journeys and widths | Not repeated: reused. The only code change is one style class that has no effect outside forced colours; no backend file or dependency changed |
+
+### PSGC data for T057
+
+- `psa.gov.ph` still answers automated requests with HTTP 403. It was not worked around, no copy exists locally, and no dry run was
+  possible. The reference file is unchanged and empty, so Face-to-face and Both still can't be published.
+- Search-engine extracts mention an edition as of 30 September 2026 (third quarter of 2026). Not read at the source; the owner confirms the
+  edition and licence there (quickstart §F).
+
+## Mail journeys (T051, IR-01), 2026-12-30
+
+Base: `573258d` plus the uncommitted changes of this scope. The mail service was the test mail catcher (research R14), Node.js 24.14.0.
+Laravel sent every message over real SMTP to 127.0.0.1:1026.
+
+| Run | Result |
+|---|---|
+| `-Reset`, `-Build`, `-Start` | Passed: database identity and grants, mail guard, listeners on 127.0.0.1 only |
+| `verify-email.mjs`, complete, standard activation off | **Passed: 173 of 173**, 4 not run, 649 s, one uninterrupted run |
+| `verify-email.mjs --only "Coach V13 V14"`, standard activation on | Passed: 23 of 23, 1 not run |
+| `-ActivationBasisReport` | development 21 (14 fixtures of Feature 003 and 7 of this feature), local_standard 1, `activated` events local_standard 1 |
+| `verify-auth.mjs`, `verify-profile.mjs`, now with a mail service | Passed: 115 of 115 and 21 of 21 |
+| Mail catcher tests | Passed: 18 of 18 |
+| `LauncherFixturesTest` | Passed: 3 tests, 53 assertions |
+| Launcher refusals: unapproved Mailpit file, port 1026 in use, contradictory options, second mail service | Passed: each refused, and nothing was started |
+| Pint, ESLint, type check, production build | Passed |
+| Logs of every service, searched for links, tokens and test addresses (counts only) | None found |
+
+**Not run, by design, the same four as in Feature 003**: V1 Coach notices (`verify-coach.mjs` covers them), V14 outside `local`, an expired
+link, and an account that is not active (backend tests cover these three).
+
+**Comparison with the accepted Feature 003 run (172 of 172)**
+
+- A comparison of the check statements in the harness, before and after, shows that none is gone. Only the word "Mailpit" changed in
+  some names.
+- One check is new: the raw message has exactly a text part and an HTML part, no attachment and no other recipient. 172 + 1 = 173.
+- The delivery failure and recovery journey (V2) can no longer be skipped for lack of a Mailpit path. It really stops and restarts the
+  mail service.
+- The previous run's list of check names was not kept, so the comparison uses the harness source and the totals.
+
+**Independent reviews before the complete run**
+
+| Reviewer | Result | Action |
+|---|---|---|
+| Security | Nothing blocking; one Low: the built-in SQLite module ignores the Node.js sandbox | Module switched off; the catcher refuses to start with it |
+| QA | Nothing blocking; two tests added, three strengthened; one new check could pass if a field was missing | Check tightened |
+
+**Harness defect corrected**: `verify-email.mjs` left its headless Edge and temporary profile behind, because Edge relaunches itself. It now
+asks the browser to close and retries the removal. Corrected after the complete run; it changes only the clean-up, and a run of the 200%
+zoom group (22 of 22) left nothing behind. `verify-auth.mjs` and `verify-profile.mjs` have the same defect, which was not changed; their
+leftovers were removed by hand.
+
+**IR-01**: resolved for automated testing. The blocked provider was replaced, no Windows protection was changed, and the mail journeys
+passed. Known limitation: Windows still blocks Mailpit 1.35.1 on the owner's workstation, so a manual inbox with that file is not
+available there.
+
+**Reused, not repeated**: complete PHPUnit suite, MySQL suite and Composer checks (no application code, migration or Composer dependency
+changed; `LauncherFixturesTest` was run alone), `verify-coach.mjs` 150 of 150 and `verify-services.mjs`. `npm audit` reports one moderate advisory
+in `minimatch` (through `typescript-eslint`), older than this scope and not in the application.
+
 ## Superseded assertions of earlier features
 
 Only assertions that the spec replaces were changed; each now states the exact new value.
@@ -417,7 +519,6 @@ Only assertions that the spec replaces were changed; each now states the exact n
 
 Before owner acceptance of this feature:
 
-- T051: Feature 003 mail journeys, after IR-01 is resolved (research R12 lists safe options).
 - T056: screen-reader and forced-colours checks.
 - T057: verified PSGC reference (quickstart §F) and manual acceptance (quickstart §E). Until the reference is installed,
   Face-to-face services can be drafted but not published.

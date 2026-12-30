@@ -165,12 +165,71 @@ Before these, the owner can try the approved 1.35.1 binary once more with the no
 change. If it is blocked again, use option 1. Do not use 1.22.3 for the tests: it is not the approved version and has
 published advisories. Turning Smart App Control off is not recommended.
 
+**Second attempt (2026-12-30, 17:20:59, owner-authorized)**: one normal launch, blocked again (events 3033, 3077 and 3118, policy
+`VerifiedAndReputableDesktop`, the approved hash). It was not repeated. New facts:
+
+- The file is authentic: the official v1.35.1 archive matches the digest published by GitHub, and the `mailpit.exe` in it is identical
+  to the installed one. Event 3118 does not mark it as unfriendly, and Defender has no detection for it.
+- The same file ran on 2026-12-22 (Feature 003 T025, T057) while Smart App Control was already enforcing (it blocked another file on
+  2026-12-21), and was first refused that evening at 22:32:40. The verdict of the reputation service therefore changed. The reason is
+  not known.
+- WSL, Docker and Go are not installed, so option 3 would add software.
+
+**Option 4 (proposed, needs the owner's approval)**: a small capture service for tests only, run by the already installed Node.js, on
+127.0.0.1:1026 and 8026, without dependencies. The mail harness uses three Mailpit operations: search by recipient, read one message, and
+delete messages, plus an availability check. The blocked file is not executed and no protection changes. Cost: a new
+test tool with its own tests, a launcher change to a guarded part, and a focused security review. It must parse real SMTP and MIME
+strictly, so that it cannot hide a defect that Mailpit would show. It replaces the approved tool of Feature 003 (AG-4), so it is not a
+routine correction.
+
+**Recommendation then**: option 4 if the owner accepts a substitute for Mailpit; otherwise option 1. In parallel, the owner can submit the
+file to Microsoft as incorrectly blocked (<https://www.microsoft.com/en-us/wdsi/filesubmission>); the outcome and time are not predictable.
+
 **Decision for Feature 004**: service journeys send no email. The launcher gets an opt-in `-WithoutMailpit` start that runs
 the same isolated environment with the mail port closed, a state the harness already produces with `-StopMailpit`. Every
 other guard is unchanged, mail settings still point only at 127.0.0.1:1026, and nothing blocked is executed. This allows
-service and dashboard journeys to run. **It does not resolve IR-01**: Feature 003 mail journeys still need Mailpit.
+service and dashboard journeys to run. **It does not resolve IR-01**: Feature 003 mail journeys still need a mail service.
+
+**Outcome (2026-12-30)**: the owner approved option 4, including small project-local test dependencies. See R14. Mailpit itself is still
+blocked on this workstation, and nothing here claims otherwise.
 
 ## R13. Remaining prototypes
 
 The service prototype modules are removed. `fixtures.ts`, `ui.tsx` and the discovery, profile, request and booking modules
 stay behind their gate and import nothing from the real feature.
+
+## R14. Test mail catcher (replaces Mailpit in automated tests)
+
+**Decision (owner-approved 2026-12-30)**: `frontend/scripts/mail-catcher.mjs` receives the email that Laravel sends over real SMTP in the
+isolated browser-test environment. The launcher starts it by default. It is a test tool: the application, its mail configuration and
+production delivery are unchanged.
+
+**Dependencies** (`frontend/package.json`, development only, exact versions): `smtp-server` 3.23.5 for the SMTP protocol and
+`postal-mime` 4.3.1 for MIME. They bring in `nodemailer` and `punycode.js`; the catcher never uses nodemailer to send. They were installed
+without install scripts, and `npm audit` reports nothing for them.
+
+| Alternative | Why not |
+|---|---|
+| Handwritten SMTP and MIME parsing | More code to trust, and a lenient parser could hide a defect in the email |
+| `mailparser` | More dependencies for the same result |
+| `maildev`, `smtp-tester` | A large package with its own interface; an old package |
+
+**Safeguards**
+
+- Fixed addresses 127.0.0.1:1026 (SMTP) and 127.0.0.1:8026 (API). The command has no option to change them.
+- It does not deliver: there is no sending code, accidental outgoing connections and name lookups are blocked in the process (Node.js 24
+  has no network sandbox, so this is not a barrier against hostile code), and only mail from
+  `no-reply@brightpath.test` to `browser-test.example` or `example.com` is accepted.
+- It runs in the Node.js permission sandbox: it reads its own files, writes nothing and starts no process. The built-in SQLite module
+  ignores that sandbox, so it is switched off, and the catcher refuses to start with it. Messages exist in memory only, so older Mailpit inboxes are out of reach and stopping it deletes everything.
+- Size, number of messages, memory, connections and time are limited (`LIMITS`); beyond them it refuses.
+- It refuses to start without the browser-test marker and the sandbox, in production, or with a database password or application key in its
+  environment. The launcher passes it only a few Windows variables and the marker.
+- Its log is one start line, with no email addresses, links or content.
+- Any program on the same computer can read the captured messages while it runs, as with Mailpit. They are fictional.
+
+**API**: the few Mailpit v1 routes that the harness needs, with the same field names. One harness therefore works with both providers, and
+Mailpit stays an option (`-MailpitPath`, same pinned hash) without code of its own in the harness.
+
+**Differences from Mailpit**: no web interface, no storage between runs, and no spam, link or HTML checks. The harness never used them.
+The parser would derive a missing text or HTML part from the other one; the catcher reports only parts that really exist.

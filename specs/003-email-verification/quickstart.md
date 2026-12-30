@@ -76,7 +76,9 @@ environment; Increment 3 runs the Coach journeys V13 to V15 (tasks.md T049, T052
 
 From `frontend/`: `npm run lint`, `npx tsc --noEmit`, `npm run build`.
 
-Browser harnesses (AG-4, only after its guards are implemented and pass):
+Browser harnesses (AG-4, only after its guards are implemented and pass). **Since 2026-12-30** `-Start` without `-MailpitPath` runs the
+test mail catcher on the same two ports instead of Mailpit, which Windows blocks on the owner's workstation (Feature 004
+research R14; current commands in Feature 004 quickstart §D). The commands below are the original ones:
 
 ```powershell
 backend/scripts/browser-test-backend.ps1 -Reset      # guarded: database identity, grants, uncached config

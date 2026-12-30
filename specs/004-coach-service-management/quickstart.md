@@ -45,7 +45,7 @@ From `frontend/`: `npm run lint`, `npx tsc --noEmit`, `npm run build`.
 ```powershell
 backend/scripts/browser-test-backend.ps1 -Reset
 backend/scripts/browser-test-backend.ps1 -Build
-backend/scripts/browser-test-backend.ps1 -Start -WithoutMailpit     # or -MailpitPath <approved exe>
+backend/scripts/browser-test-backend.ps1 -Start                     # with the test mail catcher
 node frontend/scripts/verify-services.mjs --browser "<Edge or Chrome>" --width 360      # then 768 and 1280
 backend/scripts/browser-test-backend.ps1 -Stop
 ```
@@ -53,8 +53,23 @@ backend/scripts/browser-test-backend.ps1 -Stop
 `--width` runs every journey completely at that width. TR-011 and SC-011 need all three, with a `-Reset` before each. The
 script header names two groups that can run at the same time.
 
-`-WithoutMailpit` cannot run `verify-email.mjs`. **It never replaces the Feature 003 mail journeys (T051, IR-01)**: a run
-without Mailpit is not a complete regression run and must be reported without them. Reset before each harness.
+`-Start` also starts the test mail catcher (research R14; after `npm ci` in `frontend/`). Do not pipe it into another command.
+`-WithoutMail` leaves the mail service out; such a run is not a complete regression run and must be reported without the mail
+journeys. `-MailpitPath <approved exe>` uses Mailpit instead, where Windows allows it. Reset before each harness.
+
+Feature 003 mail journeys (T051), about 12 minutes, then the part with standard activation on:
+
+```powershell
+node --test --test-timeout=30000 frontend/scripts/mail-catcher.test.mjs      # before -Start: it needs the same ports
+backend/scripts/browser-test-backend.ps1 -Reset
+backend/scripts/browser-test-backend.ps1 -Start
+node frontend/scripts/verify-email.mjs --browser "<Edge or Chrome>" --standard-activation off
+backend/scripts/browser-test-backend.ps1 -Stop
+backend/scripts/browser-test-backend.ps1 -Start -StandardActivation
+node frontend/scripts/verify-email.mjs --browser "<Edge or Chrome>" --only "Coach V13 V14" --standard-activation on
+backend/scripts/browser-test-backend.ps1 -ActivationBasisReport
+backend/scripts/browser-test-backend.ps1 -Stop
+```
 
 Prototype setting (T049): stop the environment's frontend, then from `frontend/` start a development server in its place.
 Leave out the second variable to check the setting off, and run the harness with `--only prototype-off`.
@@ -65,16 +80,48 @@ node node_modules/next/dist/bin/next dev -H 127.0.0.1 -p 3001
 node scripts/verify-services.mjs --browser "<Edge or Chrome>" --only prototype-on      # in a second terminal
 ```
 
-## E. Owner manual acceptance (`brightpath_dev`)
+## E. Owner manual acceptance (`brightpath_dev`, T057)
 
-0. Migration readiness: confirm the environment is `local` and the database `brightpath_dev`; run
-   `php artisan migrate:status`; apply the pending Feature 004 migration yourself only after deciding to; run
-   `migrate:status` again and confirm that nothing required is pending.
-1. Create a service with a title only, sign out, sign in, complete it, preview it and publish it (Online).
-2. Edit it from two tabs and confirm that the older tab is refused and keeps its input.
-3. Unpublish, republish, unpublish and archive.
-4. Compare Published Services and the checklist on the Dashboard.
-5. Pause, and confirm that saving works and publishing is refused.
+**Migration readiness** (owner only; from `backend/`, with Laragon MySQL running):
+
+```powershell
+Test-Path bootstrap/cache/config.php   # False
+php artisan about --only=environment   # Environment: local
+php artisan db:show                    # Database: brightpath_dev
+php artisan migrate:status             # expected pending: 2026_12_29_100000_create_coach_services_tables only
+```
+
+Stop if the environment or database differs, or if another migration is pending. Otherwise, once you decide to apply it:
+
+```powershell
+php artisan migrate
+php artisan migrate:status             # nothing pending
+```
+
+The migration only adds `coach_services` and `coach_service_restriction_events`.
+
+**Preconditions**: install the location reference first (§F). Use your own Active, eligible Coach; with a verified account this
+needs `BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION=true` (Feature 003 quickstart §E, step 4). Then run `php artisan serve` and,
+from `frontend/`, `npm run dev`.
+
+The scripted journeys already cover every field limit, status pair, eligibility state, 200-service list and concurrent action
+(verification.md). These steps are the owner's judgement of the real flow, not a repeat of them.
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | My Services → Create Service; enter only a title; Save Draft; sign out and in; open it | The draft and its title are there |
+| 2 | Select Publish | Refused with a list of what is missing; each entry leads to its field; nothing is saved |
+| 3 | Complete it: Online, 60 minutes, price `750.50`; Preview | The preview shows ₱750.50 exactly and says Learners can't find or book services yet; previewing saves nothing |
+| 4 | Publish and confirm | Published; the Dashboard shows Published Services 1, and "Create your first service" is done |
+| 5 | Edit it in two tabs; save in the first, then in the second | The second is refused, keeps your entries and offers the latest version |
+| 6 | Change a field, then leave through the menu; choose to stay. Then stop `php artisan serve` and save; restart it and save again | You are asked before leaving; the failed save explains itself and keeps your entries; the later save works |
+| 7 | Create a Face-to-face service: choose an area, then a city; try to publish without a city first | Only cities of that area are offered; publishing needs a city; no address is requested |
+| 8 | Change it to Both, publish it, then change it to Online and save | Both keeps the location; Online shows no location |
+| 9 | Unpublish, republish, unpublish and archive one service | Each asks first; the Archived service is read-only and can't be restored; the Dashboard figure follows |
+| 10 | Pause participation; edit and save a service; try to publish; then resume | Saving works; publishing is unavailable with a reason; your statuses did not change |
+
+Record the result of each step in verification.md, without personal data. Accepting the feature (SC-015) is a separate, explicit
+decision and also needs T056.
 
 ## F. Installing the location reference (owner)
 
@@ -100,3 +147,38 @@ node scripts/verify-services.mjs --browser "<Edge or Chrome>" --only prototype-o
    are listed under the right region. Then commit the JSON file.
 5. Restart the backend if it caches configuration or code, open `/coach/services/new`, choose Face-to-face and confirm that
    the areas load.
+
+## G. Owner accessibility checks (isolated `brightpath_browser_test`, T056)
+
+What a script can show is done (verification.md, "Accessibility pre-check"). These checks need a person.
+
+**Prepare**, from the repository root. `-Reset` clears only `brightpath_browser_test`. Do not pipe `-Start` into another command.
+
+```powershell
+backend/scripts/browser-test-backend.ps1 -Reset
+backend/scripts/browser-test-backend.ps1 -Build
+backend/scripts/browser-test-backend.ps1 -Start -WithoutMail
+```
+
+Open <http://127.0.0.1:3001/login> in Edge. Sign in as `bt.svcedit@browser-test.example` (steps 1 to 7) and
+`bt.svcrestr@browser-test.example` (step 8); the fictional password is the `PASSWORD` constant in
+`frontend/scripts/verify-services.mjs`. Finish with `-Stop`.
+
+**Screen reader**: Narrator (Ctrl+Win+Enter) or NVDA. Use the keyboard only and do not look at the screen where you can avoid it.
+
+| # | Screen | Do | Expect to hear |
+|---|---|---|---|
+| 1 | My Services | Move by headings, then through the status filters; choose Published | Page title; each service as a heading; "pressed" on the chosen filter; the new number of services |
+| 2 | My Services | Reach the actions of two services | Each action names its service |
+| 3 | Create Service | Tab through the form | Label, help text and required information of every field; groups named for format and duration |
+| 4 | Create Service | Publish while it is empty; follow one entry of the list | The refusal is announced; focus goes to the field, and its error is read |
+| 5 | Create Service | Add and remove a skill; complete the form; Preview | Adding and removing are understandable; focus moves to the preview |
+| 6 | Create Service | Publish; cancel once, then confirm | The dialog's title and text; focus returns after cancelling; "Service published." |
+| 7 | Dashboard | Read Overview and the checklist | The Published Services figure and the state of each item |
+| 8 | A restricted service | Open it | The restriction and its explanation, and which actions remain |
+
+**Forced colours**: Windows Settings → Accessibility → Contrast themes → *Night sky*, then *Desert*. Repeat steps 1, 3, 4, 6 and 8 with the
+eyes. Expect: visible borders on fields and buttons, visible focus, the chosen filter and choices recognizable, errors with an icon and
+text, readable dialogs. Known: the menu does not mark the current page in this mode (verification.md); decide whether that matters.
+
+Record browser, screen reader, theme and the result of each step in verification.md. Reset is needed again before any scripted run.

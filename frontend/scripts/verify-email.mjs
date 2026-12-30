@@ -1,17 +1,18 @@
 // BrightPath — Feature 003: email verification browser harness (task T037; quickstart section D; R16, R18, TC-3).
 //
 // Drives headless Microsoft Edge over the DevTools Protocol with Node's built-in WebSocket and fetch (Node 22 or later;
-// no dependencies) against the isolated browser-test instances (research R16/R17), with the browser-test Mailpit:
+// no dependencies) against the isolated browser-test instances (research R16/R17), with the test mail service: the mail
+// catcher (scripts/mail-catcher.mjs; Feature 004 research R14), or optionally the approved Mailpit, which has the same API:
 //
 //   backend/scripts/browser-test-backend.ps1 -Reset
 //   backend/scripts/browser-test-backend.ps1 -Build
-//   backend/scripts/browser-test-backend.ps1 -Start -MailpitPath "<mailpit.exe>"
-//   node frontend/scripts/verify-email.mjs --browser "<msedge.exe>" --mailpit-path "<mailpit.exe>"
+//   backend/scripts/browser-test-backend.ps1 -Start
+//   node frontend/scripts/verify-email.mjs --browser "<msedge.exe>"
 //   backend/scripts/browser-test-backend.ps1 -Stop
 //
 // Options (no environment alternatives except as a refusal guard):
 //   --browser <path>        VERIFY_BROWSER   browser executable (required)
-//   --mailpit-path <path>   VERIFY_MAILPIT_PATH  mailpit.exe, passed to the launcher (required for V2 / M1)
+//   --mailpit-path <path>   VERIFY_MAILPIT_PATH  mailpit.exe, only if the launcher was started with it (V2 / M1 restart it)
 //   --base <url>      only http://127.0.0.1:3001   (a different value or VERIFY_BASE_URL is refused, exit 2)
 //   --api <url>       only http://127.0.0.1:8001   (VERIFY_API_URL likewise)
 //   --mailpit <url>   only http://127.0.0.1:8026   (VERIFY_MAILPIT_URL likewise)
@@ -20,13 +21,13 @@
 //                        default off); selects V13 + V14 unverified (on) or V14 setting off (off)
 //   --only <steps>       VERIFY_ONLY  comma-separated step names, e.g. "Coach V13 V14"
 //
-// Journeys: V1 (registration email and notice), V2 and V8 second half (delivery failure, launcher -StopMailpit and
-// -StartMailpit), V3, V4 (with the SC-003 timing), V5 (generic invalid, identical responses), V6 (cooldown, hourly limit),
+// Journeys: V1 (registration email and notice), V2 and V8 second half (delivery failure, launcher -StopMail and
+// -StartMail), V3, V4 (with the SC-003 timing), V5 (generic invalid, identical responses), V6 (cooldown, hourly limit),
 // V8 first half, V11, V16, V17, V18 (the token is nowhere it must not be), the verification states at 320, 768 and 1280
 // px, and at a GENUINE 200 % browser zoom (second Edge instance with a default zoom preference; no device-metrics
 // override there), keyboard and focus checks.
 //
-// Safety (R18): fictional accounts on browser-test.example only; Mailpit and the backend are loopback only; message
+// Safety (R18): fictional accounts on browser-test.example only; the mail service and the backend are loopback only; message
 // bodies are read in memory, the link never leaves memory and is printed as "[link redacted]"; every output passes
 // redact() (links, 43-character base64url strings, the run's recipient addresses, the password); only messages the
 // harness itself read are deleted; temporary browser profiles are removed on exit; the Playwright MCP is not involved.
@@ -67,7 +68,7 @@ function isolatedEndpoint(name, envName, expected) {
 const BASE = isolatedEndpoint("base", "VERIFY_BASE_URL", ISOLATED_BASE);
 const API = isolatedEndpoint("api", "VERIFY_API_URL", ISOLATED_API);
 const MAILPIT = isolatedEndpoint("mailpit", "VERIFY_MAILPIT_URL", ISOLATED_MAILPIT);
-const SMTP_PORT = 1026; // the browser-test Mailpit's SMTP listener (launcher-controlled)
+const SMTP_PORT = 1026; // the test mail service's SMTP listener (launcher-controlled)
 const BROWSER = option("browser", "VERIFY_BROWSER");
 const MAILPIT_PATH = option("mailpit-path", "VERIFY_MAILPIT_PATH");
 const SHOT_DIR = option("screenshots", "");
@@ -87,7 +88,7 @@ try {
   const r = await fetch(`${MAILPIT}/api/v1/messages?limit=1`);
   if (!r.ok) throw new Error("mailpit");
 } catch {
-  console.error(`Start the browser-test frontend (${BASE}), backend (${API}) and Mailpit (${MAILPIT}) first (browser-test-backend.ps1 -Start -MailpitPath ...).`);
+  console.error(`Start the browser-test frontend (${BASE}), backend (${API}) and mail service (${MAILPIT}) first (browser-test-backend.ps1 -Start).`);
   process.exit(2);
 }
 
@@ -142,7 +143,7 @@ async function slot(kind, max) {
   }
 }
 
-// ---------------------------------------------------------------- Mailpit (in memory only)
+// ---------------------------------------------------------------- test mail service (in memory only)
 
 const readIds = new Set();
 const mp = {
@@ -156,6 +157,12 @@ const mp = {
     if (!r.ok) throw new Error(`mailpit message ${r.status}`);
     readIds.add(id);
     return r.json();
+  },
+  /** The media types of the message and its parts, in order, from the raw message. */
+  async types(id) {
+    const r = await fetch(`${MAILPIT}/api/v1/message/${encodeURIComponent(id)}/raw`);
+    if (!r.ok) throw new Error(`mailpit raw ${r.status}`);
+    return [...(await r.text()).matchAll(/^Content-Type:\s*([\w.+-]+\/[\w.+-]+)/gim)].map((m) => m[1].toLowerCase());
   },
   async del(ids) {
     if (ids.length === 0) return;
@@ -182,7 +189,8 @@ async function nextMail(acct, timeout = 20_000) {
       const found = [...text.matchAll(LINK_IN_TEXT)].map((m) => m[1]);
       const token = found[0] ?? "";
       if (token) tokens.add(token);
-      return { count: all.length, message, token, textLinks: found.length, sameLinks: found.every((t) => t === token) };
+      const types = await mp.types(all[all.length - 1].ID);
+      return { count: all.length, message, types, token, textLinks: found.length, sameLinks: found.every((t) => t === token) };
     }
     await sleep(400);
   }
@@ -195,6 +203,7 @@ function checkMail(label, acct, mail) {
   rec(`${label}: exactly one message captured for the account`, mail.count === 1, `count=${mail.count}`);
   rec(`${label}: envelope From "BrightPath" <no-reply@brightpath.test>, To the account, subject "Verify your email address | BrightPath"`, m.From?.Address === "no-reply@brightpath.test" && m.From?.Name === "BrightPath" && m.To?.length === 1 && m.To[0].Address === acct.email && m.Subject === "Verify your email address | BrightPath", { from: m.From?.Address, name: m.From?.Name, to: m.To?.length, subject: m.Subject });
   rec(`${label}: both a text and an HTML part are present`, text.length > 0 && html.length > 0, `text=${text.length > 0} html=${html.length > 0}`);
+  rec(`${label}: the raw message is multipart/alternative with exactly a text and an HTML part, no attachment and no other recipient`, J(mail.types) === J(["multipart/alternative", "text/plain", "text/html"]) && [m.Attachments, m.Cc, m.Bcc].every((list) => Array.isArray(list) && list.length === 0), { types: mail.types, attachments: m.Attachments?.length, cc: m.Cc?.length, bcc: m.Bcc?.length });
   const copy = [`Hi ${acct.first},`, "Welcome to BrightPath!", "Please verify your email address to confirm your account", "If the button doesn't work, copy and paste this link into your browser:", "This verification link expires in 60 minutes.", "If you didn't create a BrightPath account or request this email, you can safely ignore this message."];
   rec(`${label}: approved copy in the text part`, copy.every((c) => text.includes(c)), copy.filter((c) => !text.includes(c)).length + " missing");
   rec(`${label}: approved copy in the HTML part (button "Verify email address", expiry, ignore notice)`, html.includes("Verify email address") && html.includes("expires in 60 minutes") && html.includes("you can safely ignore this message") && html.includes(`Hi ${acct.first},`), "");
@@ -207,7 +216,7 @@ async function cleanMailbox() {
     try {
       for (const m of await mp.search(a.email)) await mp.get(m.ID);
     } catch {
-      // Mailpit unreachable: nothing to delete
+      // mail service unreachable: nothing to delete
     }
   }
   try {
@@ -217,7 +226,7 @@ async function cleanMailbox() {
   }
 }
 
-// ---------------------------------------------------------------- launcher (Mailpit stop / start) and TCP
+// ---------------------------------------------------------------- launcher (mail service stop / start) and TCP
 
 const tcpOpen = (port) =>
   new Promise((resolve) => {
@@ -244,7 +253,8 @@ function launcher(args) {
     });
   });
 }
-let mailpitStoppedByUs = false;
+const startMail = () => launcher(["-StartMail", ...(MAILPIT_PATH ? ["-MailpitPath", MAILPIT_PATH] : [])]);
+let mailStoppedByUs = false;
 
 // ---------------------------------------------------------------- browsers (Edge over CDP)
 
@@ -396,6 +406,8 @@ let cleaned = false;
 async function cleanup() {
   if (cleaned) return;
   cleaned = true;
+  // Edge can relaunch itself, so that inst.proc is no longer the browser: ask the browser itself to close first.
+  for (const inst of instances) await Promise.race([inst.browser.send("Browser.close").catch(() => {}), sleep(5000)]);
   for (const c of [...conns]) c.close();
   for (const inst of instances) {
     if (inst.proc.exitCode === null) {
@@ -405,10 +417,13 @@ async function cleanup() {
     }
   }
   for (const dir of profiles) {
-    try {
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-    } catch {
-      // reported below
+    for (let i = 0; i < 20 && fs.existsSync(dir); i++) {
+      if (i) await sleep(500); // the closing browser can still hold files
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // tried again, then reported below
+      }
     }
     if (fs.existsSync(dir)) console.error("Could not remove a temporary browser profile directory.");
   }
@@ -692,7 +707,7 @@ async function v1() {
   const meta = parse(await bodyOf(reg.request))?.meta?.verification_email;
   rec("V1: 201 carries meta.verification_email delivery=sent, expires_in_minutes=60, retry_after", meta?.delivery === "sent" && meta?.expires_in_minutes === 60 && typeof meta?.retry_after === "number", { delivery: meta?.delivery });
   const mail = await nextMail(A);
-  rec("V1: the verification email arrived in Mailpit", !!mail && !!mail.token, "");
+  rec("V1: the verification email arrived over SMTP in the test mail service", !!mail && !!mail.token, "");
   if (mail) {
     A.token = mail.token;
     checkMail("V1", A, mail);
@@ -993,10 +1008,6 @@ async function v6v8a() {
 }
 
 async function v2m1() {
-  if (!MAILPIT_PATH) {
-    skip("V2 / V8 second half (delivery failure, M1): --mailpit-path was not given, so the launcher cannot restart the test Mailpit; run with --mailpit-path.");
-    return;
-  }
   const C = newAccount("c");
   const D = newAccount("d");
   const pc = await newPage(main, "v2-c");
@@ -1005,15 +1016,15 @@ async function v2m1() {
   C.token = mailC?.token ?? "";
   rec("V2: account C registered; link A kept in memory", regC.ok && !!C.token, "");
 
-  const stopCode = await launcher(["-StopMailpit"]);
-  mailpitStoppedByUs = stopCode === 0;
+  const stopCode = await launcher(["-StopMail"]);
+  mailStoppedByUs = stopCode === 0;
   const closed = !(await tcpOpen(SMTP_PORT));
-  rec(`V2: launcher -StopMailpit ran and port ${SMTP_PORT} is closed (the failure condition really occurred)`, stopCode === 0 && closed, `exit=${stopCode} closed=${closed}`);
+  rec(`V2: launcher -StopMail ran and port ${SMTP_PORT} is closed (the failure condition really occurred)`, stopCode === 0 && closed, `exit=${stopCode} closed=${closed}`);
 
   // D registers while delivery is down.
   const pd = await newPage(main, "v2-d");
   const regD = await registerUi(D);
-  rec("V2: registration while Mailpit is down -> 201 and signed in", regD.ok && regD.status === 201, `status=${regD.status}`);
+  rec("V2: registration while the mail service is down -> 201 and signed in", regD.ok && regD.status === 201, `status=${regD.status}`);
   const meta = parse(await bodyOf(regD.request))?.meta?.verification_email;
   rec("V2: 201 carries delivery=unconfirmed with retry_after", meta?.delivery === "unconfirmed" && meta?.retry_after > 0, { delivery: meta?.delivery });
   const nd = await noticeText();
@@ -1028,17 +1039,17 @@ async function v2m1() {
   await waitFor(`(document.querySelector('section[aria-label="Email verification"]')?.innerText ?? '').includes("couldn't confirm that your verification email was sent")`, 20_000);
   const rs = sendReqs(since);
   const bodyS = rs[0] ? parse(await bodyOf(rs[0])) : null;
-  rec("V2: a resend while Mailpit is down -> 503 delivery=unconfirmed", rs.length === 1 && rs[0].status === 503 && bodyS?.data?.delivery === "unconfirmed", { status: rs[0]?.status });
+  rec("V2: a resend while the mail service is down -> 503 delivery=unconfirmed", rs.length === 1 && rs[0].status === 503 && bodyS?.data?.delivery === "unconfirmed", { status: rs[0]?.status });
   rec("V2: the prompt shows the unconfirmed wording and a countdown", (await statusTexts()).some((t) => t.includes("We couldn't confirm that your verification email was sent")) && /^Try again in /.test(await ev(`${noticeButton}?.textContent.trim() ?? ''`)), "");
 
-  const startCode = await launcher(["-StartMailpit", "-MailpitPath", MAILPIT_PATH]);
+  const startCode = await startMail();
   let back = false;
   for (let i = 0; i < 40 && !back; i++) {
     back = (await tcpOpen(SMTP_PORT)) && (await fetch(`${MAILPIT}/api/v1/messages?limit=1`).then((r) => r.ok, () => false));
     if (!back) await sleep(500);
   }
-  if (back) mailpitStoppedByUs = false;
-  rec(`V2: launcher -StartMailpit ran and the listener on ${SMTP_PORT} and the API are back`, startCode === 0 && back, `exit=${startCode} back=${back}`);
+  if (back) mailStoppedByUs = false;
+  rec(`V2: launcher -StartMail ran and the listener on ${SMTP_PORT} and the API are back`, startCode === 0 && back, `exit=${startCode} back=${back}`);
 
   // V8 second half: link A (older than the failed send) still verifies.
   await openLink(C.token);
@@ -1333,7 +1344,7 @@ function v18() {
 const started = Date.now();
 try {
   main = await launch("main");
-  console.log(`BrightPath verify-email — run ${RUN}\nFrontend ${BASE} · Backend ${API} · Mailpit ${MAILPIT}\nBrowser ${main.version}\nNeeds the isolated environment with registration enabled and the test Mailpit running.\n`);
+  console.log(`BrightPath verify-email — run ${RUN}\nFrontend ${BASE} · Backend ${API} · Mail service ${MAILPIT}\nBrowser ${main.version}\nNeeds the isolated environment with registration enabled and the test mail service running.\n`);
   const steps = [
     ["V1", v1],
     ["V3", v3],
@@ -1372,9 +1383,9 @@ try {
 } catch (e) {
   rec("HARNESS ERROR", false, e?.stack || String(e));
 } finally {
-  if (mailpitStoppedByUs && MAILPIT_PATH) {
-    const code = await launcher(["-StartMailpit", "-MailpitPath", MAILPIT_PATH]);
-    rec("Cleanup: the test Mailpit was restarted after an interrupted delivery-failure journey", code === 0, `exit=${code}`);
+  if (mailStoppedByUs) {
+    const code = await startMail();
+    rec("Cleanup: the test mail service was restarted after an interrupted delivery-failure journey", code === 0, `exit=${code}`);
   }
   await cleanMailbox();
   for (const r of results) console.log(`${r.pass ? "PASS" : "FAIL"}  ${r.id}\n      ${r.detail}`);
