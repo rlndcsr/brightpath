@@ -61,12 +61,12 @@ Feature 001 (account foundation), Feature 002 (Coach onboarding and management, 
 2026-12-21) and Feature 003 (email verification, accepted by the owner 2026-12-22) are implemented; each
 `closure.md` lists its open public-release prerequisites, which still block production release. Feature 004 (Coach service
 management) is implemented but **not accepted**: its SQLite and MySQL suites pass on the updated Composer dependencies (2026-12-30,
-`backend/SECURITY_MAINTENANCE.md`), but the Feature 003 mail journeys and the owner's checks are still open in
+`backend/SECURITY_MAINTENANCE.md`) and the Feature 003 mail journeys pass with the test mail catcher (§3), but the owner's checks are still open in
 `specs/004-coach-service-management/verification.md`. Its services are not public or bookable, and its Philippine
 location reference stays empty until the owner installs the verified PSA data (its quickstart §F). Coach
 activation is local-development-only: the fictional-account pathway (Feature 002 FR-104) and the standard
 pathway for verified accounts (Feature 003 FR-046 to FR-052; `local` environment and an explicit `true`
-setting only). Local email capture (Mailpit) is not proof of mailbox ownership.
+setting only). Local email capture (Mailpit or the test mail catcher) is not proof of mailbox ownership.
 
 **Soft launch target: February 2027.** [SOFT_LAUNCH.md](SOFT_LAUNCH.md) holds the project-level launch strategy:
 priorities, roadmap, provisional timeline, open decisions and go/no-go gates. Read its relevant sections when
@@ -87,6 +87,9 @@ Owner-approved frontend dependency (2026-12-22): Motion for React (`motion`, exa
 Owner-approved AI development tooling: Playwright MCP (`@playwright/mcp`, pinned in `.mcp.json`)
 for agent-driven browser verification (§7). It is not a frontend testing framework, which remains
 a deferred decision.
+Owner-approved test tool (2026-12-30): the test mail catcher `frontend/scripts/mail-catcher.mjs` (development dependencies
+`smtp-server` and `postal-mime`), started by the browser-test launcher in place of Mailpit, which Windows blocks on the owner's
+workstation. Automated tests only, never a mail provider (Feature 004 research R14).
 Exact versions live in `frontend/package.json` and `backend/composer.json` / `composer.lock`;
 note Next.js is v16 and Laravel is v13, which may differ from your training data (see
 `frontend/AGENTS.md`).
@@ -157,15 +160,18 @@ These are process rules you must apply; no tooling enforces them automatically.
 Throughout: stay within approved scope; significant deviations need explicit developer approval
 and must be recorded in the feature's artifacts.
 
-### Lean execution of approved work
+### Bounded autonomous execution of approved work
 
-Spec Kit remains the methodology; this section makes its execution efficient.
+Spec Kit remains the methodology; this section makes its execution efficient. It is subordinate to the constitution
+and approved requirements.
 
 1. The owner approves the feature's scope, requirements, and material technical decisions
    (spec, plan, tasks, with `/speckit-analyze` done).
 2. The owner authorizes implementation of an agreed scope (e.g. an increment or a task range).
-3. Within that scope, Claude implements, tests, fixes defects, and updates task and verification
-   records autonomously, delegating to subagents where useful (§10).
+3. Within that scope, Claude investigates, plans, implements, tests, fixes defects and routine review
+   findings, and updates task and verification records autonomously, delegating to subagents where useful
+   (§10). It does not pause for approval between these activities. If one activity is blocked, it continues
+   the independent ones and reports the blocker.
 4. Verification is proportionate to risk (§7, Risk-based verification); reviews are focused.
 5. One report (§9) closes the scope, with recommended Git actions for the owner.
 
@@ -184,9 +190,11 @@ updating implementation documentation and task and verification records; coordin
 
 **Escalate to the owner** only for: material changes to business requirements or feature scope;
 significant architectural deviations; security or privacy trade-offs; material unresolved data
-integrity risks; new dependencies, infrastructure, or costs outside approved scope; destructive
-operations; unauthorized database or environment changes; production deployment or release
-decisions. A suspected security incident still stops affected work (§6, Security).
+integrity risks; new dependencies, infrastructure, or costs outside approved scope; destructive or
+irreversible operations; development or production database changes outside the authorized scope;
+system security configuration (e.g. Windows Firewall, Defender, Smart App Control); production access,
+deployment or release; final feature acceptance; Git branch changes (§8). Staging, commits and pushes are
+always the owner's and cannot be delegated (§8). A suspected security incident still stops affected work (§6, Security).
 
 ### Simplified Workflow (minor fixes, UI refinements, docs, maintenance)
 
@@ -371,9 +379,12 @@ Verification rules:
 - At acceptance boundaries (end of an increment or feature), run the consolidated checks that the
   approved plan and the actual risks require, including lint, type check, and build where
   applicable.
-- Do not re-run an unchanged full suite, or re-review unchanged code, without a meaningful reason
-  such as new evidence of a material concern.
-- Never skip a required security or acceptance check to save time.
+- Reuse recorded evidence while the relevant code, dependencies, configuration and test assumptions are
+  unchanged, and name it as reused. Reassess it after a material change. A new session is not a reason to
+  re-run an unchanged full suite or re-review unchanged code.
+- Never skip a required security or acceptance check, weaken an assertion, hide a failure, or mark an
+  unverified task complete to save time. Security, authorization, privacy, data integrity and concurrency
+  checks stay mandatory.
 - One **verification coordinator** per scope, the lead or an agent it names (normally
   `qa-engineer`), runs the consolidated checks. Other agents run only the targeted tests for their
   own changes, so test runs do not overlap.
