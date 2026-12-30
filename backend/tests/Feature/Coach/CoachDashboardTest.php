@@ -113,9 +113,10 @@ class CoachDashboardTest extends TestCase
             'checklist' => [
                 ['key' => 'profile_setup', 'state' => 'complete'],
                 ['key' => 'identity_verification', 'state' => 'coming_soon'],
-                ['key' => 'first_service', 'state' => 'coming_soon'],
+                ['key' => 'first_service', 'state' => 'incomplete'],
                 ['key' => 'availability', 'state' => 'coming_soon'],
             ],
+            'services' => ['published_count' => 0],
             'verification' => [
                 ['type' => 'identity', 'status' => 'not_verified', 'available' => false],
                 ['type' => 'credential', 'status' => 'not_verified', 'available' => false],
@@ -135,16 +136,18 @@ class CoachDashboardTest extends TestCase
             ->assertJsonPath('data.status_revision', 4);
     }
 
-    public function test_the_dashboard_returns_no_metric_values_ids_or_restriction_data(): void
+    public function test_the_dashboard_returns_only_the_published_count_and_no_ids_or_restriction_data(): void
     {
         $this->signedInCoach(CoachState::Active);
 
         $response = $this->api('GET', self::URI)->assertOk();
         $data = $response->json('data');
 
-        $this->assertSame(['lifecycle_status', 'status_revision', 'summary', 'completeness', 'checklist', 'verification'], array_keys($data));
+        $this->assertSame(['lifecycle_status', 'status_revision', 'summary', 'completeness', 'checklist', 'services', 'verification'], array_keys($data));
         $this->assertSame(['account_name', 'headline', 'skills', 'photo'], array_keys($data['summary']));
-        foreach (['earnings', 'sessions', 'bookings', 'services', 'booking', 'revenue', '₱', 'user_id', 'restricted', '"revision"', 'participation', 'basis', 'badge', '"verified"'] as $needle) {
+        // Feature 004 FR-056 supersedes OD-4c for this one figure.
+        $this->assertSame(['published_count' => 0], $data['services']);
+        foreach (['earnings', 'sessions', 'bookings', 'booking', 'revenue', '₱', 'user_id', 'restricted', '"revision"', 'participation', 'basis', 'badge', '"verified"'] as $needle) {
             $this->assertStringNotContainsString($needle, $response->getContent(), $needle);
         }
     }
@@ -202,7 +205,7 @@ class CoachDashboardTest extends TestCase
             ->assertJsonPath('data.summary.skills', ['Laravel', 'Web design']);
     }
 
-    public function test_checklist_items_two_to_four_are_always_coming_soon(): void
+    public function test_checklist_items_two_and_four_are_always_coming_soon(): void
     {
         foreach ([CoachState::Active, CoachState::Paused] as $state) {
             $this->jar = [];
@@ -210,7 +213,7 @@ class CoachDashboardTest extends TestCase
             $this->api('GET', self::URI)->assertOk()->assertJsonPath('data.checklist', [
                 ['key' => 'profile_setup', 'state' => 'complete'],
                 ['key' => 'identity_verification', 'state' => 'coming_soon'],
-                ['key' => 'first_service', 'state' => 'coming_soon'],
+                ['key' => 'first_service', 'state' => 'incomplete'],
                 ['key' => 'availability', 'state' => 'coming_soon'],
             ]);
         }

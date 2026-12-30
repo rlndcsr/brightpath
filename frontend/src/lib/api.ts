@@ -288,6 +288,10 @@ export type CoachCapabilities = {
   resume: boolean;
   deactivate: boolean;
   reactivate: boolean;
+  /** Feature 004 FR-006. */
+  view_services: boolean;
+  manage_services: boolean;
+  publish_services: boolean;
 };
 
 /** `GET /api/v1/coach` (contracts §1). `status_revision` is omitted for none, draft and suspended. */
@@ -362,7 +366,7 @@ export type CoachProfile = {
 
 export type CoachProfileUpdate = { revision: number; fields?: Partial<CoachProfileFields>; photo_id?: string | null };
 
-/** contracts §6. No metric values exist (OD-4c). */
+/** contracts §6. The only metric value is the Published Services count (Feature 004 FR-056). */
 export type CoachDashboardData = {
   lifecycle_status: LifecycleStatus;
   status_revision: number;
@@ -372,8 +376,10 @@ export type CoachDashboardData = {
     components: { key: string; weight: number; complete: boolean }[];
     suggestions: string[];
   };
-  checklist: { key: string; state: "complete" | "coming_soon" }[];
+  checklist: { key: string; state: "complete" | "incomplete" | "coming_soon" }[];
   verification: { type: string; status: string; available: boolean }[];
+  /** Services whose stored status is Published, whether or not they are currently available. */
+  services: { published_count: number };
 };
 
 /** Exact error messages of contracts §0.4 that the client must tell apart. */
@@ -454,4 +460,106 @@ export const coachApi = {
       `${COACH}/participation/${action}`,
       action === "deactivate" ? {} : { status_revision: statusRevision },
     ),
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Coach services (Feature 004; specs/004-coach-service-management/contracts/services-api.md). The backend is
+// authoritative for status, capabilities, validation, availability and every message.
+
+export type ServiceStatus = "draft" | "published" | "unpublished" | "archived";
+export type ExperienceLevel = "beginner" | "intermediate" | "advanced" | "all_levels";
+export type DeliveryFormat = "online" | "face_to_face" | "both";
+export type Place = { id: string; name: string };
+/** A province or equivalent area with its city or municipality. No street address exists (FR-012). */
+export type ServiceLocation = { area: Place; city: Place | null };
+
+export type ServiceFields = {
+  title: string | null;
+  learning_area: string | null;
+  description: string | null;
+  skills: string[];
+  experience_level: ExperienceLevel | null;
+  outcomes: string[];
+  preparation: string | null;
+  delivery_format: DeliveryFormat | null;
+  location: ServiceLocation | null;
+  duration_minutes: number | null;
+  /** An exact decimal string, e.g. "750.00"; never a number (FR-014). */
+  price: string | null;
+};
+
+export type ServiceFieldKey = keyof ServiceFields;
+export type ServiceSummaryFields = Pick<ServiceFields, "title" | "learning_area" | "delivery_format" | "duration_minutes" | "price">;
+
+/** What still prevents publication (contracts §2). */
+export type ServiceIssue = { field: ServiceFieldKey; kind: "missing" | "invalid" | "outdated" | "unavailable"; message: string };
+
+export type AvailabilityReason =
+  | "coach_suspended"
+  | "coach_deactivated"
+  | "coach_unavailable"
+  | "coach_paused"
+  | "restricted"
+  | "not_published"
+  | "outdated_learning_area"
+  | "outdated_location"
+  | "location_unavailable"
+  | "incomplete";
+
+/** contracts §2. `restriction` holds only the generic notice and an explanation authorized for the Coach (FR-068). */
+export type CoachService<F = ServiceFields> = {
+  id: string;
+  status: ServiceStatus;
+  revision: number;
+  updated_at: string | null;
+  fields: F;
+  issues: ServiceIssue[];
+  availability: { ready: boolean; reasons: AvailabilityReason[] };
+  restriction: { notice: string; explanation: string | null } | null;
+  actions: { edit: boolean; publish: boolean; unpublish: boolean; archive: boolean };
+};
+
+export type ServiceListItem = CoachService<ServiceSummaryFields>;
+export type ServiceFilter = "all" | ServiceStatus;
+
+/** `counts` cover all saved services; `total` is the number matching the search and filter (FR-050). */
+export type ServiceListData = {
+  data: ServiceListItem[];
+  meta: { page: number; per_page: number; total: number; last_page: number; counts: Record<ServiceFilter, number> };
+};
+
+/** What the editor submits: the location is sent as identifiers only. */
+export type ServiceInput = Omit<ServiceFields, "location"> & { location: { area_id: string; city_id: string | null } | null };
+
+export type LocationArea = Place & { cities: Place[] };
+
+type ServiceSaved = { message: string; data: CoachService };
+
+const SERVICES = `${COACH}/services`;
+const servicePath = (id: string) => `${SERVICES}/${encodeURIComponent(id)}`;
+
+export const SERVICE_NOT_FOUND = "Service not found.";
+
+/** The service carried by a 409 `already_created`: this creation succeeded earlier with other information. */
+export function alreadyCreated(error: ApiError): CoachService | null {
+  if (error.status !== 409 || error.body.code !== "already_created") return null;
+  return (error.body.data as unknown as CoachService | undefined) ?? null;
+}
+
+export const servicesApi = {
+  list: ({ status, search, page }: { status: ServiceFilter; search: string; page: number }) => {
+    const query = new URLSearchParams({ status, page: String(page) });
+    if (search) query.set("search", search);
+    return request<ServiceListData>("GET", `${SERVICES}?${query}`);
+  },
+  get: (id: string) => request<{ data: CoachService }>("GET", servicePath(id)),
+  /** The same `creation_key` creates at most one service, so a lost response can be repeated safely (FR-024). */
+  create: (input: { creation_key: string; intent: "draft" | "publish"; fields: ServiceInput }) => request<ServiceSaved>("POST", SERVICES, input),
+  update: (id: string, input: { revision: number; fields: ServiceInput }) => request<ServiceSaved>("PATCH", servicePath(id), input),
+  /** With `fields`, the changes and the Published status are saved together (FR-032). */
+  publish: (id: string, input: { revision: number; fields?: ServiceInput }) => request<ServiceSaved>("POST", `${servicePath(id)}/publish`, input),
+  unpublish: (id: string, revision: number) => request<ServiceSaved>("POST", `${servicePath(id)}/unpublish`, { revision }),
+  archive: (id: string, revision: number) => request<ServiceSaved>("POST", `${servicePath(id)}/archive`, { revision }),
+  /** Supported places. No areas means that no location reference is installed; a damaged one is a 503. */
+  locations: () => request<{ data: { edition: string | null; areas: LocationArea[] } }>("GET", `${COACH}/service-locations`),
 };

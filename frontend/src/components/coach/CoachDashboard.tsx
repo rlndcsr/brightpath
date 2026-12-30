@@ -14,13 +14,13 @@ import { useObjectUrls, useSavedPhotoUrl } from "./PhotoField";
  * Coach Dashboard (`GET /api/v1/coach/dashboard`; contracts/ui-routes.md §5; FR-064 to FR-070, FR-077, OD-4c).
  *
  * Everything shown comes from the backend: the profile summary, the completeness percentage (text and a progressbar),
- * the next suggestion, the readiness checklist and the verification rows. Active Services, Upcoming Sessions, Booking
- * Requests and Total Earnings are fixed "Coming soon" content: no value, no 0 and no ₱0.00. No rating, badge or
+ * the next suggestion, the readiness checklist and the verification rows. Published Services shows the saved count, including
+ * an actual 0, and no number while loading or after a failure (Feature 004 FR-056). Upcoming Sessions, Booking Requests
+ * and Total Earnings are fixed "Coming soon" content: no value, no 0 and no ₱0.00. No rating, badge or
  * completed future milestone is ever shown. Verification is private to the Coach and carries no badge.
  */
 
 const METRICS: { label: string; icon: IconName }[] = [
-  { label: "Active Services", icon: "services" },
   { label: "Upcoming Sessions", icon: "bookings" },
   { label: "Booking Requests", icon: "inbox" },
   { label: "Total Earnings", icon: "wallet" },
@@ -56,13 +56,13 @@ const SUGGESTION_LABEL: Record<string, string> = {
 };
 
 /** `/coach/dashboard`: the gate admits Active and Paused only (contracts/ui-routes.md §2). */
-export function CoachDashboardPage({ createServiceHref }: { createServiceHref?: string } = {}) {
-  return <CoachGate page="dashboard">{(coach) => <CoachDashboard coach={coach} createServiceHref={createServiceHref} />}</CoachGate>;
+export function CoachDashboardPage() {
+  return <CoachGate page="dashboard">{(coach) => <CoachDashboard coach={coach} />}</CoachGate>;
 }
 
 type Phase = "loading" | "ready" | "error";
 
-export function CoachDashboard({ coach, createServiceHref }: { coach: CoachStatus; createServiceHref?: string }) {
+export function CoachDashboard({ coach }: { coach: CoachStatus }) {
   const auth = useAuth();
   const { user } = auth;
   const coachStatus = useCoachStatus();
@@ -71,6 +71,8 @@ export function CoachDashboard({ coach, createServiceHref }: { coach: CoachStatu
   const { message, announced } = useOneTimeNotice("dashboard");
   const [phase, setPhase] = useState<Phase>("loading");
   const [data, setData] = useState<CoachDashboardData | null>(null);
+  // The latest load failed: the rest of the confirmed data may stay, but no count is shown.
+  const [stale, setStale] = useState(false);
   const sequence = useRef(0);
   const photoUrl = useSavedPhotoUrl(data?.summary.photo?.id ?? null, urls);
 
@@ -80,9 +82,11 @@ export function CoachDashboard({ coach, createServiceHref }: { coach: CoachStatu
       const response = await coachApi.dashboard();
       if (id !== sequence.current) return;
       setData(response.data);
+      setStale(false);
       setPhase("ready");
     } catch (error) {
       if (id !== sequence.current) return;
+      setStale(true);
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         // Contracts §0.4: re-check the session first, then the Coach state (the gate follows a state change).
         const status = await auth.refresh();
@@ -146,17 +150,11 @@ export function CoachDashboard({ coach, createServiceHref }: { coach: CoachStatu
                 <Icon name="arrowRight" size={18} className="arrow" />
               </GuardedLink>
             )}
-            {createServiceHref ? (
-              // Presentation prototype only (see app/(dashboard)/coach/dashboard/page.tsx).
-              <GuardedLink href={createServiceHref} className="btn btn-on-dark gap-2">
+            {coach.capabilities.manage_services && (
+              <GuardedLink href="/coach/services/new" className="btn btn-on-dark gap-2">
                 <Icon name="plus" size={18} />
                 Create a Service
               </GuardedLink>
-            ) : (
-              <SoonButton className="btn btn-on-dark gap-2 opacity-75">
-                <Icon name="plus" size={18} />
-                Create a Service
-              </SoonButton>
             )}
           </div>
         </div>
@@ -174,9 +172,22 @@ export function CoachDashboard({ coach, createServiceHref }: { coach: CoachStatu
         </p>
       )}
 
-      {/* The four modules aren't built yet: one quiet strip, never a value, a 0 or ₱0.00 (FR-077). */}
+      {/* One real figure; the other three modules aren't built yet, so they never show a value, a 0 or ₱0.00 (FR-077). */}
       <section aria-label="Overview" className="surface mt-6 grid grid-cols-2 lg:grid-cols-4">
-        {METRICS.map(({ label, icon }, i) => (
+        <div className="flex items-start gap-3 px-5 py-4">
+          <Icon name="services" size={20} className="mt-0.5 shrink-0 text-navy/50" />
+          <div className="min-w-0">
+            <h2 className="text-[14px] font-semibold leading-tight text-navy">Published Services</h2>
+            {phase === "ready" && data && !stale ? (
+              <p className="mt-1 text-[15px] font-semibold leading-snug tabular-nums text-navy">{data.services.published_count}</p>
+            ) : (
+              <p className="mt-1 text-[13px] leading-snug text-ink">{phase === "loading" ? "Loading…" : "Not available"}</p>
+            )}
+          </div>
+        </div>
+        {METRICS.map(({ label, icon }, index) => {
+          const i = index + 1;
+          return (
           <div
             key={label}
             className={`flex items-start gap-3 px-5 py-4 ${i % 2 === 1 ? "border-l border-navy/8" : ""} ${i >= 2 ? "border-t border-navy/8 lg:border-t-0" : ""} ${i === 2 ? "lg:border-l" : ""}`}
@@ -187,7 +198,8 @@ export function CoachDashboard({ coach, createServiceHref }: { coach: CoachStatu
               <p className="mt-1 text-[13px] leading-snug text-ink">Coming soon</p>
             </div>
           </div>
-        ))}
+          );
+        })}
       </section>
 
       {phase === "loading" && <DashboardSkeleton />}
@@ -219,8 +231,10 @@ export function CoachDashboard({ coach, createServiceHref }: { coach: CoachStatu
               </h2>
               <ul className="mt-4 divide-y divide-navy/8">
                 {data.checklist.map((item) => {
-                  // Only profile setup can ever be complete; the other items are future milestones (FR-069).
-                  const complete = item.key === "profile_setup" && item.state === "complete";
+                  // The first service follows the saved services (Feature 004 FR-066); identity and availability are future
+                  // milestones that are never complete (FR-069).
+                  const real = item.key === "profile_setup" || item.key === "first_service";
+                  const complete = real && item.state === "complete";
                   return (
                     <li key={item.key} className="flex items-center gap-3 py-3.5 first:pt-1 last:pb-0">
                       <span
@@ -232,7 +246,7 @@ export function CoachDashboard({ coach, createServiceHref }: { coach: CoachStatu
                       <span className={`min-w-0 flex-1 text-[15px] font-medium ${complete ? "text-navy" : "text-navy/80"}`}>
                         {CHECKLIST_LABEL[item.key] ?? item.key}
                       </span>
-                      <span className={`tag shrink-0 ${complete ? "bg-success/10 text-success" : "tag-muted"}`}>{complete ? "Complete" : "Coming soon"}</span>
+                      <span className={`tag shrink-0 ${complete ? "bg-success/10 text-success" : "tag-muted"}`}>{complete ? "Complete" : real && item.state === "incomplete" ? "Not done yet" : "Coming soon"}</span>
                     </li>
                   );
                 })}
@@ -343,24 +357,6 @@ function DashboardSkeleton() {
         <div className="surface h-64" />
       </div>
     </div>
-  );
-}
-
-/** An action whose module isn't built yet: focusable, announced as unavailable, does nothing; "Coming soon" on hover/focus. */
-function SoonButton({ className, children }: { className: string; children: React.ReactNode }) {
-  return (
-    <span className="group relative inline-flex">
-      <button type="button" aria-disabled="true" className={`${className} w-full cursor-not-allowed sm:w-auto`}>
-        {children}
-        <span className="sr-only"> (coming soon)</span>
-      </button>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-white px-2 py-1 text-[13px] font-medium text-navy opacity-0 shadow-[0_4px_12px_rgb(27_37_80/0.25)] transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
-      >
-        Coming soon
-      </span>
-    </span>
   );
 }
 

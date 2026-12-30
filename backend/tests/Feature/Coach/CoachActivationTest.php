@@ -80,7 +80,8 @@ class CoachActivationTest extends TestCase
         $this->assertNull($status['activation']);
 
         // The wording never implies verification, publication or bookings (FR-041), and the basis is never returned.
-        $body = strtolower((string) $response->getContent());
+        // The capability key publish_services (Feature 004) is a flag, not wording.
+        $body = str_replace('"publish_services"', '', strtolower((string) $response->getContent()));
         foreach (['verif', 'publish', 'book', 'basis', 'development'] as $word) {
             $this->assertStringNotContainsString($word, $body);
         }

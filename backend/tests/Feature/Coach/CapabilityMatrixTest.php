@@ -34,11 +34,11 @@ class CapabilityMatrixTest extends TestCase
             'none' => [CoachState::None, false, ['start_onboarding']],
             'draft, not eligible' => [CoachState::Draft, false, ['edit_draft', 'manage_photo']],
             'draft, eligible' => [CoachState::Draft, true, ['edit_draft', 'activate', 'manage_photo']],
-            'active' => [CoachState::Active, true, ['view_dashboard', 'view_profile', 'edit_profile', 'manage_photo', 'pause', 'deactivate']],
-            'paused' => [CoachState::Paused, true, ['view_dashboard', 'view_profile', 'edit_profile', 'manage_photo', 'resume', 'deactivate']],
-            'deactivated' => [CoachState::Deactivated, true, ['view_profile', 'reactivate']],
-            'suspended' => [CoachState::Suspended, true, ['view_profile']],
-            'ineligible' => [CoachState::Ineligible, false, ['view_profile', 'pause', 'deactivate']],
+            'active' => [CoachState::Active, true, ['view_dashboard', 'view_profile', 'edit_profile', 'manage_photo', 'pause', 'deactivate', 'view_services', 'manage_services', 'publish_services']],
+            'paused' => [CoachState::Paused, true, ['view_dashboard', 'view_profile', 'edit_profile', 'manage_photo', 'resume', 'deactivate', 'view_services', 'manage_services']],
+            'deactivated' => [CoachState::Deactivated, true, ['view_profile', 'reactivate', 'view_services']],
+            'suspended' => [CoachState::Suspended, true, ['view_profile', 'view_services']],
+            'ineligible' => [CoachState::Ineligible, false, ['view_profile', 'pause', 'deactivate', 'view_services']],
         ];
     }
 
@@ -57,6 +57,7 @@ class CapabilityMatrixTest extends TestCase
         $this->assertSame([
             'start_onboarding', 'edit_draft', 'activate', 'view_dashboard', 'view_profile', 'edit_profile',
             'manage_photo', 'pause', 'resume', 'deactivate', 'reactivate',
+            'view_services', 'manage_services', 'publish_services',
         ], array_keys($flags));
         $this->assertSame($granted, array_keys(array_filter($flags)));
 

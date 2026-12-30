@@ -44,7 +44,7 @@
   - *All functional requirements have clear acceptance criteria*: **unresolved, pending owner approval**. FR-046, FR-056,
     FR-065 and FR-066 now have scenarios (US7, US9), but the expected results of the requirements above could change.
 - Validation iteration 3 (2026-12-26, after final approval of I-1 to I-9 and OA-1 to OA-3): 16 of 16 items pass. This is a
-  quality result, not owner acceptance.
+  quality result; the owner's formal acceptance was given separately, afterwards (see the note below).
   - *Requirements are testable and unambiguous*: now passes. The requirements that were provisional state one definite
     rule each: FR-009 (I-3), FR-012 (I-6), FR-017 (OA-1), FR-022 and FR-067 (I-5, OA-2, OA-3), FR-025 (I-8), FR-047 and
     FR-068 (I-9), FR-050 (I-7).
@@ -55,3 +55,5 @@
   tests, WCAG 2.2 AA) and to the approved route names (D-SERVICE.23). Database, API, concurrency, evidence and location
   data mechanisms are left to planning.
 - All 32 decisions, nine interpretations and three ambiguity decisions are mapped under Decision Traceability.
+- Owner acceptance: the owner formally accepted the specification after iteration 3, before planning started. The
+  acceptance was confirmed in the owner's Feature 004 development brief of 2026-12-29; its exact time is not recorded.

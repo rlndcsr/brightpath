@@ -1,17 +1,13 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { ServiceEditorPage } from "@/components/services/ServiceEditor";
 
 export const metadata: Metadata = {
-  title: "Edit service (prototype)",
+  title: "Edit service",
   robots: { index: false, follow: false },
 };
 
-/** Coach service PRESENTATION PROTOTYPE: simulated editing of a sample service. Gated like My Services; otherwise the 404 page. */
-export default async function PrototypeEditServicePage({ params }: { params: Promise<{ id: string }> }) {
-  if (process.env.NODE_ENV === "development" && process.env.BRIGHTPATH_MARKETPLACE_PROTOTYPE === "1") {
-    const { id } = await params;
-    const { ServiceEditorPrototype } = await import("@/prototype/marketplace/ServiceEditorPrototype");
-    return <ServiceEditorPrototype serviceId={id} />;
-  }
-  notFound();
+// Feature 004: the same editor as creation (FR-058).
+export default async function EditServiceRoute({ params }: PageProps<"/coach/services/[id]/edit">) {
+  const { id } = await params;
+  return <ServiceEditorPage serviceId={id} />;
 }

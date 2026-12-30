@@ -149,6 +149,22 @@ final class CoachAccess
             CoachCapability::Deactivate,
             CoachCapability::Resume,
             CoachCapability::Reactivate => $this->lifecycleDenial($standing, $capability),
+
+            // Feature 004 FR-006. Lifecycle rules and service restrictions apply after these cells.
+            CoachCapability::ViewServices => $state->hasProfile() ? null : CoachException::noProfile(),
+
+            CoachCapability::ManageServices => match ($state) {
+                CoachState::None, CoachState::Draft => CoachException::noProfile(),
+                CoachState::Active, CoachState::Paused => null,
+                default => CoachException::capabilityDenied(),
+            },
+
+            CoachCapability::PublishServices => match ($state) {
+                CoachState::None, CoachState::Draft => CoachException::noProfile(),
+                CoachState::Active => null,
+                CoachState::Paused => CoachException::publishingWhilePaused(),
+                default => CoachException::capabilityDenied(),
+            },
         };
     }
 
@@ -173,6 +189,9 @@ final class CoachAccess
             'resume' => $allows(CoachCapability::Resume),
             'deactivate' => $allows(CoachCapability::Deactivate),
             'reactivate' => $allows(CoachCapability::Reactivate),
+            'view_services' => $allows(CoachCapability::ViewServices),
+            'manage_services' => $allows(CoachCapability::ManageServices),
+            'publish_services' => $allows(CoachCapability::PublishServices),
         ];
     }
 

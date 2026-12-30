@@ -74,7 +74,7 @@ class RouteInventoryTest extends TestCase
         }
     }
 
-    /** Feature 002: the 16 Coach routes (contracts §10). */
+    /** Feature 002: the 16 Coach routes (contracts §10). Feature 004: the 8 service routes (services-api §1). */
     private const COACH_ROUTES = [
         'GET api/v1/coach',
         // Increment 2 (contracts §2, §3, §5).
@@ -95,6 +95,15 @@ class RouteInventoryTest extends TestCase
         'POST api/v1/coach/participation/resume',
         'POST api/v1/coach/participation/deactivate',
         'POST api/v1/coach/participation/reactivate',
+        // Feature 004.
+        'GET api/v1/coach/service-locations',
+        'GET api/v1/coach/services',
+        'POST api/v1/coach/services',
+        'GET api/v1/coach/services/{service}',
+        'PATCH api/v1/coach/services/{service}',
+        'POST api/v1/coach/services/{service}/publish',
+        'POST api/v1/coach/services/{service}/unpublish',
+        'POST api/v1/coach/services/{service}/archive',
     ];
 
     /**

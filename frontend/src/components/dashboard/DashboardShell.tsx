@@ -30,7 +30,7 @@ import { Icon, type IconName } from "./icons";
  * changes on a page are protected by the `NavigationBlocker` dialog.
  */
 /** Links set only by the gated marketplace presentation prototype; without them these items stay Coming soon. */
-type PrototypeLinks = { coachServices: string; learnerBookings: string; coachBookings: string };
+type PrototypeLinks = { learnerBookings: string; coachBookings: string };
 
 export function DashboardShell({ children, prototypeLinks }: { children: React.ReactNode; prototypeLinks?: PrototypeLinks }) {
   return (
@@ -156,17 +156,18 @@ const learnerNav = (becomeCoach: boolean, links?: PrototypeLinks): Nav => ({
 });
 
 // Coach items depend on the backend's capabilities, and unavailable items are never working links (FR-075).
-// Overview needs `view_dashboard`, My Coach Profile needs `view_profile`; Services to Earnings stay Coming soon (FR-077).
+// Overview needs `view_dashboard`, My Services `view_services` (Feature 004 FR-048) and My Coach Profile `view_profile`;
+// Bookings to Earnings stay Coming soon (FR-077).
 const coachNav = (coach: CoachStatus | null, links?: PrototypeLinks): Nav => ({
   label: "Coach workspace",
   primary: [
     ...(coach?.capabilities.view_dashboard ? [{ href: "/coach/dashboard", label: "Overview", icon: "dashboard" as const }] : []),
-    ...(links && coach?.capabilities.view_dashboard ? [{ href: links.coachServices, label: "My Services", icon: "services" as const }] : []),
+    ...(coach?.capabilities.view_services ? [{ href: "/coach/services", label: "My Services", icon: "services" as const }] : []),
     ...(links && coach?.capabilities.view_dashboard ? [{ href: links.coachBookings, label: "Bookings", icon: "bookings" as const }] : []),
     ...(coach?.capabilities.view_profile ? [{ href: "/coach/profile", label: "My Coach Profile", icon: "profile" as const }] : []),
   ],
   upcoming: [
-    ...(links ? [] : [{ label: "My Services", icon: "services" as const }, { label: "Bookings", icon: "bookings" as const }]),
+    ...(links ? [] : [{ label: "Bookings", icon: "bookings" as const }]),
     { label: "Availability", icon: "clock" },
     { label: "Messages", icon: "messages" },
     { label: "Earnings", icon: "wallet" },

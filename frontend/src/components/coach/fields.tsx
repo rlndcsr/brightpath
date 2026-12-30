@@ -135,6 +135,9 @@ export function TagInput({
   onAdd,
   disabled,
   maxLength,
+  error: submitted,
+  text,
+  onText,
 }: {
   id: string;
   label: string;
@@ -142,14 +145,22 @@ export function TagInput({
   onAdd: (value: string) => string | null;
   disabled?: boolean;
   maxLength: number;
+  /** An error about the whole list from a submission. One about the typed text comes first. */
+  error?: string;
+  /** Pass both when the form needs to know about text that was typed but not added yet. */
+  text?: string;
+  onText?: (text: string) => void;
 }) {
-  const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [own, setOwn] = useState("");
+  const value = text ?? own;
+  const setValue = onText ?? setOwn;
+  const [typed, setTyped] = useState<string | null>(null);
+  const error = typed ?? submitted ?? null;
   const add = () => {
     const v = normalizeSkill(value);
     if (!v) return;
     const problem = onAdd(v);
-    setError(problem);
+    setTyped(problem);
     if (!problem) setValue("");
   };
   const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
@@ -171,7 +182,7 @@ export function TagInput({
           placeholder={disabled ? "Skill limit reached" : "e.g. Algebra, Calligraphy, Excel"}
           onChange={(e) => {
             setValue(e.target.value);
-            setError(null);
+            setTyped(null);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {

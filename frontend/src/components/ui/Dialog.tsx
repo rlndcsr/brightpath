@@ -157,39 +157,58 @@ type UnsavedChangesDialogProps = {
   /** Save, then continue; on failure the owner closes the dialog and shows its own failure message. */
   onSaveAndExit: () => void;
   saving?: boolean;
+  /** A save sent earlier is still on its way (`newer`: and more was entered since). The dialog can't promise to stop it. */
+  waiting?: false | "sent" | "newer";
 };
 
+const UNSAVED_COPY = {
+  ask: {
+    title: "You have unsaved changes",
+    text: "Your latest changes haven't been saved yet. If you leave without saving, only those changes are lost; what you saved before stays as it is.",
+  },
+  sent: {
+    title: "Your changes are being saved",
+    text: "They have already been sent. You'll leave this page as soon as the save finishes. If you leave now, the save may still go through.",
+  },
+  newer: {
+    title: "Your earlier changes are being saved",
+    text: "What you entered since then isn't saved yet. When the save finishes, you can choose what to do with it. If you leave now, it is lost, and the earlier save may still go through.",
+  },
+} as const;
+
 /** The three-choice dialog for application-controlled navigation with unsaved changes (FR-108). */
-export function UnsavedChangesDialog({ open, onStay, onLeave, onSaveAndExit, saving }: UnsavedChangesDialogProps) {
+export function UnsavedChangesDialog({ open, onStay, onLeave, onSaveAndExit, saving, waiting }: UnsavedChangesDialogProps) {
   const id = useId();
   const stayRef = useRef<HTMLButtonElement | null>(null);
+  const copy = UNSAVED_COPY[waiting || "ask"];
   const idle = (action: () => void) => () => {
     if (!saving) action();
   };
   return (
     <Dialog open={open} onDismiss={onStay} dismissible={!saving} titleId={`${id}-title`} descriptionId={`${id}-desc`} initialFocus={stayRef}>
       <h2 id={`${id}-title`} className="font-serif text-[24px] font-medium leading-[1.15] tracking-[-0.02em] text-navy">
-        You have unsaved changes
+        {copy.title}
       </h2>
-      <p id={`${id}-desc`} className="mt-3 text-[15px] leading-[1.55] text-ink">
-        Your latest changes haven&apos;t been saved yet. If you leave without saving, only those changes are lost; what
-        you saved before stays as it is.
+      <p id={`${id}-desc`} aria-live="polite" className="mt-3 text-[15px] leading-[1.55] text-ink">
+        {copy.text}
       </p>
       <div className="mt-7 flex flex-col-reverse gap-2.5 sm:flex-row sm:flex-wrap sm:justify-end">
         <button ref={stayRef} type="button" onClick={idle(onStay)} aria-disabled={saving || undefined} className={secondary}>
           Stay
         </button>
         <button type="button" onClick={idle(onLeave)} aria-disabled={saving || undefined} className={secondary}>
-          Leave without saving
+          {waiting ? "Leave now" : "Leave without saving"}
         </button>
-        <button
-          type="button"
-          onClick={idle(onSaveAndExit)}
-          aria-disabled={saving || undefined}
-          className="btn btn-primary aria-disabled:cursor-progress aria-disabled:opacity-80"
-        >
-          {saving ? "Saving…" : "Save and exit"}
-        </button>
+        {!waiting && (
+          <button
+            type="button"
+            onClick={idle(onSaveAndExit)}
+            aria-disabled={saving || undefined}
+            className="btn btn-primary aria-disabled:cursor-progress aria-disabled:opacity-80"
+          >
+            {saving ? "Saving…" : "Save and exit"}
+          </button>
+        )}
       </div>
     </Dialog>
   );

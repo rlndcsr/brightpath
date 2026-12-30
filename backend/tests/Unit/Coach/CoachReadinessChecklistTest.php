@@ -12,7 +12,8 @@ use Tests\TestCase;
  * Verifies:
  * - Exactly four items in the fixed order (FR-069).
  * - Item 1 (profile_setup) is complete when a profile exists and not complete otherwise.
- * - Items 2 to 4 always have state coming_soon and can NEVER be complete (FR-069).
+ * - Items 2 and 4 always have state coming_soon and can NEVER be complete (FR-069).
+ * - Item 3 (first_service) follows the saved services (Feature 004 FR-066, which supersedes FR-069 for it).
  * - No metric values are included in the result (OD-4c).
  *
  * Does not use RefreshDatabase: CoachReadinessChecklist is a pure function that only
@@ -59,8 +60,8 @@ class CoachReadinessChecklistTest extends TestCase
 
     public function test_secondary_items_are_always_coming_soon(): void
     {
-        // Items 2–4 must be coming_soon regardless of whether a profile exists (FR-069).
-        foreach ([[1, 'identity_verification'], [2, 'first_service'], [3, 'availability']] as [$index, $key]) {
+        // Items 2 and 4 must be coming_soon regardless of whether a profile exists (FR-069).
+        foreach ([[1, 'identity_verification'], [3, 'availability']] as [$index, $key]) {
             $this->assertSame($key, $this->checklist->forProfile(null)[$index]['key'], "{$key} key (no profile)");
             $this->assertSame('coming_soon', $this->checklist->forProfile(null)[$index]['state'], "{$key} state (no profile)");
 
@@ -69,11 +70,18 @@ class CoachReadinessChecklistTest extends TestCase
         }
     }
 
+    public function test_the_first_service_item_is_complete_only_with_a_current_service(): void
+    {
+        $this->assertSame(['key' => 'first_service', 'state' => 'incomplete'], $this->checklist->forProfile(new CoachProfile)[2]);
+        $this->assertSame(['key' => 'first_service', 'state' => 'incomplete'], $this->checklist->forProfile(new CoachProfile, false)[2]);
+        $this->assertSame(['key' => 'first_service', 'state' => 'complete'], $this->checklist->forProfile(new CoachProfile, true)[2]);
+    }
+
     public function test_secondary_items_can_never_be_complete(): void
     {
-        // Design invariant (FR-069): items 2–4 must NEVER have state "complete".
+        // Design invariant (FR-069): items 2 and 4 must NEVER have state "complete".
         foreach ([null, new CoachProfile] as $profile) {
-            foreach ([1, 2, 3] as $index) {
+            foreach ([1, 3] as $index) {
                 $item = $this->checklist->forProfile($profile)[$index];
                 $this->assertNotEquals(
                     'complete',

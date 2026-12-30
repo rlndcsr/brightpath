@@ -1,17 +1,14 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { ServicePreviewPage } from "@/components/services/ServicePreview";
 
 export const metadata: Metadata = {
-  title: "Service preview (prototype)",
+  title: "Service preview",
   robots: { index: false, follow: false },
 };
 
-/** Coach service PRESENTATION PROTOTYPE: preview of one sample service. Gated like My Services; otherwise the 404 page. */
-export default async function PrototypeServicePreviewPage({ params }: { params: Promise<{ id: string }> }) {
-  if (process.env.NODE_ENV === "development" && process.env.BRIGHTPATH_MARKETPLACE_PROTOTYPE === "1") {
-    const { id } = await params;
-    const { ServicePreviewPrototype } = await import("@/prototype/marketplace/ServicePreview");
-    return <ServicePreviewPrototype serviceId={id} />;
-  }
-  notFound();
+// Feature 004: the owner's private preview of the saved service (FR-053 to FR-055). The page sets "Service not found"
+// itself, because only the signed-in browser can read the service.
+export default async function ServicePreviewRoute({ params }: PageProps<"/coach/services/[id]">) {
+  const { id } = await params;
+  return <ServicePreviewPage serviceId={id} />;
 }

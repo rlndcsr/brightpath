@@ -62,6 +62,7 @@ class CoachEnumsTest extends TestCase
             'start_onboarding', 'view_draft', 'save_draft', 'manage_draft_photo', 'discard_draft', 'activate',
             'view_dashboard', 'view_completeness', 'view_checklist', 'view_verification', 'view_profile', 'view_photo',
             'view_status', 'edit_profile', 'manage_profile_photo', 'pause', 'deactivate', 'resume', 'reactivate',
+            'view_services', 'manage_services', 'publish_services',
         ], array_column(CoachCapability::cases(), 'value'));
 
         $eligibilityDependent = array_values(array_filter(CoachCapability::cases(), fn (CoachCapability $c) => $c->requiresEligibility()));
@@ -69,6 +70,7 @@ class CoachEnumsTest extends TestCase
             CoachCapability::Activate, CoachCapability::ViewDashboard, CoachCapability::ViewCompleteness,
             CoachCapability::ViewChecklist, CoachCapability::ViewVerification, CoachCapability::EditProfile,
             CoachCapability::ManageProfilePhoto, CoachCapability::Resume, CoachCapability::Reactivate,
+            CoachCapability::ManageServices, CoachCapability::PublishServices,
         ], $eligibilityDependent);
     }
 

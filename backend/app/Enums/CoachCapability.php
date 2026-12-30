@@ -28,6 +28,10 @@ enum CoachCapability: string
     case Deactivate = 'deactivate';
     case Resume = 'resume';
     case Reactivate = 'reactivate';
+    // Feature 004 FR-006.
+    case ViewServices = 'view_services';
+    case ManageServices = 'manage_services';
+    case PublishServices = 'publish_services';
 
     /** Eligibility-dependent rows, marked (E) in FR-079. */
     public function requiresEligibility(): bool
@@ -35,6 +39,7 @@ enum CoachCapability: string
         return in_array($this, [
             self::Activate, self::ViewDashboard, self::ViewCompleteness, self::ViewChecklist, self::ViewVerification,
             self::EditProfile, self::ManageProfilePhoto, self::Resume, self::Reactivate,
+            self::ManageServices, self::PublishServices,
         ], true);
     }
 

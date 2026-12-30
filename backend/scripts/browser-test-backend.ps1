@@ -25,6 +25,11 @@
       -StartMailpit -MailpitPath <mailpit.exe>
                Restarts only the recorded, stopped test Mailpit with the same executable and arguments, and confirms its
                loopback listeners again.
+      -Start -WithoutMailpit
+               Feature 004 (T046), for journeys that send no email: the same start without Mailpit. Ports 1026 and 8026
+               must be free and stay closed, and mail stays pinned to 127.0.0.1:1026, so any mail attempt fails and
+               nothing is delivered anywhere. It is not evidence for a mail journey. It cannot be combined with
+               -MailpitPath.
       -Start ... -StandardActivation
                Feature 003 (T049): also enables the local standard Coach activation pathway for the started backend
                (process-only BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION=true). Without the switch the setting is pinned
@@ -63,6 +68,7 @@ param(
     [switch] $StopMailpit,
     [switch] $StartMailpit,
     [string] $MailpitPath,
+    [switch] $WithoutMailpit,
     [switch] $StandardActivation,
     [switch] $ActivationBasisReport,
     [switch] $AllowDefaultDistDir
@@ -77,6 +83,9 @@ if ($actions.Count -ne 1) {
 }
 if ($StandardActivation -and -not $Start) {
     throw '-StandardActivation applies only to -Start.'
+}
+if ($WithoutMailpit -and (-not $Start -or $MailpitPath)) {
+    throw '-WithoutMailpit applies only to -Start, without -MailpitPath.'
 }
 
 $BackendDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -117,7 +126,14 @@ $FixtureAllowlist = @(
     'bt.inactive@browser-test.example',
     'bt.lifecycle@browser-test.example',
     'bt.stale@browser-test.example',
-    'bt.revoke@browser-test.example'
+    'bt.revoke@browser-test.example',
+    'bt.svcnew@browser-test.example',
+    'bt.svcedit@browser-test.example',
+    'bt.svcmany@browser-test.example',
+    'bt.svcpaused@browser-test.example',
+    'bt.svcrestr@browser-test.example',
+    'bt.svcold@browser-test.example',
+    'bt.svcother@browser-test.example'
 ) -join ','
 
 function Read-SecretFile([string] $Name) {
@@ -477,7 +493,7 @@ if ($Start) {
             throw "Port $port is already in use; nothing was started and no existing process was touched."
         }
     }
-    $mailpitExe = Resolve-ApprovedMailpit $MailpitPath
+    $mailpitExe = if ($WithoutMailpit) { $null } else { Resolve-ApprovedMailpit $MailpitPath }
     if ((Test-Path -LiteralPath $MailpitDir) -and @(Get-ChildItem -LiteralPath $MailpitDir -Force).Count -gt 0) {
         throw 'storage/app/browser-test/mailpit is not empty (left by an earlier run): run -Stop first (nothing was started).'
     }
@@ -491,9 +507,14 @@ if ($Start) {
     Invoke-Artisan @('db:seed', '--class=Database\Seeders\BrowserTest\BrowserTestPreflightSeeder', '--no-interaction')
     Assert-EffectiveMailConfiguration
 
-    $mailpit = Start-TestMailpit $mailpitExe
-    # Recorded at once, so -Stop can clean up whatever happens next.
-    Write-ProcessRecords @($mailpit)
+    $mailpit = $null
+    if ($WithoutMailpit) {
+        Write-Host "Without Mailpit: ports $MailpitSmtpPort and $MailpitHttpPort stay closed, so no mail can be sent."
+    } else {
+        $mailpit = Start-TestMailpit $mailpitExe
+        # Recorded at once, so -Stop can clean up whatever happens next.
+        Write-ProcessRecords @($mailpit)
+    }
 
     # Laravel's router script resolves public/index.php from the working directory, as `php artisan serve` does.
     $router = Join-Path $BackendDir 'vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
@@ -512,8 +533,8 @@ if ($Start) {
 
     Start-Sleep -Milliseconds 500
     $records = @(
-        $mailpit,
-        [pscustomobject]@{ role = 'backend'; pid = $backend.Id; port = $BackendPort; commandLine = (Get-CommandLine $backend.Id) },
+        $mailpit | Where-Object { $_ }
+        [pscustomobject]@{ role = 'backend'; pid = $backend.Id; port = $BackendPort; commandLine = (Get-CommandLine $backend.Id) }
         [pscustomobject]@{ role = 'frontend'; pid = $frontend.Id; port = $FrontendPort; commandLine = (Get-CommandLine $frontend.Id) }
     )
     Write-ProcessRecords $records
@@ -531,7 +552,7 @@ if ($Start) {
             Write-Warning "Port $($record.port) is owned by process $owner, not the recorded $($record.pid)."
         }
     }
-    Write-Host "Started: backend http://${BackendHost}:$BackendPort (pid $($backend.Id)), frontend http://${BackendHost}:$FrontendPort (pid $($frontend.Id)), test Mailpit (pid $($mailpit.pid))."
+    Write-Host "Started: backend http://${BackendHost}:$BackendPort (pid $($backend.Id)), frontend http://${BackendHost}:$FrontendPort (pid $($frontend.Id)), $(if ($mailpit) { "test Mailpit (pid $($mailpit.pid))" } else { 'no Mailpit' })."
     return
 }
 
@@ -542,7 +563,7 @@ if ($StopMailpit -or $StartMailpit) {
     $records = Read-ProcessRecords
     $mailpit = @($records | Where-Object { $_.role -eq 'mailpit' })
     if ($mailpit.Count -ne 1) {
-        throw 'No recorded test Mailpit. Refused.'
+        throw 'No recorded test Mailpit (started with -WithoutMailpit?). Refused.'
     }
     $mailpit = $mailpit[0]
 

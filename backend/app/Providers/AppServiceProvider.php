@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Auth\RememberAwareUserProvider;
 use App\Coach\Photos\CoachPhotoDirectory;
+use App\CoachServices\Locations\LocationReference;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +21,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(CoachPhotoDirectory::class, fn () => CoachPhotoDirectory::forEnvironment());
+        $this->app->singleton(LocationReference::class, fn () => LocationReference::forEnvironment());
     }
 
     /**
@@ -71,7 +73,8 @@ class AppServiceProvider extends ServiceProvider
         // and devices. Every Coach route authenticates before throttling; the IP fallback is never the normal path.
         $perUser = fn (string $name, Request $request) => $name.'|'.($request->user()?->getAuthIdentifier() ?? $request->ip());
 
-        foreach (['coach-read' => 120, 'coach-photo-read' => 120, 'coach-write' => 30, 'coach-activate' => 10, 'coach-lifecycle' => 10] as $name => $perMinute) {
+        foreach (['coach-read' => 120, 'coach-photo-read' => 120, 'coach-write' => 30, 'coach-activate' => 10, 'coach-lifecycle' => 10,
+            'coach-service-read' => 120, 'coach-service-write' => 30] as $name => $perMinute) {
             RateLimiter::for($name, fn (Request $request) => Limit::perMinute($perMinute)->by($perUser($name, $request)));
         }
 

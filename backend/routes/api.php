@@ -10,11 +10,13 @@ use App\Http\Controllers\Api\V1\Coach\ActivateCoachController;
 use App\Http\Controllers\Api\V1\Coach\CoachDashboardController;
 use App\Http\Controllers\Api\V1\Coach\CoachPhotoController;
 use App\Http\Controllers\Api\V1\Coach\CoachProfileController;
+use App\Http\Controllers\Api\V1\Coach\CoachServiceController;
 use App\Http\Controllers\Api\V1\Coach\CoachStatusController;
 use App\Http\Controllers\Api\V1\Coach\DiscardCoachPhotoController;
 use App\Http\Controllers\Api\V1\Coach\DiscardOnboardingDraftController;
 use App\Http\Controllers\Api\V1\Coach\OnboardingDraftController;
 use App\Http\Controllers\Api\V1\Coach\ParticipationController;
+use App\Http\Controllers\Api\V1\Coach\ServiceLocationController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -98,4 +100,14 @@ Route::prefix('v1/coach')
         Route::post('photos', [CoachPhotoController::class, 'store'])->middleware('throttle:coach-photo-upload');
         Route::get('photos/{photo}', [CoachPhotoController::class, 'show'])->middleware('throttle:coach-photo-read');
         Route::post('photos/{photo}/discard', DiscardCoachPhotoController::class)->middleware('throttle:coach-write');
+
+        // Services (Feature 004; contracts/services-api.md). {service} is a public ID resolved by an owner-scoped query.
+        Route::get('service-locations', ServiceLocationController::class)->middleware('throttle:coach-service-read');
+        Route::get('services', [CoachServiceController::class, 'index'])->middleware('throttle:coach-service-read');
+        Route::post('services', [CoachServiceController::class, 'store'])->middleware('throttle:coach-service-write');
+        Route::get('services/{service}', [CoachServiceController::class, 'show'])->middleware('throttle:coach-service-read');
+        Route::patch('services/{service}', [CoachServiceController::class, 'update'])->middleware('throttle:coach-service-write');
+        foreach (['publish', 'unpublish', 'archive'] as $action) {
+            Route::post("services/{service}/{$action}", [CoachServiceController::class, $action])->middleware('throttle:coach-service-write');
+        }
     });

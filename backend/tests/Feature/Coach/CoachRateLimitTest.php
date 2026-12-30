@@ -110,6 +110,14 @@ class CoachRateLimitTest extends TestCase
         'POST api/v1/coach/participation/resume' => 'coach-lifecycle',
         'POST api/v1/coach/participation/deactivate' => 'coach-lifecycle',
         'POST api/v1/coach/participation/reactivate' => 'coach-lifecycle',
+        'GET api/v1/coach/service-locations' => 'coach-service-read',
+        'GET api/v1/coach/services' => 'coach-service-read',
+        'POST api/v1/coach/services' => 'coach-service-write',
+        'GET api/v1/coach/services/01JF8Y3K2M7Q9T4V6W8X0Z1A2B' => 'coach-service-read',
+        'PATCH api/v1/coach/services/01JF8Y3K2M7Q9T4V6W8X0Z1A2B' => 'coach-service-write',
+        'POST api/v1/coach/services/01JF8Y3K2M7Q9T4V6W8X0Z1A2B/publish' => 'coach-service-write',
+        'POST api/v1/coach/services/01JF8Y3K2M7Q9T4V6W8X0Z1A2B/unpublish' => 'coach-service-write',
+        'POST api/v1/coach/services/01JF8Y3K2M7Q9T4V6W8X0Z1A2B/archive' => 'coach-service-write',
     ];
 
     public function test_the_11th_upload_in_a_minute_and_the_51st_in_a_day_are_limited(): void

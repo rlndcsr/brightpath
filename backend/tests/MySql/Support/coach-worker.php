@@ -36,6 +36,12 @@
  *   store-photo       {user_id}                         a valid 640×640 JPEG through the real validation pipeline
  *   purge-photo       {photo_id}                        CoachPhotoStore::purgePhoto()
  *   retire-photo      {user_id, photo_id}               account-locked discard (purge after commit)
+ *   create-service    {user_id, email, input}           CreateService with {creation_key, intent, fields}
+ *   update-service    {user_id, email, service, input}  UpdateService with {revision, fields}
+ *   publish-service, unpublish-service, archive-service
+ *                     {user_id, email, service, input}  ChangeServiceStatus with {revision, fields?}
+ *   restrict-service  {service}                         administrator restriction (ServiceRestrictionService)
+ *   (service is the public ID)
  * Holder action: hold-lock {lock: account|photo, id, then: [{action, params}]}
  *
  * Security: BRIGHTPATH_TEST_DB_PASSWORD comes from the process environment only; it is never printed or logged.
@@ -63,11 +69,16 @@ use App\Coach\Photos\CoachPhotoSanitizer;
 use App\Coach\Photos\CoachPhotoStore;
 use App\Coach\Support\AccountLock;
 use App\Coach\Support\CoachPhotoReferences;
+use App\CoachServices\Actions\ChangeServiceStatus;
+use App\CoachServices\Actions\CreateService;
+use App\CoachServices\Actions\UpdateService;
+use App\CoachServices\ServiceRestrictionService;
 use App\Enums\CoachActorType;
 use App\Enums\CoachCapability;
 use App\Enums\RestrictionReasonCategory;
 use App\Models\CoachPhoto;
 use App\Models\CoachProfile;
+use App\Models\CoachService;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Application;
@@ -342,6 +353,32 @@ function prepareAction(Application $app, string $action, array $params): Closure
                 $app->make(CoachPhotoReferences::class)->discard($photoId);
 
                 return ['ok' => true];
+            });
+        })(),
+        'create-service' => (function () use ($app, $params, $user) {
+            $u = $user();
+
+            return fn () => wrap(function () use ($app, $u, $params) {
+                ['outcome' => $outcome, 'service' => $service] = $app->make(CreateService::class)->handle($u, (array) $params['input']);
+
+                return ['outcome' => $outcome, 'service' => $service->public_id];
+            });
+        })(),
+        'update-service', 'publish-service', 'unpublish-service', 'archive-service' => (function () use ($app, $params, $user, $action) {
+            $u = $user();
+            [$id, $input] = [(string) $params['service'], (array) $params['input']];
+
+            return fn () => wrap(fn () => ['new_revision' => ($action === 'update-service'
+                ? $app->make(UpdateService::class)->handle($u, $id, $input)
+                : $app->make(ChangeServiceStatus::class)->{str_replace('-service', '', $action)}($u, $id, $input))->revision]);
+        })(),
+        'restrict-service' => (function () use ($app, $params) {
+            $service = CoachService::query()->where('public_id', (string) $params['service'])->firstOrFail();
+
+            return fn () => wrap(function () use ($app, $service) {
+                $app->make(ServiceRestrictionService::class)->apply($service, RestrictionReasonCategory::Policy, CoachActorType::Administrator);
+
+                return [];
             });
         })(),
         default => throw new InvalidArgumentException("Unknown action '{$action}'."),

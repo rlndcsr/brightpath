@@ -36,6 +36,8 @@ class CoachRestrictionTest extends TestCase
 
     private const PHOTO_ID = '01JF8Y3K2M7Q9T4V6W8X0Z1A2B';
 
+    private const SERVICE_ID = '01JF8Y3K2M7Q9T4V6W8X0Z1A2C';
+
     private const UNDERLYING = [
         'active' => CoachState::Active,
         'paused' => CoachState::Paused,
@@ -107,6 +109,15 @@ class CoachRestrictionTest extends TestCase
             'POST resume' => ['POST', "{$base}/participation/resume", ['status_revision' => $token], 403, self::DENIED],
             'POST deactivate' => ['POST', "{$base}/participation/deactivate", [], 403, self::DENIED],
             'POST reactivate' => ['POST', "{$base}/participation/reactivate", ['status_revision' => $token], 403, self::DENIED],
+            // Feature 004 FR-006: services stay readable, and every change is refused.
+            'GET services' => ['GET', "{$base}/services", [], 200, null],
+            'GET service locations' => ['GET', "{$base}/service-locations", [], 200, null],
+            'POST services' => ['POST', "{$base}/services", [], 403, self::DENIED],
+            'GET service' => ['GET', "{$base}/services/".self::SERVICE_ID, [], 404, ['message' => 'Service not found.']],
+            'PATCH service' => ['PATCH', "{$base}/services/".self::SERVICE_ID, [], 403, self::DENIED],
+            'POST publish' => ['POST', "{$base}/services/".self::SERVICE_ID.'/publish', [], 403, self::DENIED],
+            'POST unpublish' => ['POST', "{$base}/services/".self::SERVICE_ID.'/unpublish', [], 403, self::DENIED],
+            'POST archive' => ['POST', "{$base}/services/".self::SERVICE_ID.'/archive', [], 403, self::DENIED],
         ];
     }
 
@@ -118,11 +129,11 @@ class CoachRestrictionTest extends TestCase
     }
 
     #[DataProvider('underlying')]
-    public function test_the_suspended_matrix_by_direct_request_on_all_16_routes(CoachState $underlying): void
+    public function test_the_suspended_matrix_by_direct_request_on_all_24_routes(CoachState $underlying): void
     {
         $user = $this->suspendedCoach($underlying);
         $matrix = $this->suspendedMatrix($user);
-        $this->assertCount(16, $matrix);
+        $this->assertCount(24, $matrix);
         $before = [$this->profileOf($user)->getAttributes(), CoachStatusEvent::query()->count(), CoachPhoto::query()->count()];
 
         foreach ($matrix as $label => [$method, $uri, $body, $status, $exact]) {
@@ -141,7 +152,7 @@ class CoachRestrictionTest extends TestCase
     public function test_the_matrix_covers_exactly_the_registered_coach_routes(): void
     {
         $user = $this->makeCoach(CoachState::Suspended);
-        $covered = array_map(fn (array $cell) => $cell[0].' '.preg_replace('#/'.self::PHOTO_ID.'#', '/{photo}', ltrim($cell[1], '/')), $this->suspendedMatrix($user));
+        $covered = array_map(fn (array $cell) => $cell[0].' '.preg_replace(['#/'.self::PHOTO_ID.'#', '#/'.self::SERVICE_ID.'#'], ['/{photo}', '/{service}'], ltrim($cell[1], '/')), $this->suspendedMatrix($user));
         $covered = array_values($covered);
         $registered = collect(RouteFacade::getRoutes()->getRoutes())
             ->filter(fn ($route) => str_starts_with($route->uri(), 'api/v1/coach'))
@@ -149,7 +160,7 @@ class CoachRestrictionTest extends TestCase
             ->values()
             ->all();
 
-        $this->assertCount(16, $registered);
+        $this->assertCount(24, $registered);
         $this->assertEqualsCanonicalizing($registered, $covered);
     }
 

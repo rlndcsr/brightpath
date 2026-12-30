@@ -1,0 +1,23 @@
+{
+    "schema": 1,
+    "fictional": true,
+    "edition": "Fictional test data",
+    "source": "BrightPath tests",
+    "licence": "None: invented places",
+    "retrieved_on": "2026-12-29",
+    "areas": [
+        {
+            "id": "TEST-A1", "code": "TEST-A1", "name": "Testland Province", "kind": "province", "aliases": [],
+            "cities": [
+                { "id": "TEST-C1", "code": "TEST-C1", "name": "Sample City", "kind": "city", "aliases": [] },
+                { "id": "TEST-C2", "code": "TEST-C9", "name": "Renamed Example Town", "kind": "municipality", "aliases": ["TEST-C8"] }
+            ]
+        },
+        {
+            "id": "TEST-A2", "code": "TEST-A2", "name": "Mock Capital Region", "kind": "region", "aliases": [],
+            "cities": [
+                { "id": "TEST-C3", "code": "TEST-C3", "name": "Placeholder City", "kind": "city", "aliases": [] }
+            ]
+        }
+    ]
+}

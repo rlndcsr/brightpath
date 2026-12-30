@@ -13,14 +13,18 @@ import { useCoachStatus } from "./CoachStatusProvider";
  *
  * `/coach/profile` exists since Increment 3, so `deactivated`, `suspended` and `ineligible` are redirected there
  * (ui-routes §2, §2.1). The page offers no action beyond the backend's `capabilities`.
+ *
+ * `services` (Feature 004 FR-006) admits every state with a Coach profile: the pages are read-only without
+ * `manage_services`.
  */
 
-export type CoachPage = "onboarding" | "dashboard" | "profile";
+export type CoachPage = "onboarding" | "dashboard" | "profile" | "services";
 
 const ALLOWED: Record<CoachPage, CoachState[]> = {
   onboarding: ["none", "draft"],
   dashboard: ["active", "paused"],
   profile: ["active", "paused", "ineligible", "deactivated", "suspended"],
+  services: ["active", "paused", "ineligible", "deactivated", "suspended"],
 };
 
 const ENTRY: Partial<Record<CoachState, string>> = {

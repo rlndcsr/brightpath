@@ -34,6 +34,7 @@ class CoachAccessTest extends TestCase
     private const CODES = [
         '403' => [403, "This isn't available for your Coach profile right now."],
         '403a' => [403, "Coach activation isn't available yet. Your draft is saved."],
+        '403pp' => [403, 'Your Coach participation is paused. Resume it to publish services.'],
         '404d' => [404, 'No onboarding draft found.'],
         '404p' => [404, 'No Coach profile found.'],
         '404ph' => [404, 'Photo not found.'],
@@ -48,6 +49,8 @@ class CoachAccessTest extends TestCase
         'view_dashboard', 'view_completeness', 'view_checklist', 'view_verification',
         'view_profile', 'view_photo', 'view_status', 'edit_profile', 'manage_profile_photo',
         'pause', 'deactivate', 'resume', 'reactivate',
+        // Feature 004 FR-006.
+        'view_services', 'manage_services', 'publish_services',
     ];
 
     /**
@@ -67,74 +70,88 @@ class CoachAccessTest extends TestCase
                 '404p', '404p', '404p', '404p',
                 '404p', '404ph', 'ok', '403', '403',
                 '403', '403', '403', '403',
+                '404p', '404p', '404p',
             ], CoachState::None],
             'none, eligible' => ['none', true, [
                 'ok', '404d', '404d', '404d', '404d', '404d',
                 '404p', '404p', '404p', '404p',
                 '404p', '404ph', 'ok', '403', '403',
                 '403', '403', '403', '403',
+                '404p', '404p', '404p',
             ], CoachState::None],
             'draft, eligible' => ['draft', true, [
                 '409d', 'ok', 'ok', 'ok', 'ok', 'ok',
                 '404p', '404p', '404p', '404p',
                 '404p', 'ok', 'ok', '403', '403',
                 '403', '403', '403', '403',
+                '404p', '404p', '404p',
             ], CoachState::Draft],
             'draft, not eligible' => ['draft', false, [
                 '409d', 'ok', 'ok', 'ok', 'ok', '403a',
                 '404p', '404p', '404p', '404p',
                 '404p', 'ok', 'ok', '403', '403',
                 '403', '403', '403', '403',
+                '404p', '404p', '404p',
             ], CoachState::Draft],
             'active' => ['active', true, [
                 ...$profileOnly, ...$dashboard,
                 'ok', 'ok', 'ok', 'ok', 'ok',
                 'ok', 'ok', '409t', '409t',
+                'ok', 'ok', 'ok',
             ], CoachState::Active],
             'paused' => ['paused', true, [
                 ...$profileOnly, ...$dashboard,
                 'ok', 'ok', 'ok', 'ok', 'ok',
                 '409t', 'ok', 'ok', '409t',
+                'ok', 'ok', '403pp',
             ], CoachState::Paused],
             'deactivated, eligible' => ['deactivated', true, [
                 ...$profileOnly, ...$dashboardDenied,
                 'ok', 'ok', 'ok', '403', '403',
                 '409t', '409t', '409t', 'ok',
+                'ok', '403', '403',
             ], CoachState::Deactivated],
             'deactivated, not eligible' => ['deactivated', false, [
                 ...$profileOnly, ...$dashboardDenied,
                 'ok', 'ok', 'ok', '403', '403',
                 '409t', '409t', '403', '403',
+                'ok', '403', '403',
             ], CoachState::Deactivated],
             'suspended over active' => ['suspended-active', true, [
                 ...$profileOnly, ...$dashboardDenied,
                 'ok', 'ok', 'ok', '403', '403',
                 '403', '403', '403', '403',
+                'ok', '403', '403',
             ], CoachState::Suspended],
             'suspended over paused' => ['suspended-paused', true, [
                 ...$profileOnly, ...$dashboardDenied,
                 'ok', 'ok', 'ok', '403', '403',
                 '403', '403', '403', '403',
+                'ok', '403', '403',
             ], CoachState::Suspended],
             'suspended over deactivated' => ['suspended-deactivated', true, [
                 ...$profileOnly, ...$dashboardDenied,
                 'ok', 'ok', 'ok', '403', '403',
                 '403', '403', '403', '403',
+                'ok', '403', '403',
             ], CoachState::Suspended],
             'suspended, not eligible' => ['suspended-active', false, [
                 ...$profileOnly, ...$dashboardDenied,
                 'ok', 'ok', 'ok', '403', '403',
                 '403', '403', '403', '403',
+                'ok', '403', '403',
             ], CoachState::Suspended],
             'ineligible over active' => ['active', false, [
                 ...$profileOnly, ...$dashboardDenied,
                 'ok', 'ok', 'ok', '403', '403',
                 'ok', 'ok', '403', '403',
+                'ok', '403', '403',
             ], CoachState::Ineligible],
             'ineligible over paused' => ['paused', false, [
                 ...$profileOnly, ...$dashboardDenied,
                 'ok', 'ok', 'ok', '403', '403',
                 '409t', 'ok', '403', '403',
+                'ok', '403', '403',
             ], CoachState::Ineligible],
         ];
     }
@@ -247,6 +264,7 @@ class CoachAccessTest extends TestCase
             'start_onboarding' => false, 'edit_draft' => false, 'activate' => false,
             'view_dashboard' => false, 'view_profile' => false, 'edit_profile' => false, 'manage_photo' => false,
             'pause' => false, 'resume' => false, 'deactivate' => false, 'reactivate' => false,
+            'view_services' => false, 'manage_services' => false, 'publish_services' => false,
         ];
 
         return [
@@ -256,18 +274,19 @@ class CoachAccessTest extends TestCase
             'active' => ['active', true, array_merge($none, [
                 'view_dashboard' => true, 'view_profile' => true, 'edit_profile' => true, 'manage_photo' => true,
                 'pause' => true, 'deactivate' => true,
+                'view_services' => true, 'manage_services' => true, 'publish_services' => true,
             ])],
             'paused' => ['paused', true, array_merge($none, [
                 'view_dashboard' => true, 'view_profile' => true, 'edit_profile' => true, 'manage_photo' => true,
-                'resume' => true, 'deactivate' => true,
+                'resume' => true, 'deactivate' => true, 'view_services' => true, 'manage_services' => true,
             ])],
-            'deactivated, eligible' => ['deactivated', true, array_merge($none, ['view_profile' => true, 'reactivate' => true])],
-            'deactivated, not eligible' => ['deactivated', false, array_merge($none, ['view_profile' => true])],
-            'suspended' => ['suspended-active', true, array_merge($none, ['view_profile' => true])],
+            'deactivated, eligible' => ['deactivated', true, array_merge($none, ['view_profile' => true, 'reactivate' => true, 'view_services' => true])],
+            'deactivated, not eligible' => ['deactivated', false, array_merge($none, ['view_profile' => true, 'view_services' => true])],
+            'suspended' => ['suspended-active', true, array_merge($none, ['view_profile' => true, 'view_services' => true])],
             'ineligible over active' => ['active', false, array_merge($none, [
-                'view_profile' => true, 'pause' => true, 'deactivate' => true,
+                'view_profile' => true, 'pause' => true, 'deactivate' => true, 'view_services' => true,
             ])],
-            'ineligible over paused' => ['paused', false, array_merge($none, ['view_profile' => true, 'deactivate' => true])],
+            'ineligible over paused' => ['paused', false, array_merge($none, ['view_profile' => true, 'deactivate' => true, 'view_services' => true])],
         ];
     }
 
@@ -277,11 +296,11 @@ class CoachAccessTest extends TestCase
         $this->assertSame($flags, $this->access()->capabilities($this->standing($variant, $eligible)));
     }
 
-    public function test_the_suspended_flags_show_only_view_profile(): void
+    public function test_the_suspended_flags_show_only_the_read_only_views(): void
     {
         $flags = $this->access()->capabilities($this->standing('suspended-paused', true));
 
-        $this->assertSame(['view_profile'], array_keys(array_filter($flags)));
+        $this->assertSame(['view_profile', 'view_services'], array_keys(array_filter($flags)));
     }
 
     // --- Resolution order -------------------------------------------------------------------------------------

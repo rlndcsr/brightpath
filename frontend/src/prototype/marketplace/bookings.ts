@@ -8,7 +8,6 @@
  */
 
 import { SAMPLE_COACHES, type AreaKey, type SessionFormat } from "./fixtures";
-import { SAMPLE_SERVICES, priceValue } from "./services";
 
 export type BookingStatus = "pending" | "awaiting_payment" | "confirmed" | "completed" | "declined" | "cancelled";
 
@@ -85,25 +84,25 @@ export const LEARNER_BOOKINGS: Booking[] = [
   }),
 ];
 
-const ielts = SAMPLE_SERVICES[0];
-const excel = SAMPLE_SERVICES[1];
-const svc = (s: typeof ielts) => ({ title: s.title, area: s.area || "academics", minutes: s.minutes ?? 60, price: priceValue(s.price) }) as Booking["service"];
+/** Fictional services for the Coach's side. Real services (Feature 004) are never read here. */
+const ielts: Booking["service"] = { title: "IELTS Speaking Mock Interview", area: "languages", minutes: 60, price: 750 };
+const excel: Booking["service"] = { title: "Excel for Everyday Reporting", area: "technology", minutes: 90, price: 900 };
 
 /** The Coach's side: requests for the sample services from fictional Learners. */
 export const COACH_BOOKINGS: Booking[] = [
-  { id: "cb-1", reference: "BP-SAMPLE-2051", person: { firstName: "Bianca", lastName: "Ramos" }, service: svc(ielts), dayOffset: 2, time: "6:00 PM", format: "online", status: "pending",
+  { id: "cb-1", reference: "BP-SAMPLE-2051", person: { firstName: "Bianca", lastName: "Ramos" }, service: ielts, dayOffset: 2, time: "6:00 PM", format: "online", status: "pending",
     goals: "I have my IELTS exam in three weeks and freeze on Part 3 follow-up questions. I'd like a full mock and honest feedback." },
-  { id: "cb-2", reference: "BP-SAMPLE-2049", person: { firstName: "Joshua", lastName: "Lim" }, service: svc(excel), dayOffset: 4, time: "9:00 AM", format: "in-person", location: "Makati City", status: "pending",
+  { id: "cb-2", reference: "BP-SAMPLE-2049", person: { firstName: "Joshua", lastName: "Lim" }, service: excel, dayOffset: 4, time: "9:00 AM", format: "in-person", location: "Makati City", status: "pending",
     goals: "Our team sends a weekly sales report by hand. I want to rebuild it with tables and a PivotTable so it refreshes." },
-  { id: "cb-3", reference: "BP-SAMPLE-2047", person: { firstName: "Patricia", lastName: "Gomez" }, service: svc(ielts), dayOffset: 6, time: "7:30 PM", format: "online", status: "pending",
+  { id: "cb-3", reference: "BP-SAMPLE-2047", person: { firstName: "Patricia", lastName: "Gomez" }, service: ielts, dayOffset: 6, time: "7:30 PM", format: "online", status: "pending",
     goals: "Aiming for band 7.5 for a nursing application. Pronunciation is my weakest area." },
-  { id: "cb-4", reference: "BP-SAMPLE-2044", person: { firstName: "Rafael", lastName: "Cruz" }, service: svc(excel), dayOffset: 3, time: "1:00 PM", format: "online", status: "awaiting_payment",
+  { id: "cb-4", reference: "BP-SAMPLE-2044", person: { firstName: "Rafael", lastName: "Cruz" }, service: excel, dayOffset: 3, time: "1:00 PM", format: "online", status: "awaiting_payment",
     goals: "Learn lookups and charts for monthly inventory tracking." },
-  { id: "cb-5", reference: "BP-SAMPLE-2040", person: { firstName: "Nina", lastName: "Aquino" }, service: svc(ielts), dayOffset: 1, time: "8:00 PM", format: "online", status: "confirmed",
+  { id: "cb-5", reference: "BP-SAMPLE-2040", person: { firstName: "Nina", lastName: "Aquino" }, service: ielts, dayOffset: 1, time: "8:00 PM", format: "online", status: "confirmed",
     goals: "Second mock interview to check progress since our last session." },
-  { id: "cb-6", reference: "BP-SAMPLE-2036", person: { firstName: "Daniel", lastName: "Uy" }, service: svc(excel), dayOffset: 5, time: "10:30 AM", format: "in-person", location: "Makati City", status: "confirmed",
+  { id: "cb-6", reference: "BP-SAMPLE-2036", person: { firstName: "Daniel", lastName: "Uy" }, service: excel, dayOffset: 5, time: "10:30 AM", format: "in-person", location: "Makati City", status: "confirmed",
     goals: "Clean up a messy client list and summarise it by region." },
-  { id: "cb-7", reference: "BP-SAMPLE-2028", person: { firstName: "Sofia", lastName: "Mercado" }, service: svc(ielts), dayOffset: -4, time: "5:00 PM", format: "online", status: "completed",
+  { id: "cb-7", reference: "BP-SAMPLE-2028", person: { firstName: "Sofia", lastName: "Mercado" }, service: ielts, dayOffset: -4, time: "5:00 PM", format: "online", status: "completed",
     goals: "Practise Part 2 answers with a clear structure." },
 ];
 

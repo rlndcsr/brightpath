@@ -1,11 +1,12 @@
 # Feature Specification: Coach Service Management
 
-**Feature Branch**: `004-coach-service-management` (not created yet; needs the owner's authorization)
+**Feature Branch**: `004-coach-service-management` (created from `dev` at `a00d36e`; specification committed as `13ec190`)
 
 **Created**: 2026-12-26
 
-**Status**: Draft, ready for owner acceptance review (2026-12-26). All 32 decisions, nine interpretations and three
-ambiguity decisions are approved; formal acceptance is the owner's
+**Status**: Accepted by the owner as the Feature 004 product baseline. All 32 decisions, nine interpretations and three
+ambiguity decisions are approved. Specification acceptance only: development acceptance of the implementation (SC-015)
+and production approval are separate and remain the owner's
 
 **Input**: User description: "BrightPath — Feature 004: Coach Service Management. Enable eligible Coaches to create,
 persist, preview, edit, publish, unpublish, republish and archive actual learning services. Approved product decisions

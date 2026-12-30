@@ -21,9 +21,10 @@ export type CoachStatusPhase = "loading" | "ready" | "error";
 
 /**
  * A one-time confirmation of a backend-confirmed mutation, shown once by the page it names (activation → Coach
- * Dashboard; Save and exit → Home, FR-036). In memory only: never Web Storage or the URL.
+ * Dashboard; Save and exit → Home, FR-036; a saved or published service → its editor or preview, Feature 004). In
+ * memory only: never Web Storage or the URL.
  */
-export type CoachNotice = { page: "home" | "dashboard"; text: string };
+export type CoachNotice = { page: "home" | "dashboard" | "service"; text: string };
 
 type CoachStatusValue = {
   phase: CoachStatusPhase;

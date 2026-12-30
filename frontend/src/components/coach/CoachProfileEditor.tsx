@@ -442,7 +442,7 @@ export function CoachProfileEditor({ profile, savedPhotoUrl, onSaved, onLatest, 
             </section>
           </div>
 
-          <div className="sticky bottom-0 -mx-6 -mb-6 mt-8 flex flex-col-reverse gap-3 border-t border-navy/8 bg-white px-6 py-4 sm:-mx-8 sm:-mb-8 sm:flex-row sm:justify-end sm:px-8">
+          <div className="sticky bottom-0 -mx-6 -mb-6 mt-8 flex flex-col-reverse gap-3 border-t border-navy/8 bg-white px-6 py-4 sm:-mx-7 sm:-mb-7 sm:flex-row sm:justify-end sm:px-7">
             <button
               type="button"
               onClick={() => requestDismiss()}

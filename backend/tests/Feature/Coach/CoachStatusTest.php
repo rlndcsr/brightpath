@@ -28,6 +28,7 @@ class CoachStatusTest extends TestCase
         'start_onboarding' => false, 'edit_draft' => false, 'activate' => false,
         'view_dashboard' => false, 'view_profile' => false, 'edit_profile' => false, 'manage_photo' => false,
         'pause' => false, 'resume' => false, 'deactivate' => false, 'reactivate' => false,
+        'view_services' => false, 'manage_services' => false, 'publish_services' => false,
     ];
 
     private function capabilities(array $granted): array
@@ -111,7 +112,7 @@ class CoachStatusTest extends TestCase
             'status_revision' => 3,
             'draft' => null,
             'activation' => null,
-            'capabilities' => $this->capabilities(['view_dashboard', 'view_profile', 'edit_profile', 'manage_photo', 'pause', 'deactivate']),
+            'capabilities' => $this->capabilities(['view_dashboard', 'view_profile', 'edit_profile', 'manage_photo', 'pause', 'deactivate', 'view_services', 'manage_services', 'publish_services']),
         ]]);
     }
 
@@ -126,7 +127,7 @@ class CoachStatusTest extends TestCase
             'status_revision' => 1,
             'draft' => null,
             'activation' => null,
-            'capabilities' => $this->capabilities(['view_dashboard', 'view_profile', 'edit_profile', 'manage_photo', 'resume', 'deactivate']),
+            'capabilities' => $this->capabilities(['view_dashboard', 'view_profile', 'edit_profile', 'manage_photo', 'resume', 'deactivate', 'view_services', 'manage_services']),
         ]]);
     }
 
@@ -141,7 +142,7 @@ class CoachStatusTest extends TestCase
             'status_revision' => 1,
             'draft' => null,
             'activation' => null,
-            'capabilities' => $this->capabilities(['view_profile', 'reactivate']),
+            'capabilities' => $this->capabilities(['view_profile', 'reactivate', 'view_services']),
         ]]);
     }
 
@@ -156,7 +157,7 @@ class CoachStatusTest extends TestCase
             'status_revision' => 1,
             'draft' => null,
             'activation' => null,
-            'capabilities' => $this->capabilities(['view_profile', 'pause', 'deactivate']),
+            'capabilities' => $this->capabilities(['view_profile', 'pause', 'deactivate', 'view_services']),
         ]]);
 
         CoachProfile::query()->where('user_id', $user->id)->update(['participation_status' => 'paused']);
@@ -164,7 +165,7 @@ class CoachStatusTest extends TestCase
         $this->api('GET', self::URI)->assertOk()
             ->assertJsonPath('data.state', 'ineligible')
             ->assertJsonPath('data.lifecycle_status', 'paused')
-            ->assertJsonPath('data.capabilities', $this->capabilities(['view_profile', 'deactivate']));
+            ->assertJsonPath('data.capabilities', $this->capabilities(['view_profile', 'deactivate', 'view_services']));
     }
 
     public function test_losing_and_restoring_eligibility_changes_no_persisted_value(): void
@@ -192,7 +193,7 @@ class CoachStatusTest extends TestCase
             'status_explanation' => self::SUSPENDED_EXPLANATION,
             'draft' => null,
             'activation' => null,
-            'capabilities' => $this->capabilities(['view_profile']),
+            'capabilities' => $this->capabilities(['view_profile', 'view_services']),
         ]]);
     }
 

@@ -102,10 +102,10 @@ class CoachLifecycleTest extends TestCase
         $user = $this->signedInCoach(CoachState::Active);
 
         $capabilities = $this->act($user, 'pause')->assertOk()->json('data.capabilities');
-        $this->assertSame(['view_dashboard', 'view_profile', 'edit_profile', 'manage_photo', 'resume', 'deactivate'], array_keys(array_filter($capabilities)));
+        $this->assertSame(['view_dashboard', 'view_profile', 'edit_profile', 'manage_photo', 'resume', 'deactivate', 'view_services', 'manage_services'], array_keys(array_filter($capabilities)));
 
         $capabilities = $this->act($user, 'deactivate')->assertOk()->json('data.capabilities');
-        $this->assertSame(['view_profile', 'reactivate'], array_keys(array_filter($capabilities)));
+        $this->assertSame(['view_profile', 'reactivate', 'view_services'], array_keys(array_filter($capabilities)));
     }
 
     /**

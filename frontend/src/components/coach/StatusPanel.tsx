@@ -34,6 +34,7 @@ function unavailable(coach: CoachStatus): string[] {
     !c.edit_profile && "Editing your Coach profile",
     !c.manage_photo && "Changing your professional photo",
     !c.view_dashboard && "The Coach Dashboard",
+    !c.manage_services && "Creating or changing your services",
     !(c.pause || c.resume || c.deactivate || c.reactivate) && "Pausing, resuming, deactivating or reactivating",
   ].filter((item): item is string => typeof item === "string");
 }

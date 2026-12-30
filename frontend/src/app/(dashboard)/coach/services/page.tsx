@@ -1,21 +1,13 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { MyServicesPage } from "@/components/services/MyServices";
 
 export const metadata: Metadata = {
-  title: "My Services (prototype)",
+  title: "My Services",
   robots: { index: false, follow: false },
 };
 
-/**
- * Coach service PRESENTATION PROTOTYPE: My Services (fictional sample services; nothing is published or saved).
- * `?view=empty` shows the first-time state. Same gate as the marketplace prototype; without it, the 404 page.
- * The Coach workspace check (CoachGate: Active and Paused only) still applies inside.
- */
-export default async function PrototypeServicesPage({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
-  if (process.env.NODE_ENV === "development" && process.env.BRIGHTPATH_MARKETPLACE_PROTOTYPE === "1") {
-    const { view } = await searchParams;
-    const { MyServicesPrototype } = await import("@/prototype/marketplace/MyServicesPrototype");
-    return <MyServicesPrototype empty={view === "empty"} />;
-  }
-  notFound();
+// The Coach's own services (Feature 004). Signed-in only through the (dashboard) layout's RequireAuth; CoachGate admits
+// every backend-confirmed state that has a Coach profile. Real data in every environment; no prototype setting applies.
+export default function MyServicesRoute() {
+  return <MyServicesPage />;
 }

@@ -6,11 +6,16 @@ use App\Coach\Actions\UpdateCoachProfile;
 use App\Coach\CoachRestrictionService;
 use App\Coach\Photos\CoachPhotoProcessor;
 use App\Coach\Photos\CoachPhotoStore;
+use App\CoachServices\ServiceRestrictionService;
 use App\Enums\AccountStatus;
 use App\Enums\CoachActorType;
+use App\Enums\LearningArea;
 use App\Enums\RestrictionReasonCategory;
+use App\Enums\ServiceDeliveryFormat;
+use App\Enums\ServiceStatus;
 use App\Models\CoachOnboardingDraft;
 use App\Models\CoachProfile;
+use App\Models\CoachService;
 use App\Models\User;
 use App\Models\UserProfile;
 use Illuminate\Database\Seeder;
@@ -24,7 +29,7 @@ use RuntimeException;
  * `migrate:fresh` on brightpath_browser_test. It takes no account argument and cannot target any other account, so
  * it is a controlled fixture, not an operational tool (FR-106, TR-028). Increment 2 states, extended with the
  * Increment 3 Active and Paused profiles (T079) and the Increment 4 restricted, eligibility-lost, account-not-active and
- * lifecycle fixtures (T088).
+ * lifecycle fixtures (T088), and with the Feature 004 service fixtures (T046).
  *
  * Every address is on the reserved `browser-test.example` domain. The shared password is a fixture value for these
  * fictional accounts on an isolated local database only; it protects nothing real.
@@ -63,7 +68,19 @@ class CoachStateFixtureSeeder extends Seeder
         'stale' => ['bt.stale@browser-test.example', 'Rosa', 'Pascual', true],
         'deactnl' => ['bt.deactnl@browser-test.example', 'Sam', 'Ocampo', false],
         'revoke' => ['bt.revoke@browser-test.example', 'Tess', 'Marquez', true],
+        // Feature 004 (T046): no services yet; every status, for editing and lifecycle; a long list; Paused with
+        // services; restricted services with and without an explanation; outdated references; and another Coach's service.
+        'svcnew' => ['bt.svcnew@browser-test.example', 'Uma', 'Valdez', true],
+        'svcedit' => ['bt.svcedit@browser-test.example', 'Vic', 'Soriano', true],
+        'svcmany' => ['bt.svcmany@browser-test.example', 'Wena', 'Padilla', true],
+        'svcpaused' => ['bt.svcpaused@browser-test.example', 'Xander', 'Rosales', true],
+        'svcrestr' => ['bt.svcrestr@browser-test.example', 'Yna', 'Mercado', true],
+        'svcold' => ['bt.svcold@browser-test.example', 'Zed', 'Alonzo', true],
+        'svcother' => ['bt.svcother@browser-test.example', 'Alma', 'Buenaventura', true],
     ];
+
+    /** The number of services of `svcmany` (SC-010). */
+    public const MANY_SERVICES = 200;
 
     public function run(): void
     {
@@ -148,7 +165,72 @@ class CoachStateFixtureSeeder extends Seeder
             'introduction' => 'I help senior high learners connect chemistry and biology ideas through everyday examples.',
         ]);
 
+        $this->services($users);
+
         $this->command?->info('Browser-test fixtures seeded: '.count(self::ACCOUNTS).' fictional accounts.');
+    }
+
+    /**
+     * Feature 004 services (T046). Fictional, on the fictional location reference; restrictions go through
+     * ServiceRestrictionService only.
+     *
+     * @param  array<string, User>  $users
+     */
+    private function services(array $users): void
+    {
+        $profiles = [];
+        foreach (['svcnew', 'svcedit', 'svcmany', 'svcpaused', 'svcrestr', 'svcold', 'svcother'] as $key) {
+            $factory = CoachProfile::factory()->for($users[$key]);
+            $profiles[$key] = ($key === 'svcpaused' ? $factory->paused() : $factory)->create([
+                'headline' => 'Web development coach',
+                'introduction' => 'I help beginners build their first web projects through short, guided exercises.',
+            ]);
+        }
+        $service = fn (string $key, ServiceStatus $status, array $attributes) => CoachService::factory()
+            ->for($profiles[$key], 'profile')->status($status)->create($attributes);
+        $city = ['delivery_format' => ServiceDeliveryFormat::FaceToFace, 'area_id' => 'TEST-A1', 'area_name' => 'Testland Province',
+            'city_id' => 'TEST-C1', 'city_name' => 'Sample City'];
+
+        $service('svcedit', ServiceStatus::Published, ['title' => 'Published web basics', ...$city]);
+        $service('svcedit', ServiceStatus::Unpublished, ['title' => 'Unpublished PHP practice']);
+        CoachService::factory()->for($profiles['svcedit'], 'profile')->titleOnly()->create(['title' => 'Unfinished draft idea']);
+        $service('svcedit', ServiceStatus::Archived, ['title' => 'Archived old course']);
+
+        // 200 services in every status. Groups of three share one update time, so paging needs the fixed tie-break.
+        $statuses = [ServiceStatus::Published, ServiceStatus::Draft, ServiceStatus::Unpublished, ServiceStatus::Published, ServiceStatus::Archived];
+        for ($i = 1; $i <= self::MANY_SERVICES; $i++) {
+            $updated = now()->subMinutes(1000 - intdiv($i, 3));
+            $service('svcmany', $statuses[$i % 5], [
+                'title' => sprintf('%s lesson %03d', $i % 2 === 0 ? 'Guitar' : 'Coding', $i),
+                'created_at' => $updated,
+                'updated_at' => $updated,
+            ]);
+        }
+
+        $service('svcpaused', ServiceStatus::Published, ['title' => 'Paused published service']);
+        $service('svcpaused', ServiceStatus::Unpublished, ['title' => 'Paused unpublished service']);
+
+        $restrictions = app(ServiceRestrictionService::class);
+        $restrictions->apply($service('svcrestr', ServiceStatus::Published, ['title' => 'Restricted with explanation']),
+            RestrictionReasonCategory::Policy, CoachActorType::System, 'Please remove the phone number from the description.');
+        $restrictions->apply($service('svcrestr', ServiceStatus::Unpublished, ['title' => 'Restricted without explanation']),
+            RestrictionReasonCategory::Policy, CoachActorType::System);
+        $service('svcrestr', ServiceStatus::Published, ['title' => 'Unrestricted neighbour']);
+
+        $service('svcold', ServiceStatus::Published, ['title' => 'Undeclared area service', 'learning_area' => LearningArea::Languages]);
+        $service('svcold', ServiceStatus::Unpublished, ['title' => 'Unpublished language lessons', 'learning_area' => LearningArea::Languages]);
+        $service('svcold', ServiceStatus::Draft, ['title' => 'Unsupported place service', ...$city, 'area_id' => 'TEST-GONE',
+            'area_name' => 'Former Province', 'city_id' => 'TEST-GONE-C', 'city_name' => 'Former Town']);
+        $service('svcold', ServiceStatus::Published, ['title' => 'Renamed place service', ...$city,
+            'city_id' => 'TEST-C8', 'city_name' => 'Old Example Town']);
+
+        $service('svcother', ServiceStatus::Published, ['title' => 'Service of another Coach']);
+
+        // Read-only access in the states without service management (US6 scenario 3).
+        foreach (['suspactive', 'deactivated', 'ineligible'] as $key) {
+            CoachService::factory()->for($users[$key]->coachProfile()->firstOrFail(), 'profile')->published()
+                ->create(['title' => 'Read-only service']);
+        }
     }
 
     private function account(string $email, string $first, string $last): User

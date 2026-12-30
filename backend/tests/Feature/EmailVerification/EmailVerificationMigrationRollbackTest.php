@@ -17,6 +17,10 @@ class EmailVerificationMigrationRollbackTest extends TestCase
 
     private const MIGRATION = '2026_12_22_100000_create_email_verifications_table';
 
+    private const SERVICES_MIGRATION = '2026_12_29_100000_create_coach_services_tables';
+
+    private const SERVICE_TABLES = ['coach_services', 'coach_service_restriction_events'];
+
     private const FIRST_COACH_MIGRATION = '2026_12_11_100000_create_coach_photos_table';
 
     private const COACH_TABLES = [
@@ -32,8 +36,16 @@ class EmailVerificationMigrationRollbackTest extends TestCase
         return DB::table('migrations')->orderBy('id')->pluck('migration')->all();
     }
 
-    public function test_the_feature_003_migration_is_the_newest_and_rolls_back_alone(): void
+    public function test_features_004_and_003_roll_back_one_at_a_time_from_the_newest(): void
     {
+        // Feature 004 added a newer migration, so it is rolled back first.
+        $this->assertSame(self::SERVICES_MIGRATION, last($this->ran()));
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertExitCode(0);
+        foreach (self::SERVICE_TABLES as $table) {
+            $this->assertFalse(Schema::hasTable($table), "{$table} is rolled back.");
+        }
+        $this->assertTrue(Schema::hasTable('email_verifications'));
+
         $before = $this->ran();
         $this->assertSame(self::MIGRATION, end($before));
 
@@ -55,7 +67,7 @@ class EmailVerificationMigrationRollbackTest extends TestCase
         $this->artisan('migrate:rollback', ['--step' => count($ran) - $boundary])->assertExitCode(0);
 
         $this->assertSame(array_slice($ran, 0, $boundary), $this->ran());
-        foreach (['email_verifications', ...self::COACH_TABLES] as $table) {
+        foreach (['email_verifications', ...self::SERVICE_TABLES, ...self::COACH_TABLES] as $table) {
             $this->assertFalse(Schema::hasTable($table), "{$table} is rolled back.");
         }
         foreach (self::FEATURE_001_TABLES as $table) {

@@ -28,8 +28,8 @@ class MigrationIdentifierLengthTest extends TestCase
      */
     private function identifiers(): array
     {
-        $paths = glob(database_path('migrations/2026_12_11_1*.php')) ?: [];
-        $this->assertCount(5, $paths, 'Expected exactly the five Feature 002 migrations.');
+        $paths = [...glob(database_path('migrations/2026_12_11_1*.php')) ?: [], ...glob(database_path('migrations/2026_12_29_1*.php')) ?: []];
+        $this->assertCount(6, $paths, 'Expected exactly the five Feature 002 migrations and the Feature 004 one.');
 
         /** @var list<Blueprint> $blueprints */
         $blueprints = [];
@@ -96,7 +96,7 @@ class MigrationIdentifierLengthTest extends TestCase
             }
         }
 
-        $this->assertCount(9, $names);
+        $this->assertCount(11, $names);
         $this->assertSame($names, array_values(array_unique($names)));
     }
 

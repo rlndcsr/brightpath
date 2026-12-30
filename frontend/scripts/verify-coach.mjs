@@ -765,12 +765,14 @@ async function scanHonesty(label, { metrics = false, dashboard = false } = {}) {
     const controls = [...document.querySelectorAll('main input, main textarea, main select, dialog input, dialog textarea, dialog select')].map(c => ({ type: c.type, id: c.id, accept: c.accept || '', label: ((c.labels && c.labels[0] && c.labels[0].textContent) || c.getAttribute('aria-label') || c.placeholder || c.name || '').trim() }));
     const labels = [...document.querySelectorAll('main label, dialog label, main legend, dialog legend, main h2, main h3, dialog h2, dialog h3')].map(l => l.textContent.trim());
     const rows = (sel) => [...document.querySelectorAll(sel)].map(li => li.textContent.trim());
-    return { text: parts.join('\\n'), controls, labels, checkboxes: document.querySelectorAll('main [type=checkbox], dialog [type=checkbox], main [role=checkbox], dialog [role=checkbox]').length, checklist: rows('section[aria-labelledby=checklist-heading] li'), verification: rows('section[aria-labelledby=verification-heading] li') };
+    const tile = [...document.querySelectorAll('section[aria-label="Overview"] h2')].find(h => h.textContent.trim() === 'Published Services')?.nextElementSibling;
+    return { text: parts.join('\\n'), published: tile?.textContent.trim() ?? null, controls, labels, checkboxes: document.querySelectorAll('main [type=checkbox], dialog [type=checkbox], main [role=checkbox], dialog [role=checkbox]').length, checklist: rows('section[aria-labelledby=checklist-heading] li'), verification: rows('section[aria-labelledby=verification-heading] li') };
   })()`);
   const all = `${s.text}\n${s.labels.join("\n")}\n${s.controls.map((c) => c.label).join("\n")}`;
   const entry = {
     page: label,
-    zero: metrics && /(^|\s)0(\s|$)/m.test(s.text),
+    // Feature 004 (FR-056): Published Services is the one real figure, an actual 0 for these accounts. No other 0 may appear.
+    zero: metrics && /(^|\s)0(\s|$)/m.test(dashboard ? s.text.replace(/(Published Services\s+)0(?=\s|$)/, "$1") : s.text),
     peso: /₱/.test(all),
     rating: /\b(ratings?|rated|stars?|badges?|top[- ]rated)\b|★|⭐/i.test(all),
     milestone: false,
@@ -781,7 +783,10 @@ async function scanHonesty(label, { metrics = false, dashboard = false } = {}) {
   if (dashboard) {
     const done = s.checklist.filter((r) => /Complete$/.test(r));
     const soon = s.checklist.filter((r) => /Coming soon$/.test(r));
-    entry.milestone = !(s.checklist.length === 4 && done.length === 1 && /^Set up your Coach profile/.test(done[0]) && soon.length === 3) || s.verification.some((r) => !/(Coming soon|Not verified)$/.test(r));
+    // Feature 004 (FR-066): the first service is a real step, not done for these accounts, which have no service.
+    const firstService = s.checklist.filter((r) => /^Create your first service.*Not done yet$/s.test(r));
+    entry.published = s.published;
+    entry.milestone = s.published !== "0" || !(s.checklist.length === 4 && done.length === 1 && /^Set up your Coach profile/.test(done[0]) && soon.length === 2 && firstService.length === 1) || s.verification.some((r) => !/(Coming soon|Not verified)$/.test(r));
     entry.checklist = s.checklist;
   }
   honesty.push(entry);
@@ -791,7 +796,7 @@ function honestyReport() {
   const need = ["dashboard (active)", "profile (active)", "editor (active)", "dashboard (paused)", "onboarding introduction"];
   const covered = need.every((n) => pages.includes(n)) && pages.filter((p) => /^onboarding step/.test(p)).length >= 4;
   const bad = (key) => honesty.filter((h) => h[key]).map((h) => h.page);
-  rec(`J9a no 0, ₱, rating, badge or completed future milestone on any Coach page (${honesty.length} pages scanned; SC-006, TR-021)`, covered && !bad("zero").length && !bad("peso").length && !bad("rating").length && !bad("milestone").length, { covered, pages, zero: bad("zero"), peso: bad("peso"), rating: bad("rating"), milestone: bad("milestone") });
+  rec(`J9a no 0 except the real Published Services count, no ₱, rating, badge or completed future milestone on any Coach page (${honesty.length} pages scanned; SC-006, TR-021; Feature 004 FR-056, FR-066)`, covered && !bad("zero").length && !bad("peso").length && !bad("rating").length && !bad("milestone").length, { covered, pages, zero: bad("zero"), peso: bad("peso"), rating: bad("rating"), milestone: bad("milestone") });
   rec("J9b no date-of-birth, age, identity-document or qualification-evidence field or upload on any Coach form; the only file input is the photo (FR-012)", covered && !bad("collect").length && honesty.every((h) => h.files === 0), { collect: bad("collect"), fileInputs: honesty.filter((h) => h.files).map((h) => h.page) });
   rec("J9c no Terms, Coach agreement, consent or legal-policy wording and no checkbox on any Coach page (FR-099)", covered && !bad("legal").length, { legal: bad("legal") });
 }
@@ -1367,7 +1372,7 @@ async function j3Activation() {
   const dash = await watchUntil(`location.pathname === '/coach/dashboard' && /^Welcome, /.test(document.querySelector('main h1')?.textContent ?? '')`, 20_000);
   await waitFor(`!!document.querySelector('[role=progressbar]')`, 20_000);
   await sleep(300);
-  const d = await ev(`(() => { const m = document.querySelector('main'); const t = m?.innerText ?? ''; const overview = m.querySelector('section[aria-label="Overview"]'); return { h1: m?.querySelector('h1')?.textContent.trim(), status: [...m.querySelectorAll('[role=status]')].map(s => s.textContent.trim()).filter(Boolean), active: t.includes('Coach status: Active'), comingSoon: (t.match(/Coming soon/g) || []).length, metricDigits: ((overview?.innerText ?? '').match(/\\d+/g) || []), peso: t.includes('₱'), current: document.querySelector('nav[aria-label="Switch workspace"] [aria-current]')?.textContent.trim() ?? null }; })()`);
+  const d = await ev(`(() => { const m = document.querySelector('main'); const t = m?.innerText ?? ''; const overview = m.querySelector('section[aria-label="Overview"]'); return { h1: m?.querySelector('h1')?.textContent.trim(), status: [...m.querySelectorAll('[role=status]')].map(s => s.textContent.trim()).filter(Boolean), active: t.includes('Coach status: Active'), tilesSoon: ((overview?.innerText ?? '').match(/Coming soon/g) || []).length, metricDigits: ((overview?.innerText ?? '').match(/\\d+/g) || []), peso: t.includes('₱'), current: document.querySelector('nav[aria-label="Switch workspace"] [aria-current]')?.textContent.trim() ?? null }; })()`);
   await scanHonesty("dashboard (ready, after activation)", { metrics: true, dashboard: true });
   rec(
     "J3a allowlisted: Review shows an enabled Activate; activation → 201 → /coach/dashboard, Active confirmed and announced; switcher marks Coach current",
@@ -1375,8 +1380,9 @@ async function j3Activation() {
     { card, button: btn, status: r?.status, ...d },
   );
   // Superseded in Increment 3 (T079): the interim dashboard had no digit and no %; the Dashboard now shows the backend
-  // completeness percentage (J3f). What stays asserted: the four metric tiles show no figure and no ₱ appears.
-  rec("J3b dashboard metric tiles show no figure: Coming soon placeholders, no digit in the Overview tiles, no ₱ (SC-006, TR-021; the interim 'no %' check is superseded by the completeness percentage, J3f)", d.comingSoon >= 4 && d.metricDigits.length === 0 && !d.peso, { comingSoon: d.comingSoon, metricDigits: d.metricDigits, peso: d.peso });
+  // completeness percentage (J3f). Superseded in Feature 004 (FR-056): Published Services shows the real count, 0 here.
+  // What stays asserted: that is the only figure in the tiles, the other three say Coming soon, and no ₱ appears.
+  rec("J3b dashboard metric tiles: Published Services shows the real 0 and nothing else shows a figure; the other three say Coming soon, no ₱ (SC-006, TR-021; Feature 004 FR-056)", d.tilesSoon === 3 && J(d.metricDigits) === J(["0"]) && !d.peso, { tilesSoon: d.tilesSoon, metricDigits: d.metricDigits, peso: d.peso });
 
   await reload();
   const reloaded = await waitFor(`location.pathname === '/coach/dashboard' && (document.querySelector('main')?.innerText ?? '').includes('Coach status: Active')`, 20_000);
@@ -1953,10 +1959,10 @@ async function j6Restricted() {
           statusLeak: r.text.match(/"(active|paused|deactivated)"/i)?.[0] ?? null,
           revision: "status_revision" in d,
           suspended: p === STATUS_PATH ? d.state === "suspended" && d.lifecycle_status === "suspended" : true,
-          capsOk: p === STATUS_PATH ? caps.length > 0 && caps.every(([k, val]) => (k === "view_profile" ? val === true : val === false)) : true,
+          capsOk: p === STATUS_PATH ? caps.length > 0 && caps.every(([k, val]) => val === (k === "view_profile" || k === "view_services")) : true,
         });
       }
-      rec(`J6n ${label}: GET /api/v1/coach and GET /api/v1/coach/profile contain only the Suspended allowlist (no revision, reason, actor, date or underlying status; every capability but view_profile false)`, apis.every((a) => a.status === 200 && !a.jsonLeak && !a.wordLeak && !a.dateLeak && !a.statusLeak && !a.revision && a.suspended && a.capsOk), apis);
+      rec(`J6n ${label}: GET /api/v1/coach and GET /api/v1/coach/profile contain only the Suspended allowlist (no revision, reason, actor, date or underlying status; only view_profile and, from Feature 004 FR-006, view_services true)`, apis.every((a) => a.status === 200 && !a.jsonLeak && !a.wordLeak && !a.dateLeak && !a.statusLeak && !a.revision && a.suspended && a.capsOk), apis);
       if (underlying === "active") {
         await viewport(320, 700);
         const w = await ev(`({ doc: document.documentElement.scrollWidth - window.innerWidth, body: document.body.scrollWidth - window.innerWidth })`);

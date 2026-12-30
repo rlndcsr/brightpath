@@ -79,4 +79,39 @@ final class CoachException extends HttpException
     {
         return self::make(409, "This photo can't be used. Upload it again.");
     }
+
+    // ----- Services (Feature 004 contracts §7) -----------------------------------------------------------------
+
+    /** Malformed, unknown or another Coach's service: always identical (SPR-001). */
+    public static function serviceNotFound(): self
+    {
+        return self::make(404, 'Service not found.');
+    }
+
+    public static function publishingWhilePaused(): self
+    {
+        return self::make(403, 'Your Coach participation is paused. Resume it to publish services.');
+    }
+
+    /** The restriction itself is already shown to the Coach; its reason never is (FR-047). */
+    public static function serviceRestricted(): self
+    {
+        return self::make(403, "This service is restricted, so it can't be published.");
+    }
+
+    public static function serviceArchived(): self
+    {
+        return self::make(409, "This service is archived, so it can't be changed.");
+    }
+
+    public static function unpublishBeforeArchiving(): self
+    {
+        return self::make(409, 'Unpublish this service before you archive it.');
+    }
+
+    /** Any other transition FR-029 does not list, including a repeat. */
+    public static function serviceTransitionNotPermitted(): self
+    {
+        return self::make(409, "This change can't be made from the service's current status.");
+    }
 }
