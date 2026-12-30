@@ -42,6 +42,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\MySql\MySqlIsolationGuard;
+use Tests\MySql\Support\WorkerHarness;
 use Tests\Support\MailIsolation;
 
 /** @var Application $app */
@@ -60,6 +61,14 @@ try {
     MailIsolation::assertEffectiveArrayTransport($app);
 } catch (RuntimeException $e) {
     fwrite(STDERR, 'Mail isolation failed: '.$e->getMessage()."\n");
+    exit(1);
+}
+
+// Every activation pathway is off in this worker (forced test configuration; nothing leaks from backend/.env).
+try {
+    WorkerHarness::assertForcedWorkerConfiguration($app);
+} catch (RuntimeException $e) {
+    fwrite(STDERR, $e->getMessage()."\n");
     exit(1);
 }
 

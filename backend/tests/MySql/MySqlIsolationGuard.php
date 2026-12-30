@@ -9,16 +9,21 @@ use Illuminate\Foundation\Application;
  *
  * Checks (all mandatory; fails closed on any failure):
  * 1. Configuration is not cached (cached config bypasses phpunit.mysql.xml values).
- * 2. The forced config values are in effect: default connection "mysql" with the mysql driver, and
- *    host, port, database and username.
- * 3. A live PDO connection reports the correct DATABASE() and CURRENT_USER().
- * 4. SHOW GRANTS lists no privilege beyond USAGE and database-level grants on the escaped, exact
+ * 2. The application environment is exactly "testing" (an exported APP_ENV wins over <env force>, because
+ *    Laravel's env() reads $_SERVER first; see environmentViolation()).
+ * 3. The forced config values are in effect: default connection "mysql" with the mysql driver, and
+ *    host, port, database and username; no database URL and no socket, either of which would replace them
+ *    when Laravel builds its connection (ConfigurationUrlParser, MySqlConnector).
+ * 4. A live PDO connection reports the correct DATABASE() and CURRENT_USER().
+ * 5. SHOW GRANTS lists no privilege beyond USAGE and database-level grants on the escaped, exact
  *    `brightpath\_test`, with partial_revokes OFF (see grantViolation()).
- * 5. The runtime config password is set from BRIGHTPATH_TEST_DB_PASSWORD (never logged).
+ * 6. The runtime config password is set from BRIGHTPATH_TEST_DB_PASSWORD (never logged).
+ * 7. Laravel's own default connection, built from the effective configuration, reaches the same server, database
+ *    and account as the verified PDO connection (see connectionIdentityViolation()).
  *
- * Called from MySqlTestCase::createApplication() before any migration.
- * Also called by worker processes spawned by WorkerHarness, which pass the full
- * test environment explicitly.
+ * Checks 1 to 3 run before any connection is opened. Called from MySqlTestCase::createApplication() before any
+ * migration, and by worker processes spawned by WorkerHarness (which pass the full test environment explicitly)
+ * before they change anything in memory; a worker may switch its environment only after this guard.
  *
  * Security: BRIGHTPATH_TEST_DB_PASSWORD is read once to open the PDO connection and to
  * inject into the runtime config. It is never echoed, logged, included in any exception
@@ -45,11 +50,38 @@ final class MySqlIsolationGuard
     public static function assertSafe(Application $app): void
     {
         self::assertConfigNotCached($app);
+        self::assertEnvironment($app);
         self::assertConfigValues();
         $pdo = self::openVerifiedConnection();
         $currentUser = self::assertLiveIdentity($pdo);
         self::assertGrantsLimited($pdo, $currentUser);
+        $verified = self::serverIdentity($pdo);
         self::injectPasswordIntoConfig($pdo);
+        self::assertEffectiveConnection($app, $verified);
+    }
+
+    private static function assertEnvironment(Application $app): void
+    {
+        $violation = self::environmentViolation($app->environment());
+        if ($violation !== null) {
+            throw new \RuntimeException(
+                "MySqlIsolationGuard: {$violation} Is APP_ENV exported in this terminal (for example by ".
+                'browser-test-backend.ps1)? Run the MySQL suite from a terminal without it.'
+            );
+        }
+    }
+
+    /**
+     * Pure check of the application environment: exactly "testing" (fails closed).
+     */
+    public static function environmentViolation(mixed $environment): ?string
+    {
+        if ($environment === 'testing') {
+            return null;
+        }
+        $shown = is_string($environment) ? $environment : get_debug_type($environment);
+
+        return "the application environment is '{$shown}'; expected 'testing'.";
     }
 
     // ─── Individual checks ────────────────────────────────────────────────────
@@ -73,6 +105,8 @@ final class MySqlIsolationGuard
             'database.connections.mysql.port' => config('database.connections.mysql.port'),
             'database.connections.mysql.database' => config('database.connections.mysql.database'),
             'database.connections.mysql.username' => config('database.connections.mysql.username'),
+            'database.connections.mysql.url' => config('database.connections.mysql.url'),
+            'database.connections.mysql.unix_socket' => config('database.connections.mysql.unix_socket'),
         ]);
 
         if ($violation !== null) {
@@ -82,6 +116,12 @@ final class MySqlIsolationGuard
             );
         }
     }
+
+    /** Settings that must be empty: each would replace the verified host, port, database or account. */
+    private const MUST_BE_EMPTY = [
+        'database.connections.mysql.url',
+        'database.connections.mysql.unix_socket',
+    ];
 
     /**
      * Pure check of the forced configuration values (fails closed). The default connection must be exactly
@@ -111,6 +151,14 @@ final class MySqlIsolationGuard
                 $shown = is_scalar($actual) ? (string) $actual : get_debug_type($actual);
 
                 return "config '{$key}' is '{$shown}'; expected '{$value}'.";
+            }
+        }
+
+        // A URL or socket is refused, never discarded: its value is not shown (a URL can carry a password).
+        foreach (self::MUST_BE_EMPTY as $key) {
+            $actual = $config[$key] ?? null;
+            if ($actual !== null && $actual !== '') {
+                return "config '{$key}' is set; it must be empty, because it would replace the verified connection.";
             }
         }
 
@@ -306,6 +354,74 @@ final class MySqlIsolationGuard
         return $databaseGrantFound
             ? null
             : 'no grant on '.self::EXPECTED_DATABASE.' was found.';
+    }
+
+    /**
+     * @return array{db: string, usr: string, uuid: string} the verified connection's database, account and server
+     */
+    private static function serverIdentity(\PDO $pdo): array
+    {
+        $row = $pdo->query('SELECT DATABASE() AS db, CURRENT_USER() AS usr, @@server_uuid AS uuid')
+            ->fetch(\PDO::FETCH_ASSOC);
+
+        return ['db' => (string) ($row['db'] ?? ''), 'usr' => (string) ($row['usr'] ?? ''), 'uuid' => (string) ($row['uuid'] ?? '')];
+    }
+
+    /**
+     * The connection every test, migration and worker actually uses is Laravel's default connection, built from the
+     * effective configuration (URL and socket included). It is rebuilt here and must reach the same server, database
+     * and account as the verified PDO connection; otherwise the checks above would have verified another connection.
+     */
+    private static function assertEffectiveConnection(Application $app, array $verified): void
+    {
+        $db = $app->make('db');
+        $db->purge();
+        try {
+            $connection = $db->connection();
+            $row = $connection->selectOne('SELECT DATABASE() AS db, CURRENT_USER() AS usr, @@server_uuid AS uuid');
+            $effective = [
+                'name' => $connection->getName(),
+                'driver' => $connection->getDriverName(),
+                'db' => (string) ($row->db ?? ''),
+                'usr' => (string) ($row->usr ?? ''),
+                'uuid' => (string) ($row->uuid ?? ''),
+            ];
+        } catch (\Throwable) {
+            // Never propagate the driver's message (it names the DSN); the guard's own message carries no secret.
+            throw new \RuntimeException(
+                'MySqlIsolationGuard: Laravel\'s default connection could not be opened with the verified settings.'
+            );
+        }
+
+        $violation = self::connectionIdentityViolation($verified, $effective);
+        if ($violation !== null) {
+            $db->purge();
+            throw new \RuntimeException("MySqlIsolationGuard: {$violation}");
+        }
+    }
+
+    /**
+     * Pure comparison of Laravel's effective default connection with the verified PDO connection (fails closed).
+     *
+     * @param  array{db: string, usr: string, uuid: string}  $verified
+     * @param  array<string, mixed>  $effective  name, driver, db, usr, uuid
+     */
+    public static function connectionIdentityViolation(array $verified, array $effective): ?string
+    {
+        if (($effective['name'] ?? null) !== 'mysql' || ($effective['driver'] ?? null) !== 'mysql') {
+            return 'Laravel\'s default connection is not the mysql connection with the mysql driver.';
+        }
+        if ($verified['uuid'] === '' || ($effective['uuid'] ?? null) !== $verified['uuid']) {
+            return 'Laravel\'s default connection reaches another MySQL server than the verified one.';
+        }
+        if (($effective['db'] ?? null) !== self::EXPECTED_DATABASE || $verified['db'] !== self::EXPECTED_DATABASE) {
+            return 'Laravel\'s default connection is not on '.self::EXPECTED_DATABASE.'.';
+        }
+        if ($verified['usr'] === '' || ($effective['usr'] ?? null) !== $verified['usr']) {
+            return 'Laravel\'s default connection uses another account than the verified one.';
+        }
+
+        return null;
     }
 
     /**

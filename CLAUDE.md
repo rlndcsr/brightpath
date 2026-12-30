@@ -60,8 +60,9 @@ everything else still needs the SDD workflow.
 Feature 001 (account foundation), Feature 002 (Coach onboarding and management, accepted by the owner
 2026-12-21) and Feature 003 (email verification, accepted by the owner 2026-12-22) are implemented; each
 `closure.md` lists its open public-release prerequisites, which still block production release. Feature 004 (Coach service
-management) is implemented but **not accepted**: required checks, including the MySQL suite and the Feature 003 mail
-journeys, are still open in `specs/004-coach-service-management/verification.md`. Its services are not public or bookable, and its Philippine
+management) is implemented but **not accepted**: its MySQL suite passed (2026-12-30, 120 of 120), but required checks, including the
+Feature 003 mail journeys, the Composer advisories and the owner's checks, are still open in
+`specs/004-coach-service-management/verification.md`. Its services are not public or bookable, and its Philippine
 location reference stays empty until the owner installs the verified PSA data (its quickstart §F). Coach
 activation is local-development-only: the fictional-account pathway (Feature 002 FR-104) and the standard
 pathway for verified accounts (Feature 003 FR-046 to FR-052; `local` environment and an explicit `true`

@@ -2,6 +2,8 @@
 
 namespace Tests\MySql\Support;
 
+use Illuminate\Foundation\Application;
+
 /**
  * Concurrency harness for the MySQL suite (B-2, T042).
  *
@@ -256,12 +258,44 @@ final class WorkerHarness
     }
 
     /**
-     * The child environment: this process's string variables plus the forced test values. Passed explicitly so the
-     * isolation guard also holds in every worker.
+     * Laravel's env() literal for an empty value. A child process cannot be given an empty variable reliably: the
+     * empty value does not reach the worker (observed with proc_open on Windows, PHP 8.3 and 8.4), and the worker's
+     * Dotenv then reads that key from backend/.env (the owner's development values). PHPUnit applies value="false" as
+     * an empty string. Every empty value is therefore passed as this literal, which env() reads back as ''.
+     */
+    public const EMPTY_VALUE = '(empty)';
+
+    /**
+     * The settings every worker starts with, whatever the parent process, its shell or backend/.env say. A worker
+     * enables a pathway in memory only (coach-worker.php); assertForcedWorkerConfiguration() checks the result.
+     */
+    private const FORCED_ENVIRONMENT = [
+        'APP_ENV' => 'testing',
+        'DB_CONNECTION' => 'mysql',
+        'DB_URL' => self::EMPTY_VALUE,
+        'DB_SOCKET' => self::EMPTY_VALUE,
+        'DB_HOST' => '127.0.0.1',
+        'DB_PORT' => '3306',
+        'DB_DATABASE' => 'brightpath_test',
+        'DB_USERNAME' => 'brightpath_test',
+        'DB_PASSWORD' => self::EMPTY_VALUE,
+        'BRIGHTPATH_DEV_REGISTRATION' => 'false',
+        'BRIGHTPATH_DEV_COACH_ACTIVATION' => 'false',
+        'BRIGHTPATH_DEV_COACH_ACCOUNTS' => self::EMPTY_VALUE,
+        // Feature 003 (FR-048): off in every worker unless the scenario enables it in memory (local_standard).
+        'BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION' => 'false',
+        // Feature 003 (T008): workers never reach an SMTP server, whatever the parent process inherited.
+        'MAIL_MAILER' => 'array',
+    ];
+
+    /**
+     * The child environment: this process's string variables plus the forced test values, with no empty value left
+     * (see EMPTY_VALUE). Passed explicitly so the isolation guard also holds in every worker. Public for the MySQL
+     * suite's own regression tests.
      *
      * @return array<string, string>
      */
-    private static function childEnvironment(): array
+    public static function childEnvironment(): array
     {
         $env = array_filter(getenv() ?: [], 'is_string');
         foreach ($_SERVER as $k => $v) {
@@ -269,26 +303,43 @@ final class WorkerHarness
                 $env[$k] = $v;
             }
         }
-        $forced = [
-            'APP_ENV' => 'testing',
-            'DB_CONNECTION' => 'mysql',
-            'DB_URL' => '',
-            'DB_HOST' => '127.0.0.1',
-            'DB_PORT' => '3306',
-            'DB_DATABASE' => 'brightpath_test',
-            'DB_USERNAME' => 'brightpath_test',
-            'DB_PASSWORD' => '',
-            'BRIGHTPATH_DEV_COACH_ACTIVATION' => 'false',
-            'BRIGHTPATH_DEV_COACH_ACCOUNTS' => '',
-            // Feature 003 (T008): workers never reach an SMTP server, whatever the parent process inherited.
-            'MAIL_MAILER' => 'array',
-        ];
-        $password = $_SERVER['BRIGHTPATH_TEST_DB_PASSWORD'] ?? getenv('BRIGHTPATH_TEST_DB_PASSWORD');
-        if (is_string($password) && $password !== '') {
-            $forced['BRIGHTPATH_TEST_DB_PASSWORD'] = $password;
+        // Set below only when it has a value, so an empty one keeps the guard's own "absent or empty" refusal.
+        unset($env['BRIGHTPATH_TEST_DB_PASSWORD']);
+
+        $env = array_merge($env, self::FORCED_ENVIRONMENT);
+        foreach ($env as $k => $v) {
+            if ($v === '') {
+                $env[$k] = self::EMPTY_VALUE;
+            }
         }
 
-        return array_merge($env, $forced);
+        $password = $_SERVER['BRIGHTPATH_TEST_DB_PASSWORD'] ?? getenv('BRIGHTPATH_TEST_DB_PASSWORD');
+        if (is_string($password) && $password !== '') {
+            $env['BRIGHTPATH_TEST_DB_PASSWORD'] = $password;
+        }
+
+        return $env;
+    }
+
+    /**
+     * Run by every worker after bootstrap and before any in-memory change: its effective configuration must be the
+     * forced baseline, so a value leaking from the parent's shell or backend/.env stops the worker (fails closed)
+     * instead of silently changing what a scenario proves. The message names settings only, never values.
+     */
+    public static function assertForcedWorkerConfiguration(Application $app): void
+    {
+        $checks = [
+            'environment testing' => $app->environment() === 'testing',
+            'brightpath.dev_registration' => config('brightpath.dev_registration') === false,
+            'brightpath.dev_coach_activation' => config('brightpath.dev_coach_activation') === false,
+            'brightpath.dev_coach_accounts' => config('brightpath.dev_coach_accounts') === '',
+            'brightpath.local_standard_coach_activation' => config('brightpath.local_standard_coach_activation') === false,
+        ];
+        $failed = array_keys(array_filter($checks, fn (bool $ok) => ! $ok));
+        if ($failed !== []) {
+            throw new \RuntimeException('WorkerHarness: the worker did not start from the forced test configuration: '
+                .implode(', ', $failed).'.');
+        }
     }
 
     private static function send(array &$p, string $command): void

@@ -35,14 +35,29 @@
         <env name="BRIGHTPATH_DEV_COACH_ACCOUNTS" value="" force="true"/>
         <!-- Feature 003: local standard Coach activation is off; a worker enables it in memory only. -->
         <env name="BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION" value="false" force="true"/>
+        <!--
+            <env force="true"> sets putenv() and $_ENV only, never $_SERVER, and Laravel's env() reads $_SERVER first: a
+            value exported in the calling shell (for example by browser-test-backend.ps1) would otherwise win. These pin
+            the same settings in $_SERVER. Workers get their own forced values from WorkerHarness::childEnvironment().
+        -->
+        <server name="BRIGHTPATH_DEV_REGISTRATION" value="false"/>
+        <server name="BRIGHTPATH_DEV_COACH_ACTIVATION" value="false"/>
+        <server name="BRIGHTPATH_DEV_COACH_ACCOUNTS" value=""/>
+        <server name="BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION" value="false"/>
         <env name="FRONTEND_URL" value="http://localhost:3000"/>
         <env name="SANCTUM_STATEFUL_DOMAINS" value="localhost:3000"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="LOG_CHANNEL" value="'null'"/>
-        <!-- Force MySQL connection to brightpath_test. Shell variables and .env cannot redirect this. -->
+        <!--
+            Force MySQL connection to brightpath_test; .env cannot redirect it. <env force> does not change $_SERVER,
+            which Laravel's env() reads first, so a value exported in the shell still wins: MySqlIsolationGuard then
+            refuses to run (any APP_ENV other than testing, other DB_* values, a DB_URL or a DB_SOCKET) before any
+            connection or migration. These are refused rather than pinned, so a redirection is never hidden.
+        -->
         <env name="DB_CONNECTION" value="mysql" force="true"/>
         <env name="DB_URL" value="" force="true"/>
+        <env name="DB_SOCKET" value="" force="true"/>
         <env name="DB_HOST" value="127.0.0.1" force="true"/>
         <env name="DB_PORT" value="3306" force="true"/>
         <env name="DB_DATABASE" value="brightpath_test" force="true"/>

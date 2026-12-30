@@ -111,8 +111,8 @@ Paths: `B/` = `backend/`, `F/` = `frontend/`, `S/` = `F/src/components/services/
 
 ## Phase 12: Verification and cross-cutting
 
-- [ ] T044 Write MySQL tests for constraints, collation search and concurrency: duplicate creation, edit against publish, archive, Coach restriction and service restriction, and lost updates (TR-007) in B/tests/MySql/CoachServiceConcurrencyTest.php and B/tests/MySql/Support/coach-worker.php. Reopened on 2026-12-29: one test could not pass as written. It is corrected and the tests are complete, but they have never run on MySQL, so the task stays open until T045 passes
-- [ ] T045 Run the MySQL suite on `brightpath_test` (TR-007, TR-013). Needs the owner's password
+- [X] T044 Write MySQL tests for constraints, collation search and concurrency: duplicate creation, edit against publish, archive, Coach restriction and service restriction, and lost updates (TR-007) in B/tests/MySql/CoachServiceConcurrencyTest.php and B/tests/MySql/Support/coach-worker.php. Reopened on 2026-12-29: one test could not pass as written. Closed on 2026-12-30: the 14 tests passed on MySQL (owner run, then the complete suite in T045)
+- [X] T045 Run the MySQL suite on `brightpath_test` (TR-007, TR-013). The owner's first complete run on 2026-12-30 failed (107 of 108): a worker isolation defect of Feature 003's harness, corrected the same day. The complete suite then passed, 112 of 112, and after the isolation hardening 120 of 120, with the concurrency evidence reviewed (verification.md, "MySQL suite")
 - [X] T046 Add service fixtures to B/database/seeders/BrowserTest/CoachStateFixtureSeeder.php, and the matching allowlist, fictional locations and `-WithoutMailpit` to B/scripts/browser-test-backend.ps1, with the launcher tests
 - [X] T047 Write the journey harness for US1 to US9 at 360, 768 and 1280 px, including a 200-service list (TR-011, SC-010) in F/scripts/verify-services.mjs
 - [X] T048 Run the service harness in the isolated environment and fix defects (TR-011, SC-001, SC-011, SC-013). Reopened on 2026-12-29, because the first run used only 1280 px for the journeys; every journey now passes at 360, 768 and 1280 px

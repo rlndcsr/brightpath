@@ -203,6 +203,11 @@ class DevelopmentActivationConfigTest extends TestCase
                 '/<env name="BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION" value="false" force="true"\s*\/>/',
                 $this->backendFile($file), $file);
         }
+        // Regression (2026-12-30): the MySQL suite also pins it in $_SERVER, which <env force> never changes and
+        // Laravel's env() reads first, so an exported shell value cannot enable it in the parent process.
+        $this->assertMatchesRegularExpression(
+            '/<server name="BRIGHTPATH_LOCAL_STANDARD_COACH_ACTIVATION" value="false"\s*\/>/',
+            $this->backendFile('phpunit.mysql.xml'));
 
         $this->assertFalse(config('brightpath.local_standard_coach_activation'));
         $this->assertFalse(app()->environment('local'));

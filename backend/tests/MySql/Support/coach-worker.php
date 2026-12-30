@@ -22,7 +22,7 @@
  *
  * Contender actions (data.ok true on success; data.ok false with data.code and data.message on expected domain
  * refusals). Any action given params.email enables the development activation exception for that account first:
- *   activate-draft    {user_id, draft_id, revision, email}
+ *   activate-draft    {user_id, draft_id, revision, email?, local_standard?, environment?}
  *   create-draft      {user_id}
  *   discard-draft     {user_id, draft_id, revision}
  *   save-draft        {user_id, draft_id, revision, step, fields?, photo_id?}
@@ -85,6 +85,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\MySql\MySqlIsolationGuard;
+use Tests\MySql\Support\WorkerHarness;
 use Tests\Support\CoachImageFixtures;
 use Tests\Support\MailIsolation;
 
@@ -105,6 +106,15 @@ try {
     MailIsolation::assertEffectiveArrayTransport($app);
 } catch (RuntimeException $e) {
     fwrite(STDERR, 'Mail isolation failed: '.$e->getMessage()."\n");
+    exit(1);
+}
+
+// The worker starts from the forced test configuration (every activation pathway off) before any scenario enables one
+// in memory, so a setting leaking from the parent's shell or backend/.env cannot admit an account.
+try {
+    WorkerHarness::assertForcedWorkerConfiguration($app);
+} catch (RuntimeException $e) {
+    fwrite(STDERR, $e->getMessage()."\n");
     exit(1);
 }
 
@@ -243,6 +253,11 @@ function prepareAction(Application $app, string $action, array $params): Closure
     return match ($action) {
         'activate-draft' => (function () use ($app, $params, $user) {
             enableDevActivation($app, (string) ($params['email'] ?? ''));
+            // Feature 003 (FR-046 (a)): an optional non-local environment, applied after every in-memory enable, so a
+            // scenario can show that the pathways need the exact "local" environment.
+            if (isset($params['environment'])) {
+                $app['env'] = (string) $params['environment'];
+            }
             $u = $user();
 
             return fn () => wrap(fn () => ['profile_id' => $app->make(ActivateCoach::class)->handle($u, [
